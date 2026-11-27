@@ -25,7 +25,8 @@ Gameplay and the physics engine first; graphics as simple as possible (rectangle
 - `make shots`: every demo scene from the host build, in `build/shots/`. After any change to drawing or physics, take them and look; copy good ones to `docs/img/` when they show something new.
 - `make dosshots`: the same through DOSBox-X; compare with `cmp` against the host shots.
 - `tools/smoke.sh`: the real game loop with typed keys. Run it after any change to `plat_dos.c` or `main.c`.
-- `make bench`: before and after anything meant to make it faster.
+- `make bench`: before and after anything meant to make it faster. DOSBox counts instructions, not memory timing, so a change that saves memory accesses may show little there, and the reverse (see docs/design.md, Speed).
+- `src/planes.asm` (Watcom's `wasm`, MASM syntax) is the planar conversion; its registers are declared by the `#pragma aux` in `plat_dos.c`.
 - `tools/run.sh [386|486|486dx2|fast]`: play it.
 - From Git Bash on Windows, pass the host build `-DEMO=` rather than `/DEMO=` (MSYS turns `/…` into a path).
 

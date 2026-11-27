@@ -2,6 +2,6 @@
 #ifndef VERSION_H
 #define VERSION_H
 
-#define CHAOS_VERSION "0.1.1"
+#define CHAOS_VERSION "0.1.2"
 
 #endif

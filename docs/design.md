@@ -108,7 +108,12 @@ Recoil is a velocity: firing pushes the shooter back along the line of fire by t
 
 Each frame is drawn into `gfx_fb`, 320x200 at a byte a pixel: clear it, the visible tiles (each material at each damage stage is made once into an 8x8 block, and copied a row at a time), gas (an ordered dither, denser where the gas is), gibs, bodies, projectiles, particles, flashes, the crosshair, the HUD.
 
-The EGA doesn't store pixels as bytes. In mode 0Dh its memory is four *planes*, one for each bit of the colour number, with 8 pixels in a byte of each, so one frame is 4 x 8000 bytes. `plat_present` converts with a table: for each of the 8 positions in a byte and each of the 16 colours, the four plane bits packed into a 32-bit word. Eight lookups ORed together give a byte for each of the four planes. Then each plane is copied to video memory, picking the plane with the sequencer's map mask.
+The EGA doesn't store pixels as bytes. In mode 0Dh its memory is four *planes*, one for each bit of the colour number, with 8 pixels in a byte of each, so one frame is 4 x 8000 bytes. `plat_present` converts with a table of *pairs* of pixels:
+- Two neighbouring pixels, read as a 16-bit word, make a number below 0x1000, which is the index.
+- An entry holds both pixels' colour bits, packed as the first two pixels of a byte in each of the four planes.
+- Four lookups (the next pair is the same entry shifted right by 2, and so on), ORed together, give 8 pixels: a byte for each plane.
+
+The loop is the hottest code in the game, so it's written by hand in [planes.asm](../src/planes.asm). Watcom's version of the same C ran out of registers and spilled to the stack. Then each plane is copied to video memory, picking the plane with the sequencer's map mask.
 
 There's room in video memory for several frames, so it draws into one while the other is shown (*page flipping*), and then tells the CRT controller where the new one starts. The controller takes the new address at the next vertical retrace. The old page can't be drawn on until that has happened, or you'd see it being drawn, so `plat_present` waits for a retrace if one may not have happened yet. It knows from a clock finer than the ticks: the timer chip's own counter. If a whole 60 Hz frame has passed since the flip, there's no waiting at all. So a frame that takes a little longer than a retrace isn't held back to half the refresh rate.
 
@@ -118,11 +123,17 @@ There's room in video memory for several frames, so it draws into one while the 
 
 | | frames a second | the game | drawing | to the screen |
 |---|---|---|---|---|
-| 386DX-33 | 11 – 12 | 2 – 6% | 36 – 39% | 54 – 61% |
-| 486DX-33 | 22 – 25 | 2 – 6% | 34 – 38% | 55 – 62% |
-| 486DX2-66 | 45 – 51 | 1 – 5% | 35 – 38% | 55 – 62% |
+| 386DX-33 | 14 – 17 | 2 – 10% | 36 – 40% | 49 – 60% |
+| 486DX-33 | 27 – 34 | 2 – 11% | 36 – 41% | 47 – 60% |
+| 486DX2-66 | 47 – 60 | 3 – 7% | 32 – 35% | 57 – 64% |
 
-The physics is cheap, even with hundreds of particles and a gas fire. The cost is pixels: drawing 64,000 of them a frame, then converting and copying them all to the EGA. DOSBox doesn't slow video memory down the way a real EGA card on the ISA bus would, so on real hardware "to the screen" will take longer still.
+60 is the EGA's refresh rate, so the 486DX2-66's fastest scenes are as fast as can be shown. The physics is cheap, even with hundreds of particles and a gas fire. The cost is pixels: drawing 64,000 of them a frame, then converting and copying them all to the EGA.
+
+Read the numbers with care:
+- **DOSBox's cycles count instructions, not real time.** A memory access costs the same as a register operation, and so does a `rep stosd` over 64 KB. On a real 386, with slow memory, reads and writes count for more, and video memory on the ISA bus most of all, so "to the screen" will take longer there.
+- **So compare runs with each other, and check anything close on real hardware** or a cycle-accurate emulator like 86Box.
+
+One experiment that lost: drawing empty tiles instead of clearing the frame first was slower, because hundreds of small copies cost more than one big clear.
 
 What's planned to make a 386 smooth, including the Keen-style hardware scrolling and redrawing only what changed, is in [roadmap.md](roadmap.md).
 

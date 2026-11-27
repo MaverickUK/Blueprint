@@ -566,6 +566,8 @@ void world_draw(int camx, int camy, int frame)
     int ox = -(camx & 7), oy = -(camy & 7);
     const Cell *c;
 
+    /* Empty tiles aren't drawn: the frame was cleared first. (Drawing them instead was
+     * tried, and was slower: one 64 KB clear beats hundreds of little tile copies.) */
     for (ty = ty0; ty <= ty0 + SCREEN_H / TILE; ty++) {
         if (ty < 0 || ty >= world_h)
             continue;

@@ -32,7 +32,7 @@ export INCLUDE := $(WATCOM)/h
 CFLAGS = -bt=dos -mf -3r -ox -s -w4 -zq
 
 SRC = main.c common.c gfx.c world.c particle.c gib.c fx.c body.c weapon.c game.c demo.c plat_dos.c
-OBJ = $(patsubst %.c,build/%.obj,$(SRC))
+OBJ = $(patsubst %.c,build/%.obj,$(SRC)) build/planes.obj
 HDR = $(wildcard src/*.h)
 
 all: build/CHAOS.EXE build/DOS32A.EXE build/LEVEL1.TXT
@@ -43,6 +43,10 @@ build/CHAOS.EXE: $(OBJ)
 
 build/%.obj: src/%.c $(HDR) | build
 	$(OWBIN)/wcc386 $(CFLAGS) -fo=$@ $<
+
+# Assembly, with Watcom's own assembler (MASM syntax): -q quiet.
+build/%.obj: src/%.asm | build
+	$(OWBIN)/wasm -q -fo=$@ $<
 
 build/DOS32A.EXE: | build
 	cp $(WATCOM)/binw/dos32a.exe $@

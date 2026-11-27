@@ -2,7 +2,7 @@
 
 A side-scrolling platform shooter for DOS PCs with EGA graphics, about physics: recoil, particles that bounce and smoke, walls you can blast through, wood that burns, gas that explodes, doors you shoot to pieces and enemies that come apart. The graphics are deliberately plain for now, so the work goes into how things move.
 
-It's a 32-bit protected-mode program (Open Watcom C, the DOS/32A extender) for a 386 or later. It plays smoothly on a 486; a 386 manages about 12 frames a second for now (see [Speed](docs/design.md#speed)).
+It's a 32-bit protected-mode program (Open Watcom C, the DOS/32A extender) for a 386 or later. It plays smoothly on a 486; a 386 manages about 15 frames a second for now (see [Speed](docs/design.md#speed)).
 
 | | |
 |---|---|

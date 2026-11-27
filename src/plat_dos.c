@@ -37,7 +37,11 @@
 #define PIT_DIVISOR (PIT_HZ / TICK_HZ)                 /* 17045 */
 
 static unsigned char planes[4][PLANE_BYTES];
-static unsigned long c2p[8][16];    /* see make_c2p */
+static unsigned long pairs[0x1000]; /* see make_pairs */
+
+/* planes.asm: fb to the four planes, using pairs. Its registers, spelled out: */
+void to_planes(const unsigned char *fb, unsigned char *planes, const unsigned long *pairs);
+#pragma aux to_planes "*" parm [esi] [edi] [ebx] modify [eax ecx edx esi edi]
 static int back_page = 1;           /* the page we draw into; the other is on the screen */
 static unsigned long flip_clock;    /* pit_clock() when we last asked for a page to be shown */
 
@@ -111,19 +115,27 @@ static unsigned long pit_clock(void)
 
 /* ---- Video ---- */
 
-/* c2p[k][colour]: the colour's four bits as pixel k (of 8) in a byte of each plane, the
- * four plane bytes packed into one long (plane 0 in the low byte). OR together the eight
- * entries for eight pixels and you have all four plane bytes at once. */
-static void make_c2p(void)
+/* pairs[]: two neighbouring pixels at once. Read as a 16-bit word, the frame buffer's two
+ * bytes p0, p1 (each 0..15) make the number p0 + p1 * 256, at most 0x0F0F, so that's the
+ * index. An entry holds the two pixels' colour bits as the first two pixels (bits 7 and 6)
+ * of a byte in each plane, the four plane bytes packed into one long, plane 0 in the low
+ * byte. The next pair along is the same entry shifted right by 2 (bits 5 and 4), and so
+ * on: the shift never crosses from one plane's byte into the next. */
+static void make_pairs(void)
 {
-    int k, c, plane;
+    int p0, p1, plane;
+    unsigned long v;
 
-    for (k = 0; k < 8; k++)
-        for (c = 0; c < 16; c++) {
-            c2p[k][c] = 0;
-            for (plane = 0; plane < 4; plane++)
-                if (c & (1 << plane))
-                    c2p[k][c] |= (unsigned long)(0x80 >> k) << (plane * 8);
+    for (p0 = 0; p0 < 16; p0++)
+        for (p1 = 0; p1 < 16; p1++) {
+            v = 0;
+            for (plane = 0; plane < 4; plane++) {
+                if (p0 & (1 << plane))
+                    v |= 0x80UL << (plane * 8);
+                if (p1 & (1 << plane))
+                    v |= 0x40UL << (plane * 8);
+            }
+            pairs[p0 | p1 << 8] = v;
         }
 }
 
@@ -145,20 +157,11 @@ static void set_start(unsigned offset)
 
 void plat_present(const unsigned char *fb)
 {
-    int i, plane;
-    unsigned long bits;
-    const unsigned char *src = fb;
+    int plane;
     unsigned char *page = VRAM + back_page * PAGE_STEP;
 
-    for (i = 0; i < PLANE_BYTES; i++, src += 8) {
-        /* gfx only ever writes colours 0..15, so these can't run off the table */
-        bits = c2p[0][src[0]] | c2p[1][src[1]] | c2p[2][src[2]] | c2p[3][src[3]]
-             | c2p[4][src[4]] | c2p[5][src[5]] | c2p[6][src[6]] | c2p[7][src[7]];
-        planes[0][i] = (unsigned char)bits;
-        planes[1][i] = (unsigned char)(bits >> 8);
-        planes[2][i] = (unsigned char)(bits >> 16);
-        planes[3][i] = (unsigned char)(bits >> 24);
-    }
+    /* gfx only ever writes colours 0..15, so the pairs can't run off the table */
+    to_planes(fb, &planes[0][0], pairs);
 
     /* The page we're about to write was on the screen until the last flip took effect,
      * which happens at a vertical retrace. If one may not have come since, wait for one:
@@ -295,7 +298,7 @@ int plat_init(void)
         printf("Chaos needs an EGA or VGA.\n");
         return 0;
     }
-    make_c2p();
+    make_pairs();
     have_mouse = mouse_call(0, 0, 0, 0, 0, 0) == 0xFFFF;
     set_mode(0x0D);
     if (have_mouse) {

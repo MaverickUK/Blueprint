@@ -26,6 +26,15 @@ void gfx_rect(int x, int y, int w, int h, int c)
     if (w <= 0 || h <= 0)
         return;
     p = gfx_fb + y * SCREEN_W + x;
+    if (w <= 8) {                   /* small (most of them: line points, particles): */
+        int i;                      /* a call to memset per row costs more than the row */
+        while (h-- > 0) {
+            for (i = 0; i < w; i++)
+                p[i] = (unsigned char)c;
+            p += SCREEN_W;
+        }
+        return;
+    }
     while (h-- > 0) {
         memset(p, c, w);
         p += SCREEN_W;
@@ -49,11 +58,17 @@ static void walk_line(int x0, int y0, int x1, int y1, int thick, int c)
     int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
     int err = dx + dy, e2, half = thick / 2;
 
+    unsigned char *p;
+
     for (;;) {
-        if (thick <= 1)
+        if (thick == 2 && (unsigned)(x0 - 1) < SCREEN_W - 1 && (unsigned)(y0 - 1) < SCREEN_H - 1) {
+            p = gfx_fb + (y0 - 1) * SCREEN_W + x0 - 1;      /* the common case: 2x2, on screen */
+            p[0] = p[1] = p[SCREEN_W] = p[SCREEN_W + 1] = (unsigned char)c;
+        } else if (thick <= 1) {
             gfx_pixel(x0, y0, c);
-        else
+        } else {
             gfx_rect(x0 - half, y0 - half, thick, thick, c);
+        }
         if (x0 == x1 && y0 == y1)
             break;
         e2 = 2 * err;
@@ -88,9 +103,13 @@ void gfx_tile(int x, int y, const unsigned char *src)
     unsigned char *p;
 
     if (x >= 0 && y >= 0 && x <= SCREEN_W - 8 && y <= SCREEN_H - 8) {
-        p = gfx_fb + y * SCREEN_W + x;          /* all on screen: whole rows */
+        /* All on screen: each row is two 32-bit copies. This is the commonest drawing in
+         * the game (about a thousand tiles a frame), so it avoids memcpy's call. The x86
+         * doesn't mind that p isn't on a 4-byte boundary when the camera isn't. */
+        p = gfx_fb + y * SCREEN_W + x;
         for (row = 0; row < 8; row++) {
-            memcpy(p, src, 8);
+            ((unsigned long *)p)[0] = ((const unsigned long *)src)[0];
+            ((unsigned long *)p)[1] = ((const unsigned long *)src)[1];
             p += SCREEN_W;
             src += 8;
         }
@@ -132,14 +151,19 @@ static const Glyph font[] = {
 
 static const char *glyph_rows(char ch)
 {
+    static const char *index[128];              /* made on first use: no searching */
+    static int made;
     int i;
 
-    if (ch >= 'a' && ch <= 'z')
-        ch = (char)(ch - 'a' + 'A');
-    for (i = 0; font[i].ch != 0; i++)
-        if (font[i].ch == ch)
-            return font[i].rows;
-    return 0;                                   /* a space, or something we can't draw */
+    if (!made) {
+        for (i = 0; font[i].ch != 0; i++) {
+            index[(unsigned char)font[i].ch] = font[i].rows;
+            if (font[i].ch >= 'A' && font[i].ch <= 'Z')
+                index[font[i].ch - 'A' + 'a'] = font[i].rows;
+        }
+        made = 1;
+    }
+    return (unsigned char)ch < 128 ? index[(unsigned char)ch] : 0;  /* 0: a space, or unknown */
 }
 
 int gfx_text(int x, int y, const char *s, int c)

@@ -6,12 +6,18 @@ What's next, roughly in order. How things work now is in [design.md](design.md).
 2. [Redrawing only what changed](#2-redrawing-only-what-changed): the Commander Keen approach, so a 386 runs smoothly.
 3. [A visual style](#3-a-visual-style): a look of its own, chosen from six concepts.
 
-Measure everything with `make bench` before and after. Today, in DOSBox-X: a 386DX-33 draws 11–12 frames a second, a 486DX-33 22–25, and a 486DX2-66 45–51. The game logic is 1–6% of that; the rest is drawing pixels (35–40%) and getting them to the EGA (55–60%).
+Measure everything with `make bench` before and after. Today, in DOSBox-X: a 386DX-33 draws 14–17 frames a second, a 486DX-33 27–34, and a 486DX2-66 47–60. The game logic is 2–11% of that; the rest is drawing pixels (32–41%) and getting them to the EGA (47–64%).
 
 ## 1. Cheap speed-ups
 
-- **The planar conversion in assembly.** `plat_present`'s loop (8 table lookups ORed per 8 pixels) is the hottest code in the game. Hand-written 386 code can keep the four plane bytes in registers and unroll it. Watcom's `wasm`, or NASM as in PetiteGUI.
-- **Don't clear the frame buffer.** `gfx_clear` writes 64,000 bytes that the tiles then mostly overwrite. Have `world_draw` fill empty tiles with the background instead, so each pixel is written once.
+Done in 0.1.2, taking a 386 from 11–12 frames a second to 14–17:
+- **The planar conversion** works on pairs of pixels (4 lookups per 8 pixels, not 8), in assembly ([planes.asm](../src/planes.asm)).
+- **Small rectangles and 2-pixel-thick lines** write their pixels directly instead of calling `memset` per row, which is how bodies and particles are drawn.
+- **Tiles** copy as two 32-bit words a row, and **text** finds its glyphs in a table instead of by searching.
+
+Tried and dropped: not clearing the frame, drawing empty tiles instead. It was slower, because one 64 KB clear beats hundreds of small copies.
+
+Still to do:
 - **Four-colour styles draw in half the planes.** If the style uses four colours (see [3](#3-a-visual-style)), draw with indices 0–3 and set the attribute controller's palette registers so those show the colours wanted. Planes 2 and 3 are then always zero: convert and copy only planes 0 and 1, half the work to the screen.
 
 ## 2. Redrawing only what changed
@@ -120,6 +126,15 @@ Each step leaves the game working and the screenshots matching:
 ## 3. A visual style
 
 Six concepts, drawn live in the EGA's 16 colours from one scripted moment, with notes on how each would work on the EGA: [Chaos Style Concepts](https://claude.ai/artifact/MAnPCyWSa4hHRaXCb5yswU) (CGA Riot, Terminal, Blueprint, Ember Silhouette, Red Ink, Neon Vector).
+
+**Blueprint is the front-runner.** Five studies take it further, each turning a technical-drawing convention into a look and a mechanic: [Chaos Blueprint Studies](https://claude.ai/artifact/3ZCcsNG65uvBLB8aine5vJ).
+- *Annotated:* aim lines, and tags with hit points on enemies and walls.
+- *Exploded View:* severed parts get numbered balloons, and a parts list works as the kill feed.
+- *Redline:* damage in red with revision clouds, the revision count as a score, and the title block as the HUD.
+- *Whiteprint:* blue on white, with standard section hatches.
+- *Free-Body Diagram:* force and velocity vectors, as a "survey" key that slows time.
+
+The studies also suggest structural collapse (unsupported tiles fall) and objectives written as a drawing's numbered notes.
 
 - **Make a style a table, like PetiteGUI's Theme.** Colours per material, tile patterns, colours per particle type and part of a body, plus a few drawing hooks (outlines, glyphs). Physics never looks at it, so styles can be swapped, even at run time.
 - **On an EGA in 320x200, only the 16 standard colours can be shown.** The monitor runs in its CGA-compatible mode for 200-line modes. The palette registers can still choose which of the 16 each index shows. A four-colour style can therefore use indices 0–3 and draw in half the planes (see [1](#1-cheap-speed-ups)).

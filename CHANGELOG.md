@@ -2,6 +2,16 @@
 
 All notable changes to Chaos. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.1.2] - 2026-11-27
+
+### Changed
+
+- Faster drawing: about 35% more frames a second on a 386 (14–17, from 11–12) and a 486DX-33 (27–34, from 22–25). The conversion to the EGA's planes works on pairs of pixels and is written in assembly (`src/planes.asm`); small rectangles, thick lines, tiles and text are drawn more directly.
+
+### Added
+
+- `docs/roadmap.md`: the plan for cheap speed-ups, a Keen-style EGA redraw, and a visual style, with links to the style concepts.
+
 ## [0.1.1] - 2026-11-27
 
 ### Changed
@@ -25,5 +35,6 @@ The first playable experiment.
 - Levels as text files; the first level shows everything off.
 - Tools: scripted scenes and screenshots (`/DEMO=n /DUMP=`) from the host and DOSBox-X, a benchmark at 386 and 486 speeds (`/BENCH`), a smoke test of the real game loop, and a script to play it.
 
+[0.1.2]: https://github.com/MaverickUK/Chaos/releases/tag/v0.1.2
 [0.1.1]: https://github.com/MaverickUK/Chaos/releases/tag/v0.1.1
 [0.1.0]: https://github.com/MaverickUK/Chaos/releases/tag/v0.1.0
