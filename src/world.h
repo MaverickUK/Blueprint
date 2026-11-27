@@ -1,0 +1,82 @@
+/* world.h: the level, a grid of 8x8 tiles, each made of a material.
+ *
+ * Materials have a strength: hit points, and armour that divides any bullet or blast
+ * damage, so weak weapons do nothing to strong walls. Each cell also holds fire and gas:
+ * wood burns and spreads it, gas drifts and explodes when fire reaches it.
+ */
+#ifndef WORLD_H
+#define WORLD_H
+
+#define TILE 8
+#define MAX_MAP_W 160
+#define MAX_MAP_H 64
+
+enum {
+    M_EMPTY, M_BEDROCK, M_STEEL, M_STONE, M_BRICK, M_WOOD, M_GLASS, M_DOOR, M_CANISTER,
+    M_COUNT
+};
+
+#define MF_SOLID  1
+#define MF_BURNS  2     /* catches fire */
+#define MF_DOOR   4     /* all the door tiles that touch share damage, and fall as one */
+#define MF_GAS    8     /* lets out gas when broken */
+
+typedef struct {
+    const char *name;
+    char symbol;                    /* in the level file */
+    unsigned char colour, detail;   /* the tile's two colours */
+    unsigned char hp;               /* hit points of a whole tile */
+    unsigned char armour;           /* 0: indestructible; else bullet and blast damage / armour */
+    unsigned char flags;
+    unsigned char pattern[8];       /* 8x8 bits: 1 is the detail colour */
+} Material;
+
+extern const Material materials[M_COUNT];
+
+typedef struct {
+    unsigned char mat;
+    unsigned char hp;
+    unsigned char fire;     /* solid: burning if not 0; air: flames, counting down */
+    unsigned char gas;      /* air only: how dense */
+} Cell;
+
+extern Cell world[MAX_MAP_H][MAX_MAP_W];
+extern int world_w, world_h;        /* the level's size in tiles */
+
+/* What kind of damage: armour counts against bullets and blasts; fire hurts only what burns. */
+enum { DMG_BULLET, DMG_BLAST, DMG_FIRE };
+
+#define GAS_IGNITE 6        /* gas at least this dense catches fire */
+#define GAS_BLAST  40       /* and at least this dense explodes when it does */
+
+typedef struct { char kind; int tx, ty; } Spawn;    /* 'P' player, 'g' grunt, 'b' brute */
+#define MAX_SPAWNS 64
+extern Spawn spawns[MAX_SPAWNS];
+extern int spawn_count;
+
+int  world_load(const char *path);  /* 0 if it can't; keeps a copy for world_reset */
+void world_reset(void);             /* back to the level as loaded */
+
+int  world_solid(int tx, int ty);                   /* outside the map counts as solid */
+#define world_solid_px(px, py) world_solid((px) >> 3, (py) >> 3)
+int  world_box_free(int cx, int cy, int hw, int hh);   /* pixels: centre and half sizes */
+
+/* Moves a box (centre in fixed point, half sizes in pixels) by its velocity, stopping
+ * at solid tiles: the velocity along a blocked axis becomes 0. Returns HIT_ flags. */
+#define HIT_LEFT  1
+#define HIT_RIGHT 2
+#define HIT_UP    4
+#define HIT_DOWN  8
+int  world_move_box(int *x, int *y, int *vx, int *vy, int hw, int hh);
+
+/* Damages tile (tx, ty); (ivx, ivy) is which way the hit was going, for the debris.
+ * Returns 1 if it did any damage. */
+int  world_damage(int tx, int ty, int dmg, int kind, int ivx, int ivy);
+void world_ignite(int tx, int ty);
+void world_add_gas(int tx, int ty, int amount);
+int  world_fire_px(int px, int py);  /* the fire in the cell at a pixel */
+
+void world_update(void);            /* fire and gas: call once a tick */
+void world_draw(int camx, int camy, int frame);
+
+#endif

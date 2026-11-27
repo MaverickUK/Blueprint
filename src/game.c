@@ -1,0 +1,203 @@
+/* game.c: runs a level: the player's controls, everything's tick, the camera and the HUD. */
+#include <stdio.h>
+#include "common.h"
+#include "gfx.h"
+#include "world.h"
+#include "particle.h"
+#include "gib.h"
+#include "fx.h"
+#include "body.h"
+#include "weapon.h"
+#include "game.h"
+
+int cam_x, cam_y;
+unsigned long game_ticks;
+
+static int start_tx, start_ty;
+static int dead_ticks;
+static int debug;
+static int mouse_x = SCREEN_W / 2, mouse_y = SCREEN_H / 2;
+static int fps_frames, fps_shown;
+static unsigned long fps_from;
+
+/* A body's centre when its feet are on the bottom of tile (tx, ty). */
+#define FEET_X(tx) FIX((tx) * TILE + TILE / 2)
+#define FEET_Y(ty) FIX(((ty) + 1) * TILE - BODY_HH)
+
+static void spawn_everyone(void)
+{
+    int i;
+    const Spawn *s;
+
+    bodies_clear();
+    particles_clear();
+    gibs_clear();
+    projs_clear();
+    fx_clear();
+    start_tx = 2;
+    start_ty = 2;
+    for (i = 0; i < spawn_count; i++) {
+        s = &spawns[i];
+        if (s->kind == 'P') {
+            start_tx = s->tx;
+            start_ty = s->ty;
+        } else {
+            body_spawn(s->kind == 'b' ? KIND_BRUTE : KIND_GRUNT, FEET_X(s->tx), FEET_Y(s->ty));
+        }
+    }
+    body_spawn(KIND_PLAYER, FEET_X(start_tx), FEET_Y(start_ty));
+    dead_ticks = 0;
+}
+
+static void centre_camera(void)
+{
+    cam_x = CLAMP(UNFIX(player->x) - SCREEN_W / 2, 0, world_w * TILE - SCREEN_W);
+    cam_y = CLAMP(UNFIX(player->y) - SCREEN_H / 2 - 10, 0, world_h * TILE - SCREEN_H);
+}
+
+int game_init(const char *level)
+{
+    if (!world_load(level))
+        return 0;
+    game_restart();
+    return 1;
+}
+
+void game_restart(void)
+{
+    world_reset();
+    spawn_everyone();
+    centre_camera();
+    game_ticks = 0;
+}
+
+void game_put_player(int tx, int ty, int weapon)
+{
+    body_spawn(KIND_PLAYER, FEET_X(tx), FEET_Y(ty));
+    player->weapon = weapon;
+    centre_camera();
+}
+
+static void control_player(const Input *in)
+{
+    int wx, wy;
+
+    if (in->have_mouse) {
+        mouse_x = in->mouse_x;
+        mouse_y = in->mouse_y;
+    } else {                                    /* no mouse: aim straight ahead */
+        mouse_x = UNFIX(player->x) - cam_x + player->facing * 60;
+        mouse_y = UNFIX(SHOULDER_Y(player)) - cam_y;
+    }
+    if (!player->active) {
+        if (++dead_ticks > 2 * TICK_HZ && (in->fire || in->jump)) {
+            body_spawn(KIND_PLAYER, FEET_X(start_tx), FEET_Y(start_ty));
+            dead_ticks = 0;
+        }
+        return;
+    }
+    player->want_move = in->right - in->left;
+    player->want_jump = in->jump;
+    player->want_fire = in->fire;
+    if (in->weapon >= 1 && in->weapon <= WEAPON_COUNT)
+        player->weapon = in->weapon - 1;
+
+    /* Aim from the shoulder at the crosshair. */
+    wx = cam_x + mouse_x - UNFIX(player->x);
+    wy = cam_y + mouse_y - UNFIX(SHOULDER_Y(player));
+    if (wx != 0 || wy != 0)
+        normalise(wx, wy, &player->aim_x, &player->aim_y);
+    if (wx != 0)
+        player->facing = wx < 0 ? -1 : 1;
+}
+
+/* The camera follows the player, looking a little the way you aim. */
+static void move_camera(void)
+{
+    int tx, ty;
+
+    tx = UNFIX(player->x) - SCREEN_W / 2 + (mouse_x - SCREEN_W / 2) / 3;
+    ty = UNFIX(player->y) - SCREEN_H / 2 - 10 + (mouse_y - SCREEN_H / 2) / 4;
+    cam_x += (tx - cam_x) / 6;
+    cam_y += (ty - cam_y) / 6;
+    cam_x = CLAMP(cam_x, 0, world_w * TILE - SCREEN_W);
+    cam_y = CLAMP(cam_y, 0, world_h * TILE - SCREEN_H);
+}
+
+void game_tick(const Input *in)
+{
+    if (in->restart) {
+        game_restart();
+        return;
+    }
+    if (in->debug)
+        debug = !debug;
+    control_player(in);
+    bodies_update();
+    projs_update();
+    particles_update();
+    gibs_update();
+    world_update();
+    fx_update();
+    move_camera();
+    game_ticks++;
+}
+
+static void draw_crosshair(int x, int y)
+{
+    gfx_rect(x - 4, y, 3, 1, C_WHITE);
+    gfx_rect(x + 2, y, 3, 1, C_WHITE);
+    gfx_rect(x, y - 4, 1, 3, C_WHITE);
+    gfx_rect(x, y + 2, 1, 3, C_WHITE);
+    gfx_pixel(x, y, C_LRED);
+}
+
+static void draw_hud(void)
+{
+    char buf[64];
+    int i, x, hp = player->active ? player->hp : 0, critical = hp <= player->maxhp / 4;
+
+    gfx_rect(0, 0, SCREEN_W, 8, C_BLACK);
+    gfx_text(2, 2, "HP", C_WHITE);
+    gfx_rect(12, 2, 52, 5, C_DGREY);
+    if (hp > 0 && (!critical || (game_ticks & 8)))
+        gfx_rect(13, 3, hp / 2, 3, critical ? C_LRED : C_LGREEN);
+    x = 72;
+    for (i = 0; i < WEAPON_COUNT; i++) {
+        sprintf(buf, "%d %s", i + 1, weapons[i].name);
+        x += gfx_text(x, 2, buf, i == player->weapon ? C_YELLOW : C_DGREY) + 6;
+    }
+    if (debug) {
+        fps_frames++;
+        if (game_ticks - fps_from >= TICK_HZ) {
+            fps_shown = (int)(fps_frames * TICK_HZ / (game_ticks - fps_from));
+            fps_frames = 0;
+            fps_from = game_ticks;
+        }
+        sprintf(buf, "FPS %d  PARTICLES %d  GIBS %d", fps_shown, particle_count(), gib_count());
+        gfx_text(2, SCREEN_H - 7, buf, C_WHITE);
+    }
+    if (!player->active && dead_ticks > TICK_HZ) {
+        const char *s = dead_ticks > 2 * TICK_HZ ? "YOU DIED - FIRE TO TRY AGAIN" : "YOU DIED";
+        gfx_text((SCREEN_W - gfx_text_width(s)) / 2, 90, s, C_LRED);
+    }
+}
+
+void game_render(void)
+{
+    int cx = cam_x, cy = cam_y;
+
+    if (fx_shake > 0) {
+        cx += vrnd_pm(fx_shake);
+        cy += vrnd_pm(fx_shake);
+    }
+    gfx_clear(C_BLACK);
+    world_draw(cx, cy, (int)game_ticks);
+    gibs_draw(cx, cy, (int)game_ticks);
+    bodies_draw(cx, cy, (int)game_ticks);
+    projs_draw(cx, cy, (int)game_ticks);
+    particles_draw(cx, cy, (int)game_ticks);
+    fx_draw(cx, cy, (int)game_ticks);
+    draw_crosshair(mouse_x, mouse_y);
+    draw_hud();
+}

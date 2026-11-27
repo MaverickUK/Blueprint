@@ -1,0 +1,72 @@
+/* body.h: the player and the enemies, who share everything but who's steering.
+ *
+ * A body is a box for physics and a set of parts for drawing: a head, two arms, two legs
+ * on a torso. A hard enough hit to a part can take it off (enemies always; the player
+ * only at critical health), and it flies away as a gib. Without a head, or both legs,
+ * a body dies, and whatever is left falls apart.
+ */
+#ifndef BODY_H
+#define BODY_H
+
+enum {
+    PART_HEAD = 1, PART_ARM_BACK = 2, PART_ARM_FRONT = 4, PART_LEG_BACK = 8,
+    PART_LEG_FRONT = 16, PART_ALL = 31
+};
+#define PART_LEGS (PART_LEG_BACK | PART_LEG_FRONT)
+
+enum { TEAM_PLAYER, TEAM_ENEMY };
+enum { KIND_PLAYER, KIND_GRUNT, KIND_BRUTE, KIND_COUNT };
+
+typedef struct {
+    const char *name;
+    int hp;
+    int weapon;
+    int speed;                  /* fastest walk, fixed px/tick */
+    int jump;                   /* take-off speed, fixed px/tick */
+    unsigned char skin, shirt, trousers;
+    int sight;                  /* pixels it can see */
+    int reaction;               /* ticks from seeing you to shooting */
+    int aim_error;              /* out of 256 */
+} Kind;
+
+extern const Kind kinds[KIND_COUNT];
+
+#define BODY_HW 3               /* the box: 6 by 22 pixels */
+#define BODY_HH 11
+
+typedef struct Body {
+    int active;
+    int kind, team;
+    int x, y, vx, vy;           /* the box's centre, fixed point */
+    int hp, maxhp;
+    int parts;                  /* PART_ bits still on */
+    int on_ground, coyote;      /* coyote: ticks left to jump just after walking off a ledge */
+    int jumping;                /* rising from a jump (not a blast): letting go cuts it short */
+    int facing;                 /* -1 left, 1 right */
+    int aim_x, aim_y;           /* unit vector * 256 */
+    int weapon, cooldown;
+    int burn;                   /* ticks left on fire */
+    int bleed;                  /* ticks left bleeding from a lost part */
+    int walk;                   /* walk cycle, a byte angle */
+    int hurt;                   /* ticks to flash white */
+    int ai_state, ai_timer, ai_seen, ai_wait;
+    /* What it wants to do this tick: set by the player's input or the AI. */
+    int want_move, want_jump, want_fire;
+} Body;
+
+#define MAX_BODIES 48
+extern Body bodies[MAX_BODIES];
+extern Body *const player;      /* bodies[0] */
+
+void  bodies_clear(void);
+Body *body_spawn(int kind, int x, int y);       /* x, y the centre, fixed point */
+/* A hit at (hx, hy), fixed point, pushing (ivx, ivy) fixed px/tick. */
+void  body_hit(Body *b, int dmg, int hx, int hy, int ivx, int ivy, int kind);
+void  bodies_blast(int x, int y, int radius, int damage, int force);
+Body *body_at(int x, int y, int not_team);      /* who's at (x, y) fixed, if anyone */
+void  bodies_update(void);
+void  bodies_draw(int camx, int camy, int frame);
+/* Where its gun is held from (the shoulder), fixed point. */
+#define SHOULDER_Y(b) ((b)->y - FIX(4))
+
+#endif

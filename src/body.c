@@ -1,0 +1,483 @@
+/* body.c: movement, the enemies' AI, damage, dismemberment, and drawing bodies. */
+#include "common.h"
+#include "gfx.h"
+#include "world.h"
+#include "particle.h"
+#include "gib.h"
+#include "fx.h"
+#include "weapon.h"
+#include "body.h"
+
+/*  name      hp  weapon       speed  jump  skin      shirt      trousers  sight react error */
+const Kind kinds[KIND_COUNT] = {
+    {"player", 100, W_PISTOL,    410,  922, C_LRED,   C_YELLOW,  C_BLUE,      0,   0,  0},
+    {"grunt",   30, W_PISTOL,    180,  800, C_LRED,   C_GREEN,   C_DGREY,   150,  35, 30},
+    {"brute",   80, W_SHOTGUN,   140,  700, C_LRED,   C_MAGENTA, C_BROWN,   120,  50, 20},
+};
+
+/* Movement, all fixed point per tick at 70 ticks a second. */
+#define GRAVITY      46         /* about 0.18 px/tick/tick */
+#define MAX_FALL     FIX(6)
+#define MAX_SPEED    FIX(7)     /* nothing moves faster, however it's thrown */
+#define GROUND_ACCEL 64
+#define AIR_ACCEL    28
+
+Body bodies[MAX_BODIES];
+Body *const player = &bodies[0];
+
+enum { AI_PATROL, AI_ATTACK };
+
+void bodies_clear(void)
+{
+    int i;
+
+    for (i = 0; i < MAX_BODIES; i++)
+        bodies[i].active = 0;
+}
+
+Body *body_spawn(int kind, int x, int y)
+{
+    Body *b = 0;
+    int i;
+    const Kind *k = &kinds[kind];
+
+    if (kind == KIND_PLAYER) {
+        b = player;
+    } else {
+        for (i = 1; i < MAX_BODIES; i++)
+            if (!bodies[i].active) {
+                b = &bodies[i];
+                break;
+            }
+        if (b == 0)
+            return 0;
+    }
+    b->active = 1;
+    b->kind = kind;
+    b->team = kind == KIND_PLAYER ? TEAM_PLAYER : TEAM_ENEMY;
+    b->x = x;
+    b->y = y;
+    b->vx = b->vy = 0;
+    b->hp = b->maxhp = k->hp;
+    b->parts = PART_ALL;
+    b->on_ground = b->coyote = b->jumping = 0;
+    b->facing = 1;
+    b->aim_x = 256;
+    b->aim_y = 0;
+    b->weapon = k->weapon;
+    b->cooldown = 0;
+    b->burn = b->bleed = b->walk = b->hurt = 0;
+    b->ai_state = AI_PATROL;
+    b->ai_timer = rnd(8);
+    b->ai_seen = b->ai_wait = 0;
+    b->want_move = b->want_jump = b->want_fire = 0;
+    return b;
+}
+
+Body *body_at(int x, int y, int not_team)
+{
+    int i, px = UNFIX(x), py = UNFIX(y), bx, by;
+    Body *b;
+
+    for (i = 0; i < MAX_BODIES; i++) {
+        b = &bodies[i];
+        if (!b->active || b->team == not_team)
+            continue;
+        bx = UNFIX(b->x);
+        by = UNFIX(b->y);
+        if (px >= bx - BODY_HW && px < bx + BODY_HW && py >= by - BODY_HH && py < by + BODY_HH)
+            return b;
+    }
+    return 0;
+}
+
+/* ---- Parts and dismemberment ---- */
+
+/* Where a part is, as a gib would be: centre (pixels from the body's centre), byte angle,
+ * length and thickness. The drawing below uses the same numbers. */
+typedef struct { int dx, dy, angle, len, thick; } PartShape;
+
+static PartShape part_shape(const Body *b, int part)
+{
+    PartShape s;
+
+    s.angle = 64;               /* upright */
+    s.thick = 2;
+    switch (part) {
+    case PART_HEAD:
+        s.dx = 0; s.dy = -8; s.len = 0; s.thick = 5;
+        break;
+    case PART_ARM_BACK:
+        s.dx = -b->facing; s.dy = -2; s.len = 5;
+        break;
+    case PART_ARM_FRONT:
+        s.dx = b->aim_x * 3 / 256; s.dy = -4 + b->aim_y * 3 / 256; s.len = 5;
+        s.angle = angle_of(b->aim_x, b->aim_y);
+        break;
+    case PART_LEG_BACK:
+    case PART_LEG_FRONT:
+        s.dx = part == PART_LEG_BACK ? -1 : 1; s.dy = 6; s.len = 7;
+        break;
+    default:                    /* the torso */
+        s.dx = 0; s.dy = -1; s.len = 3; s.thick = 5;
+        break;
+    }
+    return s;
+}
+
+static int part_colour(const Body *b, int part)
+{
+    const Kind *k = &kinds[b->kind];
+
+    if (part == PART_LEG_BACK || part == PART_LEG_FRONT)
+        return k->trousers;
+    if (part == 0)
+        return k->shirt;
+    return k->skin;
+}
+
+/* Throws a part off as a gib, moving (vx, vy) plus some. */
+static void throw_part(Body *b, int part, int vx, int vy, int bleed)
+{
+    PartShape s = part_shape(b, part);
+    int x = b->x + FIX(s.dx), y = b->y + FIX(s.dy);
+
+    gib_spawn(x, y, vx + rnd_pm(200), vy - rnd(300), s.angle, rnd_pm(160), s.len, s.thick,
+              part_colour(b, part), 0, 5 * TICK_HZ + rnd(TICK_HZ), bleed);
+    if (part == PART_ARM_FRONT) {               /* the gun goes with the hand */
+        const Weapon *w = &weapons[b->weapon];
+        gib_spawn(x + b->aim_x * 4, y + b->aim_y * 4, vx + rnd_pm(250), vy - rnd(350),
+                  s.angle, rnd_pm(200), w->gun_len, w->gun_thick, w->colour, 0,
+                  5 * TICK_HZ, 0);
+    }
+}
+
+static void detach(Body *b, int part, int ivx, int ivy)
+{
+    PartShape s = part_shape(b, part);
+
+    if (!(b->parts & part))
+        return;
+    throw_part(b, part, b->vx + ivx * 3 / 2, b->vy + ivy * 3 / 2, TICK_HZ);
+    fx_blood(b->x + FIX(s.dx), b->y + FIX(s.dy), ivx / 2, ivy / 2, 10);
+    b->parts &= ~part;
+    b->bleed = 3 * TICK_HZ;
+}
+
+/* Dies: what's left of it becomes gibs. A blast throws them everywhere; otherwise the body
+ * keels over as a plank, the way it was pushed. */
+static void kill(Body *b, int ivx, int ivy, int violent)
+{
+    int part;
+    const Kind *k = &kinds[b->kind];
+
+    fx_blood(b->x, b->y, ivx / 2, ivy / 2, 14);
+    if (violent) {
+        for (part = 1; part <= PART_LEG_FRONT; part <<= 1)
+            if (b->parts & part)
+                throw_part(b, part, b->vx + ivx + rnd_pm(400), b->vy + ivy - rnd(400), TICK_HZ);
+        throw_part(b, 0, b->vx + ivx, b->vy + ivy - FIX(1), TICK_HZ);
+    } else {
+        if (b->parts & PART_HEAD)
+            throw_part(b, PART_HEAD, b->vx + ivx / 2, b->vy - 128, 0);
+        if (b->parts & PART_ARM_FRONT)
+            throw_part(b, PART_ARM_FRONT, b->vx + ivx / 2, b->vy, 0);
+        /* the torso and legs, upright, falling the way it was hit */
+        gib_spawn(b->x, b->y + FIX(2), b->vx + ivx / 2, b->vy, 64,
+                  ivx >= 0 ? 30 : -30, 12, 5, k->shirt,
+                  (b->parts & PART_LEGS) ? k->trousers : 0, 6 * TICK_HZ, TICK_HZ);
+    }
+    b->active = 0;
+    b->hp = 0;
+}
+
+void body_hit(Body *b, int dmg, int hx, int hy, int ivx, int ivy, int kind)
+{
+    int ly, part = 0, chance, can_lose;
+
+    if (!b->active)
+        return;
+    b->hp -= dmg;
+    b->vx += ivx;
+    b->vy += ivy;
+    b->hurt = 4;
+
+    /* Enemies come apart easily; you only at critical health. */
+    can_lose = b->team != TEAM_PLAYER || b->hp <= b->maxhp / 4;
+    if (can_lose && kind == DMG_BULLET) {
+        ly = UNFIX(hy - b->y) + BODY_HH;        /* 0 at the top of the head, 21 at the feet */
+        if (ly < 6)
+            part = PART_HEAD;
+        else if (ly < 13)
+            part = rnd(2) ? 0 : (hx - b->x) * b->facing >= 0 ? PART_ARM_FRONT : PART_ARM_BACK;
+        else
+            part = rnd(2) ? PART_LEG_FRONT : PART_LEG_BACK;
+        chance = part == PART_HEAD ? dmg * 2 : dmg * 3;     /* percent */
+        if (part != 0 && rnd(100) < chance)
+            detach(b, part, ivx, ivy);
+    }
+    if (can_lose && kind == DMG_BLAST) {
+        for (part = 1; part <= PART_LEG_FRONT; part <<= 1)
+            if (rnd(100) < dmg * 2)
+                detach(b, part, ivx + rnd_pm(300), ivy - rnd(300));
+    }
+    if (!(b->parts & PART_HEAD) || !(b->parts & PART_LEGS))
+        b->hp = 0;
+    if (b->hp <= 0)
+        kill(b, ivx, ivy, kind == DMG_BLAST);
+}
+
+void bodies_blast(int x, int y, int radius, int damage, int force)
+{
+    int i, dx, dy, d, ux, uy, reach = radius + 8, dmg, f;
+    Body *b;
+
+    for (i = 0; i < MAX_BODIES; i++) {
+        b = &bodies[i];
+        if (!b->active)
+            continue;
+        dx = UNFIX(b->x - x);
+        dy = UNFIX(b->y - y);
+        if (ABS(dx) >= reach || ABS(dy) >= reach)
+            continue;
+        d = normalise(dx, dy, &ux, &uy);
+        if (d >= reach)
+            continue;
+        dmg = damage * (reach - d) / reach;
+        if (b == player)
+            dmg /= 4;                           /* so you can rocket-jump, a bit */
+        f = force * (reach - d) / reach;
+        body_hit(b, dmg, b->x, b->y, ux * f / 256, uy * f / 256 - FIX(1), DMG_BLAST);
+    }
+}
+
+/* ---- The AI ---- */
+
+static int line_clear(int x0, int y0, int x1, int y1)
+{
+    int dx = x1 - x0, dy = y1 - y0, n = MAX(ABS(dx), ABS(dy)) / 4, i;
+
+    for (i = 1; i < n; i++)
+        if (world_solid_px(x0 + dx * i / n, y0 + dy * i / n))
+            return 0;
+    return 1;
+}
+
+static void think(Body *b)
+{
+    const Kind *k = &kinds[b->kind];
+    int bx = UNFIX(b->x), by = UNFIX(b->y), px, py, dx, dy, ahead;
+    int wall, floor;
+
+    b->want_jump = 0;
+    b->want_fire = 0;
+    ahead = bx + b->facing * (BODY_HW + 2);
+    wall = world_solid_px(ahead, by);
+    floor = world_solid_px(ahead, by + BODY_HH + 2);
+
+    if (b->burn > 0) {                          /* on fire: run about */
+        b->want_move = b->facing;
+        if (wall || !floor || rnd(40) == 0)
+            b->facing = -b->facing;
+        return;
+    }
+
+    px = UNFIX(player->x);
+    py = UNFIX(SHOULDER_Y(player));
+    dx = px - bx;
+    dy = py - by;
+    if (--b->ai_timer <= 0) {                   /* look every 8 ticks: it's the dear part */
+        b->ai_timer = 8;
+        if (player->active && ABS(dx) < k->sight && ABS(dy) < 60
+                && line_clear(bx, UNFIX(SHOULDER_Y(b)), px, py)) {
+            if (b->ai_state != AI_ATTACK)
+                b->ai_wait = k->reaction;
+            b->ai_state = AI_ATTACK;
+            b->ai_seen = 2 * TICK_HZ;
+        }
+    }
+
+    if (b->ai_state == AI_ATTACK) {
+        if (--b->ai_seen <= 0 || !player->active) {
+            b->ai_state = AI_PATROL;
+            return;
+        }
+        b->facing = dx < 0 ? -1 : 1;
+        normalise(dx, dy, &b->aim_x, &b->aim_y);
+        if (b->kind == KIND_BRUTE && ABS(dx) > 40 && !wall && floor)
+            b->want_move = b->facing;           /* brutes close in */
+        else
+            b->want_move = 0;
+        if (b->ai_wait > 0)
+            b->ai_wait--;
+        else if (b->parts & PART_ARM_FRONT)
+            b->want_fire = b->cooldown == 0 && rnd(4) == 0;
+        if (b->want_fire) {                     /* nobody's a perfect shot */
+            b->aim_x += rnd_pm(k->aim_error);
+            b->aim_y += rnd_pm(k->aim_error);
+        }
+        return;
+    }
+
+    if (wall || !floor)                         /* patrol: turn at walls and edges */
+        b->facing = -b->facing;
+    b->want_move = b->facing;
+    b->aim_x = b->facing * 256;
+    b->aim_y = 0;
+}
+
+/* ---- Movement ---- */
+
+static void move(Body *b)
+{
+    const Kind *k = &kinds[b->kind];
+    int max = k->speed, jump = k->jump, legs = 0, hit, accel;
+
+    if (b->parts & PART_LEG_BACK) legs++;
+    if (b->parts & PART_LEG_FRONT) legs++;
+    if (legs < 2) {                             /* hopping */
+        max /= 2;
+        jump = jump * 2 / 3;
+    }
+
+    accel = b->on_ground ? GROUND_ACCEL : AIR_ACCEL;
+    if (b->want_move > 0 && b->vx < max)
+        b->vx = MIN(b->vx + accel, max);
+    else if (b->want_move < 0 && b->vx > -max)
+        b->vx = MAX(b->vx - accel, -max);
+    /* Friction: stopping when you let go, and slowing anything faster than a walk, such as
+     * recoil. In the air there's only a little drag, so recoil carries you. */
+    if (b->on_ground && (b->want_move == 0 || ABS(b->vx) > max)) {
+        b->vx = b->vx * 200 / 256;
+        if (ABS(b->vx) < 16)
+            b->vx = 0;
+    } else if (!b->on_ground) {
+        b->vx = b->vx * 254 / 256;
+    }
+
+    if (b->want_jump && b->coyote > 0 && b->vy >= 0) {
+        b->vy = -jump;
+        b->coyote = 0;
+        b->jumping = 1;
+    }
+    if (b->vy >= 0)
+        b->jumping = 0;
+    b->vy += GRAVITY;
+    if (b->jumping && !b->want_jump && b->vy < -FIX(1))
+        b->vy += GRAVITY;                       /* let go of jump early: a lower jump */
+    b->vx = CLAMP(b->vx, -MAX_SPEED, MAX_SPEED);
+    b->vy = CLAMP(b->vy, -MAX_SPEED, MAX_FALL);
+
+    hit = world_move_box(&b->x, &b->y, &b->vx, &b->vy, BODY_HW, BODY_HH);
+    /* Standing: it hit the floor, or is right on it (gravity moves it less than a pixel a
+     * tick, so on many ticks it doesn't reach the floor's tile). */
+    b->on_ground = (hit & HIT_DOWN) != 0
+        || (b->vy >= 0 && !world_box_free(UNFIX(b->x), UNFIX(b->y) + 1, BODY_HW, BODY_HH));
+    if (b->on_ground)
+        b->coyote = 6;
+    else if (b->coyote > 0)
+        b->coyote--;
+    if (b->on_ground && b->vx != 0)
+        b->walk += ABS(b->vx) >> 4;
+}
+
+static void burn_and_bleed(Body *b)
+{
+    int bx = UNFIX(b->x), by = UNFIX(b->y);
+
+    if (world_fire_px(bx, by + BODY_HH - 2) || world_fire_px(bx, by)
+            || world_fire_px(bx + BODY_HW + 1, by) || world_fire_px(bx - BODY_HW - 1, by)
+            || world_fire_px(bx, by + BODY_HH + 1))
+        b->burn = MAX(b->burn, TICK_HZ * 3 / 2);
+    if (b->burn > 0) {
+        b->burn--;
+        if (rnd(2) == 0)
+            particle_spawn(P_FIRE, b->x + FIX(rnd_pm(BODY_HW)), b->y + FIX(rnd_pm(BODY_HH)),
+                           rnd_pm(64), -rnd(128), 8 + rnd(10), 0);
+        if (b->burn % 12 == 0) {
+            body_hit(b, 3, b->x, b->y, 0, 0, DMG_FIRE);
+            if (!b->active)
+                return;
+        }
+    }
+    if (b->bleed > 0) {
+        b->bleed--;
+        if (rnd(3) == 0)
+            particle_spawn(P_BLOOD, b->x, b->y - FIX(4), rnd_pm(128), -rnd(128), 90, 0);
+    }
+    if (b->hurt > 0)
+        b->hurt--;
+}
+
+void bodies_update(void)
+{
+    int i;
+    Body *b;
+
+    for (i = 0; i < MAX_BODIES; i++) {
+        b = &bodies[i];
+        if (!b->active)
+            continue;
+        if (b != player)
+            think(b);
+        move(b);
+        if (b->cooldown > 0)
+            b->cooldown--;
+        if (b->want_fire && b->cooldown == 0)
+            weapon_fire(b);
+        burn_and_bleed(b);
+    }
+}
+
+/* ---- Drawing ---- */
+
+static void draw_one(const Body *b, int sx, int sy, int frame)
+{
+    const Kind *k = &kinds[b->kind];
+    const Weapon *w = &weapons[b->weapon];
+    int white = b->hurt > 0, f = b->facing, swing, hx, hy, ex, ey;
+    int skin = white ? C_WHITE : k->skin, shirt = white ? C_WHITE : k->shirt;
+    int legs = white ? C_WHITE : k->trousers;
+
+    swing = b->on_ground ? SIN(b->walk) * 3 / 256 : 2;
+    if (b->parts & PART_ARM_BACK)
+        gfx_thick_line(sx, sy - 4, sx - f * 2, sy + 1, 2, skin);
+    if (b->parts & PART_LEG_BACK)
+        gfx_thick_line(sx, sy + 2, sx - swing, sy + 10, 2, legs);
+    gfx_rect(sx - 2, sy - 5, 5, 8, shirt);
+    if (b->parts & PART_LEG_FRONT)
+        gfx_thick_line(sx, sy + 2, sx + swing, sy + 10, 2, legs);
+    if (b->parts & PART_HEAD) {
+        gfx_rect(sx - 2, sy - 10, 5, 5, skin);
+        gfx_pixel(sx + f, sy - 9, C_BLACK);     /* an eye */
+    } else {
+        gfx_rect(sx - 1, sy - 6, 3, 1, C_RED);  /* the neck */
+    }
+    if (b->parts & PART_ARM_FRONT) {
+        hx = sx + b->aim_x * 5 / 256;           /* the hand */
+        hy = sy - 4 + b->aim_y * 5 / 256;
+        ex = hx + b->aim_x * w->gun_len / 256;
+        ey = hy + b->aim_y * w->gun_len / 256;
+        gfx_thick_line(sx, sy - 4, hx, hy, 2, skin);
+        gfx_thick_line(hx, hy, ex, ey, w->gun_thick, w->colour);
+    }
+    if (b->burn > 0)
+        gfx_pixel(sx + vrnd_pm(3), sy + vrnd_pm(10), (frame & 1) ? C_YELLOW : C_LRED);
+}
+
+void bodies_draw(int camx, int camy, int frame)
+{
+    int i, sx, sy;
+    const Body *b;
+
+    for (i = MAX_BODIES - 1; i >= 0; i--) {     /* the player last, on top */
+        b = &bodies[i];
+        if (!b->active)
+            continue;
+        sx = UNFIX(b->x) - camx;
+        sy = UNFIX(b->y) - camy;
+        if (sx < -20 || sy < -20 || sx > SCREEN_W + 20 || sy > SCREEN_H + 20)
+            continue;
+        draw_one(b, sx, sy, frame);
+    }
+}

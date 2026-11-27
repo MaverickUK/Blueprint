@@ -1,0 +1,210 @@
+/* weapon.c: the weapon profiles, firing, and projectiles in flight. */
+#include "common.h"
+#include "gfx.h"
+#include "world.h"
+#include "particle.h"
+#include "fx.h"
+#include "body.h"
+#include "weapon.h"
+
+/*  name           cool pel spread speed           var  dmg recoil proj         life knock shells colour   len thick */
+const Weapon weapons[WEAPON_COUNT] = {
+    {"pistol",       16, 1,   8, FIX(7),            0,  12, 160, PROJ_BULLET,  60, 40, 1, C_DGREY,  4, 2},
+    {"shotgun",      48, 8,  70, FIX(6),          300,   7, 650, PROJ_BULLET,  28, 50, 1, C_BROWN,  6, 2},
+    {"machine gun",   5, 1,  28, FIX(7) + 128,      0,   6,  95, PROJ_BULLET,  50, 30, 1, C_DGREY,  7, 2},
+    {"rockets",      55, 1,   0, FIX(3),            0, 160, 520, PROJ_ROCKET, 180,  0, 0, C_GREEN,  7, 3},
+    {"flamer",        2, 1,  60, FIX(3) + 128,    128,   2,  22, PROJ_FLAME,   26,  0, 0, C_RED,    6, 2},
+};
+
+typedef struct {
+    int x, y, vx, vy;           /* fixed point */
+    int life;
+    int kind, team, damage, knock;
+} Proj;
+
+static Proj projs[MAX_PROJS];
+static int count;
+
+void projs_clear(void)
+{
+    count = 0;
+}
+
+static void spawn(int kind, int team, int x, int y, int vx, int vy, int life, int damage, int knock)
+{
+    Proj *p;
+
+    if (count >= MAX_PROJS)
+        return;
+    p = &projs[count++];
+    p->x = x; p->y = y; p->vx = vx; p->vy = vy;
+    p->life = life;
+    p->kind = kind;
+    p->team = team;
+    p->damage = damage;
+    p->knock = knock;
+}
+
+void weapon_fire(Body *b)
+{
+    const Weapon *w = &weapons[b->weapon];
+    int i, mx, my, s, speed, dx, dy, spread = w->spread;
+    int px = -b->aim_y, py = b->aim_x;          /* at right angles to the aim */
+    int one_arm = !(b->parts & PART_ARM_FRONT);
+
+    if (one_arm)
+        spread = spread * 3 + 24;               /* fired from the hip by the other hand */
+    mx = b->x + b->aim_x * (5 + w->gun_len);    /* the muzzle */
+    my = SHOULDER_Y(b) + b->aim_y * (5 + w->gun_len);
+    for (i = 0; i < w->pellets; i++) {
+        s = rnd_pm(spread);
+        speed = w->speed + rnd_pm(w->speed_var);
+        dx = b->aim_x + px * s / 256;
+        dy = b->aim_y + py * s / 256;
+        spawn(w->proj, b->team, mx, my, dx * speed / 256, dy * speed / 256, w->life,
+              w->damage, w->knock);
+    }
+    /* Recoil: the shooter is pushed back along the line of fire. */
+    b->vx -= b->aim_x * w->recoil / 256;
+    b->vy -= b->aim_y * w->recoil / 256;
+    b->cooldown = one_arm ? w->cooldown * 2 : w->cooldown;
+
+    if (w->proj == PROJ_BULLET) {
+        fx_flash(mx, my, 2 + w->pellets / 3, 2);
+        fx_sparks(mx, my, b->aim_x * 3, b->aim_y * 3, 2, C_YELLOW);
+    }
+    if (w->proj == PROJ_ROCKET) {               /* back blast */
+        for (i = 0; i < 6; i++)
+            particle_spawn(P_SMOKE, b->x - b->aim_x * 6, SHOULDER_Y(b) - b->aim_y * 6,
+                           -b->aim_x * 3 + rnd_pm(128), -b->aim_y * 3 + rnd_pm(128),
+                           30 + rnd(30), 0);
+    }
+    if (w->shells)
+        particle_spawn(P_SHELL, b->x, SHOULDER_Y(b), -b->facing * (128 + rnd(128)),
+                       -FIX(1) - rnd(256), 70 + rnd(40), 0);
+}
+
+/* A projectile reaching a solid tile; (sx, sy) is the step it was taking. */
+static void hit_tile(Proj *p, int tx, int ty, int sx, int sy)
+{
+    switch (p->kind) {
+    case PROJ_BULLET:
+        world_damage(tx, ty, p->damage, DMG_BULLET, p->vx, p->vy);
+        fx_sparks(p->x - sx, p->y - sy, -sx / 2, -sy / 2, 3 + rnd(3), C_YELLOW);
+        break;
+    case PROJ_ROCKET:
+        fx_explode(p->x - sx, p->y - sy, 30, p->damage, FIX(5), 40);
+        break;
+    case PROJ_FLAME:
+        if (rnd(2) == 0)
+            world_ignite(tx, ty);
+        particle_spawn(P_FIRE, p->x - sx, p->y - sy, rnd_pm(64), -rnd(96), 12 + rnd(10), 0);
+        break;
+    }
+}
+
+static void hit_body(Proj *p, Body *b)
+{
+    switch (p->kind) {
+    case PROJ_BULLET:
+        fx_blood(p->x, p->y, p->vx / 3, p->vy / 3, 4 + p->damage / 2);
+        fx_sparks(p->x, p->y, p->vx / 3, p->vy / 3, 2, C_LRED);
+        body_hit(b, p->damage, p->x, p->y, p->vx * p->knock / 256, p->vy * p->knock / 256,
+                 DMG_BULLET);
+        break;
+    case PROJ_ROCKET:
+        fx_explode(p->x, p->y, 30, p->damage, FIX(5), 40);
+        break;
+    case PROJ_FLAME:
+        b->burn = MAX(b->burn, 2 * TICK_HZ);
+        body_hit(b, p->damage, p->x, p->y, p->vx / 16, p->vy / 16, DMG_FIRE);
+        break;
+    }
+}
+
+/* Moves one projectile; returns 0 when it's done with. */
+static int update_one(Proj *p)
+{
+    int steps, sx, sy, i, px, py;
+    Body *b;
+
+    if (p->kind == PROJ_ROCKET) {
+        if (ABS(p->vx) + ABS(p->vy) < FIX(6)) { /* speeds up as it goes */
+            p->vx += p->vx / 20;
+            p->vy += p->vy / 20;
+        }
+        particle_spawn(P_SMOKE, p->x, p->y, rnd_pm(48), rnd_pm(48), 20 + rnd(25), 0);
+        if (rnd(2) == 0)
+            particle_spawn(P_FIRE, p->x - p->vx, p->y - p->vy, rnd_pm(64), rnd_pm(64), 6, 0);
+    } else if (p->kind == PROJ_FLAME) {
+        p->vx = p->vx * 242 / 256;
+        p->vy = p->vy * 242 / 256 - 5;          /* slows, and rises: it's hot */
+        if (rnd(3) == 0)
+            particle_spawn(P_FIRE, p->x, p->y, p->vx / 2, p->vy / 2, 8 + rnd(8), 0);
+    }
+
+    /* Step at most 3 pixels at a time, so nothing is missed between steps. */
+    steps = MAX(ABS(p->vx), ABS(p->vy)) / FIX(3) + 1;
+    sx = p->vx / steps;
+    sy = p->vy / steps;
+    for (i = 0; i < steps; i++) {
+        p->x += sx;
+        p->y += sy;
+        px = UNFIX(p->x);
+        py = UNFIX(p->y);
+        if (world_solid_px(px, py)) {
+            hit_tile(p, px >> 3, py >> 3, sx, sy);
+            return 0;
+        }
+        b = body_at(p->x, p->y, p->team);
+        if (b != 0) {
+            hit_body(p, b);
+            return 0;
+        }
+        if (p->kind == PROJ_FLAME && world_fire_px(px, py) == 0)
+            world_ignite(px >> 3, py >> 3);     /* lights any gas it's in */
+    }
+    if (--p->life <= 0) {
+        if (p->kind == PROJ_ROCKET)
+            fx_explode(p->x, p->y, 30, p->damage, FIX(5), 40);
+        return 0;
+    }
+    return 1;
+}
+
+void projs_update(void)
+{
+    int i = 0;
+
+    while (i < count) {
+        if (update_one(&projs[i]))
+            i++;
+        else
+            projs[i] = projs[--count];
+    }
+}
+
+void projs_draw(int camx, int camy, int frame)
+{
+    int i, sx, sy;
+    const Proj *p;
+
+    for (i = 0; i < count; i++) {
+        p = &projs[i];
+        sx = UNFIX(p->x) - camx;
+        sy = UNFIX(p->y) - camy;
+        switch (p->kind) {
+        case PROJ_BULLET:                       /* a tracer, a tick long */
+            gfx_line(sx, sy, sx - UNFIX(p->vx) / 2, sy - UNFIX(p->vy) / 2, C_YELLOW);
+            gfx_pixel(sx, sy, C_WHITE);
+            break;
+        case PROJ_ROCKET:
+            gfx_rect(sx - 1, sy - 1, 3, 3, C_LGREY);
+            gfx_pixel(sx - UNFIX(p->vx), sy - UNFIX(p->vy), (frame & 1) ? C_YELLOW : C_WHITE);
+            break;
+        case PROJ_FLAME:
+            gfx_rect(sx, sy, 2, 2, p->life > 16 ? C_YELLOW : p->life > 8 ? C_LRED : C_RED);
+            break;
+        }
+    }
+}

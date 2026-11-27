@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Screenshots of the scripted demo scenes as PNGs in build/shots/: demoN-name.png.
+#
+#   tools/shot.sh            every scene, from the host build (fast: no emulator)
+#   tools/shot.sh 4          just scene 4
+#   tools/shot.sh --dos      every scene through DOSBox-X: read back from the EGA's memory,
+#   tools/shot.sh --dos 4    so it checks the real video path too
+set -euo pipefail
+cd "$(dirname "$0")/.."
+hostpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
+PYTHON=${PYTHON:-$(python3 -c "" 2>/dev/null && echo python3 || echo python)}
+source tools/dosbox.sh
+
+dos=0
+if [ "${1:-}" = --dos ]; then dos=1; shift; fi
+OUT=build/shots
+mkdir -p "$OUT"
+names=(start shotgun rocket rocket-after flamer gas gas-fire door door-after rocket-jump)
+scenes=${1:-$(seq 0 $((${#names[@]} - 1)))}
+
+if [ $dos = 0 ]; then
+    tools/host.sh > /dev/null
+    for n in $scenes; do
+        out="$OUT/demo$n-${names[$n]}.png"
+        (cd build && host/chaos -LEVEL=../levels/LEVEL1.TXT -DEMO=$n -DUMP=host/frame.bin)
+        "$PYTHON" tools/dump2png.py build/host/frame.bin "$out"
+        echo "$out"
+    done
+    exit 0
+fi
+
+[ -f build/CHAOS.EXE ] || { echo "Build first: make" >&2; exit 1; }
+work=$(mktemp -d)
+cp build/CHAOS.EXE build/DOS32A.EXE levels/LEVEL1.TXT "$work/"
+{
+    echo "@echo off"
+    for n in $scenes; do echo "DOS32A CHAOS /DEMO=$n /DUMP=D$n.BIN"; done
+} > "$work/SHOTS.BAT"
+cat > "$work/shot.conf" <<CONF
+[sdl]
+output=surface
+[dosbox]
+machine=ega
+memsize=16
+quit warning=false
+[cpu]
+core=dynamic
+cputype=pentium
+cycles=max
+[autoexec]
+mount c "$(hostpath "$work")"
+c:
+call SHOTS.BAT > LOG.TXT
+exit
+CONF
+dosbox_run "$work/shot.conf" 120
+for n in $scenes; do
+    if [ ! -f "$work/D$n.BIN" ]; then
+        echo "no dump for scene $n; see $work/LOG.TXT" >&2
+        cat "$work/LOG.TXT" >&2 || true
+        exit 1
+    fi
+    out="$OUT/dos$n-${names[$n]}.png"
+    "$PYTHON" tools/dump2png.py "$(hostpath "$work/D$n.BIN")" "$out"
+    echo "$out"
+done
+rm -rf "$work"

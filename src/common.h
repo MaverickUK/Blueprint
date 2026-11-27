@@ -1,0 +1,49 @@
+/* common.h: fixed-point maths, random numbers and the screen size, used everywhere.
+ *
+ * Chaos does no floating point: a 386 has no FPU unless a 387 was fitted, and emulating
+ * one is slow. Positions and velocities are "fixed point" ints with 8 bits of fraction,
+ * so FIX(1) is one pixel and 128 is half a pixel. int is 32 bits on wcc386 and on the host.
+ */
+#ifndef COMMON_H
+#define COMMON_H
+
+#define SCREEN_W 320
+#define SCREEN_H 200
+
+#define TICK_HZ 70              /* the game runs this many logic steps a second */
+
+#define FIX_SHIFT 8
+#define FIX(n)    ((n) << FIX_SHIFT)
+#define UNFIX(f)  ((f) >> FIX_SHIFT)        /* arithmetic shift: rounds towards -infinity */
+#define FMUL(a, b) (((a) * (b)) >> FIX_SHIFT)
+
+#define ABS(a)    ((a) < 0 ? -(a) : (a))
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#define CLAMP(v, lo, hi) ((v) < (lo) ? (lo) : (v) > (hi) ? (hi) : (v))
+#define SIGN(a)   ((a) < 0 ? -1 : (a) > 0 ? 1 : 0)
+
+/* Angles are bytes: 256 to the circle, 0 is right, 64 is down (screen y grows down). */
+extern const int sin_tab[256];
+#define SIN(a) (sin_tab[(a) & 255])
+#define COS(a) (sin_tab[((a) + 64) & 255])
+
+int isqrt(int n);
+
+/* A small fast generator (an LCG): deterministic, so a scripted demo plays the same each time. */
+void rnd_seed(unsigned int seed);
+int  rnd(int n);                 /* 0 .. n-1 */
+int  rnd_pm(int n);              /* -n .. n */
+
+/* A second generator, for drawing only (flicker, shake): so how many frames get drawn
+ * never changes what happens in the game. */
+int  vrnd(int n);
+int  vrnd_pm(int n);
+
+/* Unit vector (scaled by 256) from (dx, dy); returns the length in the same units as dx, dy. */
+int  normalise(int dx, int dy, int *ux, int *uy);
+
+/* The byte angle of (dx, dy), to within a few degrees: good enough to draw by. */
+int  angle_of(int dx, int dy);
+
+#endif

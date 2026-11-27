@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Plays the real game loop for a few seconds in DOSBox-X, typing keys into the emulated
+# keyboard (walk right, jump, change weapon, the debug line, restart, then Esc), and checks
+# that Esc brought it back to DOS after some seconds of play: the keyboard and timer
+# interrupts, which the scripted demos don't use. (If Esc didn't work, it times out.)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+hostpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
+source tools/dosbox.sh
+[ -f build/CHAOS.EXE ] || { echo "Build first: make" >&2; exit 1; }
+
+work=$(mktemp -d)
+cp build/CHAOS.EXE build/DOS32A.EXE levels/LEVEL1.TXT "$work/"
+cat > "$work/smoke.conf" <<CONF
+[sdl]
+output=surface
+[dosbox]
+machine=ega
+memsize=16
+quit warning=false
+[cpu]
+cputype=486
+cycles=fixed 23880
+[autoexec]
+mount c "$(hostpath "$work")"
+c:
+echo started > LOG.TXT
+autotype -w 3 -p 0.3 d d d d w 2 3 f1 r a a esc
+DOS32A CHAOS >> LOG.TXT
+echo back in DOS >> LOG.TXT
+exit
+CONF
+dosbox_run "$work/smoke.conf" 60
+log=$(tr -d '\r' < "$work/LOG.TXT" 2>/dev/null || true)
+echo "$log"
+rm -rf "$work"
+if echo "$log" | grep -q "played for [1-9]" && echo "$log" | grep -q "back in DOS"; then
+    echo "smoke test passed"
+else
+    echo "smoke test FAILED" >&2
+    exit 1
+fi

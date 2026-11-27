@@ -1,0 +1,324 @@
+/* plat_dos.c: the platform on DOS: EGA, the keyboard, the timer and the mouse.
+ *
+ * Chaos is a 32-bit protected-mode program (Open Watcom's flat model, run by the DOS/32A
+ * extender): memory is one flat space, and the first megabyte, video memory included, is
+ * at its real address, so the EGA's memory is simply a pointer to 0xA0000.
+ *
+ * Video: EGA mode 0Dh, 320x200 in 16 colours. Its memory is in four "planes", one bit of
+ * each pixel's colour in each, 8 pixels to a byte; a frame is 8000 bytes a plane. There is
+ * room for several frames, so we draw into one while the other is shown, then flip (move
+ * the CRT controller's start address) during the vertical retrace, so nothing tears.
+ * The game draws one byte a pixel (gfx_fb); plat_present turns that into planes.
+ *
+ * Keyboard: our own INT 9 handler keeps which keys are down, so you can hold several at
+ * once (the BIOS only gives you one key at a time, with a repeat delay).
+ * Timer: the PIT is sped up from 18.2 to 70 ticks a second, and our INT 8 handler counts
+ * them; it passes on every 18.2th of a second to the BIOS, so DOS's clock still keeps time.
+ * Mouse: the INT 33h driver, read once a tick; we draw our own crosshair.
+ */
+#include <stdio.h>
+#include <string.h>
+#include <conio.h>
+#include <dos.h>
+#include <i86.h>
+#include "common.h"
+#include "plat.h"
+
+#define VRAM        ((unsigned char *)0xA0000)
+#define PLANE_BYTES (SCREEN_W / 8 * SCREEN_H)       /* 8000 */
+#define PAGE_STEP   0x2000                           /* frames are 8 KB apart in each plane */
+
+#define SC_INDEX    0x3C4       /* sequencer: register 2 is the map mask (planes written) */
+#define GC_INDEX    0x3CE       /* graphics controller: register 4 picks the plane read */
+#define CRTC_INDEX  0x3D4       /* registers 0Ch, 0Dh: where the shown frame starts */
+#define STATUS      0x3DA       /* bit 3: in the vertical retrace */
+
+#define PIT_HZ      1193182L
+#define PIT_DIVISOR (PIT_HZ / TICK_HZ)                 /* 17045 */
+
+static unsigned char planes[4][PLANE_BYTES];
+static unsigned long c2p[8][16];    /* see make_c2p */
+static int back_page = 1;           /* the page we draw into; the other is on the screen */
+static unsigned long flip_clock;    /* pit_clock() when we last asked for a page to be shown */
+
+/* EGA mode 0Dh is drawn 60 times a second (on a VGA, 70): if this long has passed since
+ * the last flip, a vertical retrace has certainly come and gone. A millisecond spare. */
+#define FRAME_CLOCKS (PIT_HZ / 60 + PIT_HZ / 1000)
+
+static void (__interrupt __far *old_timer)(void);
+static void (__interrupt __far *old_keyboard)(void);
+static volatile unsigned long ticks;
+static unsigned long chain_count;
+static volatile unsigned char key_down[128];
+static unsigned char key_was[128];
+static int have_mouse;
+static int started;
+int plat_vsync = 1;
+
+/* ---- Interrupt handlers ---- */
+
+static void __interrupt __far timer_handler(void)
+{
+    ticks++;
+    chain_count += PIT_DIVISOR;
+    if (chain_count >= 0x10000L) {          /* the BIOS's own 18.2 Hz tick is due */
+        chain_count -= 0x10000L;
+        _chain_intr(old_timer);             /* it acknowledges the interrupt itself */
+    }
+    outp(0x20, 0x20);                       /* tell the interrupt controller we're done */
+}
+
+static void __interrupt __far keyboard_handler(void)
+{
+    unsigned char code = (unsigned char)inp(0x60);
+
+    /* 0xE0 comes before the grey arrow keys; they then send the same codes as the keypad
+     * arrows, which suits us. Bit 7 set means the key went up. */
+    if (code != 0xE0)
+        key_down[code & 0x7F] = (unsigned char)((code & 0x80) == 0);
+    outp(0x20, 0x20);
+}
+
+/* mode: 0x34 a rate generator (counts down once a tick, so it can be read as a clock),
+ * 0x36 a square wave (what the BIOS uses). Both are channel 0, low byte then high. */
+static void set_pit(int mode, unsigned divisor)
+{
+    _disable();
+    outp(0x43, mode);
+    outp(0x40, divisor & 0xFF);
+    outp(0x40, (divisor >> 8) & 0xFF);
+    _enable();
+}
+
+/* A finer clock than ticks: PIT input clocks (1,193,182 a second) since we started,
+ * from the ticks so far and how far the PIT has counted down towards the next one. */
+static unsigned long pit_clock(void)
+{
+    unsigned long t;
+    unsigned count;
+
+    _disable();
+    outp(0x43, 0x00);                       /* latch channel 0's count, then read it */
+    count = inp(0x40);
+    count |= (unsigned)inp(0x40) << 8;
+    t = ticks;
+    outp(0x20, 0x0A);                       /* the PIC's request register: */
+    if ((inp(0x20) & 1) && count > PIT_DIVISOR / 2)
+        t++;                                /* it wrapped, and our handler hasn't run yet */
+    _enable();
+    return t * PIT_DIVISOR + (PIT_DIVISOR - count);
+}
+
+/* ---- Video ---- */
+
+/* c2p[k][colour]: the colour's four bits as pixel k (of 8) in a byte of each plane, the
+ * four plane bytes packed into one long (plane 0 in the low byte). OR together the eight
+ * entries for eight pixels and you have all four plane bytes at once. */
+static void make_c2p(void)
+{
+    int k, c, plane;
+
+    for (k = 0; k < 8; k++)
+        for (c = 0; c < 16; c++) {
+            c2p[k][c] = 0;
+            for (plane = 0; plane < 4; plane++)
+                if (c & (1 << plane))
+                    c2p[k][c] |= (unsigned long)(0x80 >> k) << (plane * 8);
+        }
+}
+
+static void set_mode(int mode)
+{
+    union REGS r;
+
+    r.w.ax = (unsigned short)mode;
+    int386(0x10, &r, &r);
+}
+
+static void set_start(unsigned offset)
+{
+    outp(CRTC_INDEX, 0x0C);
+    outp(CRTC_INDEX + 1, (offset >> 8) & 0xFF);
+    outp(CRTC_INDEX, 0x0D);
+    outp(CRTC_INDEX + 1, offset & 0xFF);
+}
+
+void plat_present(const unsigned char *fb)
+{
+    int i, plane;
+    unsigned long bits;
+    const unsigned char *src = fb;
+    unsigned char *page = VRAM + back_page * PAGE_STEP;
+
+    for (i = 0; i < PLANE_BYTES; i++, src += 8) {
+        /* gfx only ever writes colours 0..15, so these can't run off the table */
+        bits = c2p[0][src[0]] | c2p[1][src[1]] | c2p[2][src[2]] | c2p[3][src[3]]
+             | c2p[4][src[4]] | c2p[5][src[5]] | c2p[6][src[6]] | c2p[7][src[7]];
+        planes[0][i] = (unsigned char)bits;
+        planes[1][i] = (unsigned char)(bits >> 8);
+        planes[2][i] = (unsigned char)(bits >> 16);
+        planes[3][i] = (unsigned char)(bits >> 24);
+    }
+
+    /* The page we're about to write was on the screen until the last flip took effect,
+     * which happens at a vertical retrace. If one may not have come since, wait for one:
+     * otherwise you'd see the frame being drawn. Waiting here, rather than straight after
+     * each flip, means a frame that took longer than a retrace doesn't wait at all, so a
+     * slow frame isn't rounded down to half the refresh rate. */
+    if (plat_vsync && pit_clock() - flip_clock < FRAME_CLOCKS) {
+        while (inp(STATUS) & 8)
+            ;
+        while (!(inp(STATUS) & 8))
+            ;
+    }
+    for (plane = 0; plane < 4; plane++) {
+        outp(SC_INDEX, 2);
+        outp(SC_INDEX + 1, 1 << plane);
+        memcpy(page, planes[plane], PLANE_BYTES);
+    }
+    outp(SC_INDEX + 1, 0x0F);               /* back to writing all planes, the default */
+
+    set_start(back_page * PAGE_STEP);       /* shown from the next retrace */
+    flip_clock = pit_clock();
+    back_page ^= 1;
+}
+
+/* Reads back the page on the screen, plane by plane, so a dump shows what the EGA shows. */
+int plat_dump(const char *path, const unsigned char *fb)
+{
+    static unsigned char out[SCREEN_W * SCREEN_H];
+    const unsigned char *page = VRAM + (back_page ^ 1) * PAGE_STEP;
+    int plane, i, bit;
+    FILE *f;
+
+    (void)fb;
+    memset(out, 0, sizeof out);
+    for (plane = 0; plane < 4; plane++) {
+        outp(GC_INDEX, 4);
+        outp(GC_INDEX + 1, plane);
+        for (i = 0; i < PLANE_BYTES; i++)
+            for (bit = 0; bit < 8; bit++)
+                if (page[i] & (0x80 >> bit))
+                    out[i * 8 + bit] |= (unsigned char)(1 << plane);
+    }
+    outp(GC_INDEX, 4);
+    outp(GC_INDEX + 1, 0);
+    f = fopen(path, "wb");
+    if (f == 0)
+        return 0;
+    fwrite(out, 1, sizeof out, f);
+    fclose(f);
+    return 1;
+}
+
+/* ---- Input ---- */
+
+static int mouse_call(int ax, int cx, int dx, int *bx_out, int *cx_out, int *dx_out)
+{
+    union REGS r;
+
+    memset(&r, 0, sizeof r);
+    r.w.ax = (unsigned short)ax;
+    r.w.cx = (unsigned short)cx;
+    r.w.dx = (unsigned short)dx;
+    int386(0x33, &r, &r);
+    if (bx_out) *bx_out = r.w.bx;
+    if (cx_out) *cx_out = r.w.cx;
+    if (dx_out) *dx_out = r.w.dx;
+    return r.w.ax;
+}
+
+/* Pressed since the last call: down now, and not last time. */
+static int pressed(int code)
+{
+    return key_down[code] && !key_was[code];
+}
+
+#define K_ESC    0x01
+#define K_1      0x02
+#define K_W      0x11
+#define K_R      0x13
+#define K_LCTRL  0x1D
+#define K_A      0x1E
+#define K_D      0x20
+#define K_SPACE  0x39
+#define K_F1     0x3B
+#define K_UP     0x48
+#define K_LEFT   0x4B
+#define K_RIGHT  0x4D
+
+void plat_input(Input *in)
+{
+    int i, buttons = 0, x = 0, y = 0;
+
+    memset(in, 0, sizeof *in);
+    in->left = key_down[K_A] || key_down[K_LEFT];
+    in->right = key_down[K_D] || key_down[K_RIGHT];
+    in->jump = key_down[K_W] || key_down[K_UP] || key_down[K_SPACE];
+    in->fire = key_down[K_LCTRL];
+    for (i = 0; i < 9; i++)
+        if (pressed(K_1 + i))
+            in->weapon = i + 1;
+    in->restart = pressed(K_R);
+    in->debug = pressed(K_F1);
+    in->quit = key_down[K_ESC];
+    if (have_mouse) {
+        mouse_call(3, 0, 0, &buttons, &x, &y);
+        in->have_mouse = 1;
+        in->mouse_x = CLAMP(x / 2, 0, SCREEN_W - 1);    /* the driver counts 640 across */
+        in->mouse_y = CLAMP(y, 0, SCREEN_H - 1);
+        if (buttons & 1)
+            in->fire = 1;
+    }
+    for (i = 0; i < 128; i++)
+        key_was[i] = key_down[i];
+}
+
+unsigned long plat_ticks(void)
+{
+    return ticks;
+}
+
+/* ---- Starting and stopping ---- */
+
+int plat_init(void)
+{
+    union REGS r;
+
+    /* Is there an EGA (or better)? INT 10h AH=12h BL=10h: BL comes back 0..3 (its memory)
+     * on an EGA or VGA, and unchanged on anything older. */
+    memset(&r, 0, sizeof r);
+    r.h.ah = 0x12;
+    r.h.bl = 0x10;
+    int386(0x10, &r, &r);
+    if (r.h.bl > 3) {
+        printf("Chaos needs an EGA or VGA.\n");
+        return 0;
+    }
+    make_c2p();
+    have_mouse = mouse_call(0, 0, 0, 0, 0, 0) == 0xFFFF;
+    set_mode(0x0D);
+    if (have_mouse) {
+        mouse_call(7, 0, 639, 0, 0, 0);     /* the range it reports in */
+        mouse_call(8, 0, 199, 0, 0, 0);
+        mouse_call(4, 320, 100, 0, 0, 0);   /* start in the middle; never shown */
+    }
+    old_keyboard = _dos_getvect(0x09);
+    _dos_setvect(0x09, keyboard_handler);
+    old_timer = _dos_getvect(0x08);
+    _dos_setvect(0x08, timer_handler);
+    set_pit(0x34, (unsigned)PIT_DIVISOR);
+    started = 1;
+    return 1;
+}
+
+void plat_shutdown(void)
+{
+    if (!started)
+        return;
+    set_pit(0x36, 0);                       /* 0 means 65536: the BIOS's 18.2 Hz */
+    _dos_setvect(0x08, old_timer);
+    _dos_setvect(0x09, old_keyboard);
+    set_mode(0x03);
+    started = 0;
+}

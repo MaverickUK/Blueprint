@@ -1,0 +1,71 @@
+/* demo.c: the scripted scenes. Tile positions are in levels/LEVEL1.TXT. */
+#include <string.h>
+#include "common.h"
+#include "world.h"
+#include "body.h"
+#include "weapon.h"
+#include "game.h"
+#include "demo.h"
+
+typedef struct {
+    const char *name;
+    int tx, ty;             /* where the player stands: feet on this tile */
+    int weapon;
+    int aim_x, aim_y;       /* world pixels */
+    int fire_from, fire_to; /* holds fire for these ticks */
+    int ticks;              /* the length of the scene */
+    int then_weapon, then_from, then_to, then_x, then_y;    /* a second weapon, if any */
+} Demo;
+
+static const Demo demos[DEMO_COUNT] = {
+    {"start",        4, 30, W_PISTOL,     100, 230,   0,   0,  30},
+    {"shotgun",     33, 30, W_SHOTGUN,    308, 233,  12,  13,  24},
+    {"rocket",      27, 30, W_ROCKET,     248, 184,   8,   9,  18},
+    {"rocket-after",27, 30, W_ROCKET,     248, 184,   8,   9, 110},
+    {"flamer",      33, 30, W_FLAMER,     296, 204,   5,  70, 160},
+    {"gas",         52, 30, W_PISTOL,     476, 236,   5,   6,  60},
+    {"gas-fire",    52, 30, W_PISTOL,     476, 236,   5,   6, 104,
+                    W_FLAMER, 70, 100, 470, 230},
+    {"door",        27, 30, W_MACHINEGUN, 248, 228,   5, 160, 175},
+    {"door-after",  27, 30, W_MACHINEGUN, 248, 228,   5, 160, 200},
+    {"rocket-jump",  5, 30, W_ROCKET,      42, 300,  10,  11,  28},
+};
+
+const char *demo_name(int n)
+{
+    return n >= 0 && n < DEMO_COUNT ? demos[n].name : 0;
+}
+
+int demo_start(int n)
+{
+    const Demo *d;
+
+    if (n < 0 || n >= DEMO_COUNT)
+        return 0;
+    d = &demos[n];
+    rnd_seed(1234);
+    game_restart();
+    game_put_player(d->tx, d->ty, d->weapon);
+    return d->ticks;
+}
+
+void demo_input(int n, Input *in)
+{
+    const Demo *d = &demos[n];
+    int t = (int)game_ticks, ax = d->aim_x, ay = d->aim_y;
+
+    memset(in, 0, sizeof *in);
+    in->have_mouse = 1;
+    if (t >= d->fire_from && t < d->fire_to)
+        in->fire = 1;
+    if (d->then_to > 0 && t >= d->then_from) {
+        if (t == d->then_from)
+            in->weapon = d->then_weapon + 1;
+        ax = d->then_x;
+        ay = d->then_y;
+        if (t > d->then_from && t < d->then_to)
+            in->fire = 1;
+    }
+    in->mouse_x = CLAMP(ax - cam_x, 0, 319);
+    in->mouse_y = CLAMP(ay - cam_y, 0, 199);
+}

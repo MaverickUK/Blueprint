@@ -1,0 +1,22 @@
+# Changelog
+
+All notable changes to Chaos. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
+
+## [0.1.0] - 2026-11-27
+
+The first playable experiment.
+
+### Added
+
+- A 32-bit protected-mode DOS program (Open Watcom, DOS/32A) for a 386 or later, in EGA mode 0Dh, with page flipping and our own keyboard and 70 Hz timer handlers; the mouse aims.
+- The game in plain C, apart from one platform file, so it also builds on the host for scripted screenshots.
+- Physics in fixed point at a fixed 70 ticks a second: walking, jumping (shorter if you let go), coyote time, and recoil from every shot.
+- Five weapons, each a profile: pistol, shotgun, machine gun, rockets (rocket-jumping included) and flamer.
+- Destructible tiles: bedrock, steel (only rockets dent it), stone, brick, wood, glass, doors that the whole door's tiles share damage for and fall as one plank, and gas canisters.
+- Fire that spreads through wood and burns bodies; gas that drifts, and burns or explodes when lit.
+- Particles: sparks that bounce or turn to smoke, blood that sticks, debris, smoke, fire and shell cases.
+- Enemies (grunts and brutes) that patrol, see you and shoot; enemies, and the player at critical health, lose limbs and heads to hits, which tumble away as gibs.
+- Levels as text files; the first level shows everything off.
+- Tools: scripted scenes and screenshots (`/DEMO=n /DUMP=`) from the host and DOSBox-X, a benchmark at 386 and 486 speeds (`/BENCH`), a smoke test of the real game loop, and a script to play it.
+
+[0.1.0]: https://github.com/MaverickUK/Chaos/releases/tag/v0.1.0
