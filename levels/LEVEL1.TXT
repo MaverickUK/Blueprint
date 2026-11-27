@@ -4,7 +4,17 @@
 ;   D  door: shoot it until it falls (all touching D tiles share the damage)
 ;   C  gas canister: shoot it to let the gas out, then light it
 ;   P  player start    g  grunt (pistol)    b  brute (shotgun)
-; A line starting with ; is a comment.
+; A line starting with ; is a comment. A line starting with @ is for the title block, the
+; box of facts about the drawing that shows as the level starts: TITLE, NUMBER, SHEET,
+; SCALE, REV, DATE, and RULER, the scale bar: pixels to one unit, then the unit.
+; The player is 22 pixels tall, about 1.8 m, so at this scale 12 pixels is a metre.
+@TITLE TEST RANGE
+@NUMBER BP-001
+@SHEET 1 OF 1
+@SCALE 1:100
+@RULER 12 M
+@REV A
+@DATE 27.11.26
 ########################################################################################################################
 #......................................................................................................................#
 #......................................................................................................................#

@@ -236,6 +236,22 @@ int gfx_text(int x, int y, const char *s, int c)
     return x - x0;
 }
 
+int gfx_text_big(int x, int y, const char *s, int c)
+{
+    int x0 = x, i;
+    const char *rows;
+
+    for (; *s != 0; s++, x += 8) {
+        rows = glyph_rows(*s);
+        if (rows == 0)
+            continue;
+        for (i = 0; i < 15; i++)
+            if (rows[i] == '#')
+                gfx_rect(x + i % 3 * 2, y + i / 3 * 2, 2, 2, c);
+    }
+    return x - x0;
+}
+
 int gfx_text_width(const char *s)
 {
     return (int)strlen(s) * 4;

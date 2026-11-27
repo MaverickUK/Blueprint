@@ -19,6 +19,10 @@
 - Until it's fixed, rerun the smoke test when it fails; a pass still means the loop works.
 - Helpful scratch code (not committed): a host fuzzer that plays randomly for thousands of ticks under gcc's undefined-behaviour checker, `-fsanitize=undefined -fno-sanitize=alignment -fsanitize-undefined-trap-on-error`, run under `gdb` for a backtrace. 300,000 ticks ran clean after the fixes above. Worth making a `tools/fuzz.sh`.
 
+**0.4.0 adds** the title block, a sense of weight and the jetpack, from [5](#5-gameplay-ideas).
+
+**Open: `make dosshots` doesn't match `make shots`.** Every scene differs, and did in 0.3.0 too, so it isn't new. In the DOS frames, the outlines on the left bedrock wall (the ladder-like edges) and some tile detail are missing; the bodies, annotations and HUD look the same. Suspect the tile path: the 32-bit copies in `gfx_tile`, `make_tile_gfx`, or the planar conversion. Start by diffing the two dumps of scene 0 pixel by pixel to see exactly which pixels differ.
+
 **Asked for next, after the above:** nothing specific yet; the roadmap below has the candidates.
 
 What's next, roughly in order. How things work now is in [design.md](design.md).
@@ -27,7 +31,7 @@ What's next, roughly in order. How things work now is in [design.md](design.md).
 2. [Redrawing only what changed](#2-redrawing-only-what-changed): the Commander Keen approach, so a 386 runs smoothly.
 3. [The visual style](#3-the-visual-style): chosen (Annotated Blueprint, in 0.2.0), with what's still to come.
 4. [Later](#4-later): fix the exploded view; spawns plotted in, by difficulty; a tutorial with notes as objectives.
-5. [Gameplay ideas](#5-gameplay-ideas): each level a drawing sheet with its own scale, a jetpack, drawing platforms, hidden lines, layers and water, enemy revisions, a sense of weight, a rope.
+5. [Gameplay ideas](#5-gameplay-ideas): levels at other scales, drawing platforms, hidden lines, layers and water, enemy revisions, a rope, jetpack fuel (the title block, weight and jetpack are in 0.4.0).
 
 Measure everything with `make bench` before and after. Today (0.2.0, the blueprint look), in DOSBox-X: a 386DX-33 draws 12–14 frames a second, a 486DX-33 25–29, and a 486DX2-66 49–58. The game logic is 1–10% of that; the rest is drawing pixels (about 46%) and getting them to the EGA (about 48%).
 
@@ -179,8 +183,8 @@ Ideas from 27 November 2026, not yet in order. Most take a convention of technic
 
 ### The sheet: each level a drawing
 
-- **A title block when a level starts.** Real drawings have one in the bottom-right corner: drawing title, drawing number, sheet ("SHEET 2 OF 6"), scale, revision, drawn by, checked by, date. Show the level's title block as the level starts, then shrink it away or fade it to a corner. It's also where the tutorial's numbered notes ([4](#4-later)) and Redline's revision count would live. Needs: a header in the level file (title, number, scale…) above the tile map, and a few drawing calls; it's all text and lines.
-- **A scale, shown and played with.** A scale bar ("SCALE 1:2", with a ruled bar) tells you how big the world is. Levels can change it: the player inside a gearbox at 10:1, small among the gear teeth, or a giant at 1:500, smashing through a city. The tiles stay 8 pixels, so the physics doesn't change; what changes is what the tiles *are*. A city's materials are buildings and cars (and break by the block), a gearbox's are teeth and shafts. Each scale wants its own materials (or reskins in the style table) and maybe its own gravity and damage numbers, all from tables. Moving gears would need moving tiles, which we don't have yet.
+- **A title block when a level starts.** *Done in 0.4.0, without the notes or a revision count yet.* Real drawings have one in the bottom-right corner: drawing title, drawing number, sheet ("SHEET 2 OF 6"), scale, revision, drawn by, checked by, date. Show the level's title block as the level starts, then shrink it away or fade it to a corner. It's also where the tutorial's numbered notes ([4](#4-later)) and Redline's revision count would live. Needs: a header in the level file (title, number, scale…) above the tile map, and a few drawing calls; it's all text and lines.
+- **A scale, shown and played with.** *The scale and its bar are in 0.4.0's title block; levels at other scales are still to come.* A scale bar ("SCALE 1:2", with a ruled bar) tells you how big the world is. Levels can change it: the player inside a gearbox at 10:1, small among the gear teeth, or a giant at 1:500, smashing through a city. The tiles stay 8 pixels, so the physics doesn't change; what changes is what the tiles *are*. A city's materials are buildings and cars (and break by the block), a gearbox's are teeth and shafts. Each scale wants its own materials (or reskins in the style table) and maybe its own gravity and damage numbers, all from tables. Moving gears would need moving tiles, which we don't have yet.
 
 ### Enemies
 
@@ -188,8 +192,8 @@ Ideas from 27 November 2026, not yet in order. Most take a convention of technic
 
 ### Moving
 
-- **A jetpack.** Double-tap jump (the second press within a few ticks, in the air) lights it; holding jump keeps thrusting. Thrust is an upward push each tick, capped by `MAX_SPEED`. Its exhaust can be fire particles, so it can light gas: useful and dangerous. A fuel gauge can come later; give the jetpack its numbers in a table from the start, so fuel is a line in it. Key presses are already latched (`key_hit`), so a quick double-tap isn't lost on a slow 386.
-- **A sense of weight.** Small touches, never enough to make control feel sluggish:
+- **A jetpack.** *Done in 0.4.0, without fuel.* Double-tap jump (the second press within a few ticks, in the air) lights it; holding jump keeps thrusting. Thrust is an upward push each tick, capped by `MAX_SPEED`. Its exhaust can be fire particles, so it can light gas: useful and dangerous. A fuel gauge can come later; give the jetpack its numbers in a table from the start, so fuel is a line in it. Key presses are already latched (`key_hit`), so a quick double-tap isn't lost on a slow 386.
+- **A sense of weight.** *Done in 0.4.0: the squat, the stretch, the skid and the lean; the gun arm doesn't lag yet.* Small touches, never enough to make control feel sluggish:
   - a squat of a tick or two on landing, deeper after a long fall, and a stretch on take-off;
   - when turning round at speed, a short skid (a few ticks of slowing down, with dust) before running the other way;
   - the gun arm lagging a little behind the aim, and the body leaning into a run.

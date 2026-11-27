@@ -23,6 +23,9 @@ typedef struct {
     int weapon;
     int speed;                  /* fastest walk, fixed px/tick */
     int jump;                   /* take-off speed, fixed px/tick */
+    int skid;                   /* slowing a tick when turning round at a run; 0: no skid */
+    int jet;                    /* jetpack thrust, fixed px/tick/tick; 0: no jetpack */
+    int jet_rise;               /* the fastest the jetpack climbs, fixed px/tick */
     unsigned char ink;          /* the colour it's drawn in */
     int sight;                  /* pixels it can see */
     int reaction;               /* ticks from seeing you to shooting */
@@ -42,6 +45,9 @@ typedef struct Body {
     int parts;                  /* PART_ bits still on */
     int on_ground, coyote;      /* coyote: ticks left to jump just after walking off a ledge */
     int jumping;                /* rising from a jump (not a blast): letting go cuts it short */
+    int jet;                    /* the jetpack is lit */
+    int land;                   /* ticks left squatting from a landing: harder lands, longer */
+    int skid;                   /* ticks left of a skid's lean (and dust) */
     int facing;                 /* -1 left, 1 right */
     int aim_x, aim_y;           /* unit vector * 256 */
     int weapon, cooldown;
@@ -54,6 +60,7 @@ typedef struct Body {
     int lost;                   /* parts lost so far: their numbers in the exploded view */
     /* What it wants to do this tick: set by the player's input or the AI. */
     int want_move, want_jump, want_fire;
+    int want_jump_hit;          /* jump newly pressed: in the air, it lights the jetpack */
 } Body;
 
 #define MAX_BODIES 48

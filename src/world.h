@@ -64,6 +64,15 @@ typedef struct { char kind; int tx, ty; } Spawn;    /* 'P' player, 'g' grunt, 'b
 extern Spawn spawns[MAX_SPAWNS];
 extern int spawn_count;
 
+/* The level's title block, as on a drawing sheet: from the level file's @ lines, such as
+ * "@TITLE TEST RANGE" or "@RULER 12 M". Empty strings are left out of the block. */
+typedef struct {
+    char title[20], number[16], sheet[16], scale[16], rev[8], date[16];
+    int ruler;                      /* pixels in one unit of the scale bar; 0: no bar */
+    char unit[8];                   /* that unit, such as M */
+} LevelInfo;
+extern LevelInfo level_info;
+
 int  world_load(const char *path);  /* 0 if it can't; keeps a copy for world_reset */
 void world_reset(void);             /* back to the level as loaded */
 

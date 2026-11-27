@@ -9,11 +9,11 @@
 #include "body.h"
 #include "annotate.h"
 
-/*  name      hp  weapon       speed  jump  ink         sight react error */
+/*  name      hp  weapon       speed  jump skid  jet rise  ink         sight react error */
 const Kind kinds[KIND_COUNT] = {
-    {"player", 100, W_PISTOL,    410,  922, C_WHITE,        0,   0,  0},
-    {"grunt",   30, W_PISTOL,    180,  800, C_LCYAN,      150,  35, 30},
-    {"brute",   80, W_SHOTGUN,   140,  700, C_LMAGENTA,   120,  50, 20},
+    {"player", 100, W_PISTOL,    410,  922,  36, 100, 448, C_WHITE,        0,   0,  0},
+    {"grunt",   30, W_PISTOL,    180,  800,   0,   0,   0, C_LCYAN,      150,  35, 30},
+    {"brute",   80, W_SHOTGUN,   140,  700,   0,   0,   0, C_LMAGENTA,   120,  50, 20},
 };
 
 static int next_serial;         /* every body spawned gets its own number */
@@ -24,6 +24,7 @@ static int next_serial;         /* every body spawned gets its own number */
 #define MAX_SPEED    FIX(7)     /* nothing moves faster, however it's thrown */
 #define GROUND_ACCEL 64
 #define AIR_ACCEL    28
+#define LAND_TICKS   10         /* the longest squat, from the hardest landing */
 
 Body bodies[MAX_BODIES];
 Body *const player = &bodies[0];
@@ -64,6 +65,7 @@ Body *body_spawn(int kind, int x, int y)
     b->hp = b->maxhp = k->hp;
     b->parts = PART_ALL;
     b->on_ground = b->coyote = b->jumping = 0;
+    b->jet = b->land = b->skid = 0;
     b->facing = 1;
     b->aim_x = 256;
     b->aim_y = 0;
@@ -73,7 +75,7 @@ Body *body_spawn(int kind, int x, int y)
     b->ai_state = AI_PATROL;
     b->ai_timer = rnd(8);
     b->ai_seen = b->ai_wait = 0;
-    b->want_move = b->want_jump = b->want_fire = 0;
+    b->want_move = b->want_jump = b->want_fire = b->want_jump_hit = 0;
     b->serial = ++next_serial;
     b->lost = 0;
     return b;
@@ -337,10 +339,21 @@ int body_jump_height(const Body *b)
     return jump * jump / (2 * GRAVITY) / 256;
 }
 
+/* The jetpack's flame: fire, so it lights gas it's flown through, but short-lived, so it
+ * doesn't reach the floor and set fire to the wood you stand on. */
+static void exhaust(Body *b)
+{
+    int x = b->x - b->facing * FIX(4), y = b->y + FIX(1);
+
+    particle_spawn(P_FIRE, x, y, rnd_pm(48), FIX(1) + rnd(160), 4 + rnd(5), 0);
+    if (rnd(3) == 0)
+        particle_spawn(P_SMOKE, x, y + FIX(2), rnd_pm(64), 64 + rnd(64), 20 + rnd(20), 0);
+}
+
 static void move(Body *b)
 {
     const Kind *k = &kinds[b->kind];
-    int max = k->speed, jump = k->jump, legs = 0, hit, accel;
+    int max = k->speed, jump = k->jump, legs = 0, hit, accel, fall, was_on_ground;
 
     if (b->parts & PART_LEG_BACK) legs++;
     if (b->parts & PART_LEG_FRONT) legs++;
@@ -350,6 +363,16 @@ static void move(Body *b)
     }
 
     accel = b->on_ground ? GROUND_ACCEL : AIR_ACCEL;
+    /* Turning round at a run: a short skid, slowing by k->skid a tick instead, with dust. */
+    if (b->on_ground && k->skid > 0 && b->want_move * b->vx < 0 && ABS(b->vx) > max / 2) {
+        accel = k->skid;
+        b->skid = 4;
+        if (rnd(2) == 0)
+            particle_spawn(P_SMOKE, b->x + FIX(b->want_move * 2), b->y + FIX(BODY_HH - 1),
+                           b->vx / 3, -rnd(96), 10 + rnd(10), C_LBLUE);
+    } else if (b->skid > 0) {
+        b->skid--;
+    }
     if (b->want_move > 0 && b->vx < max)
         b->vx = MIN(b->vx + accel, max);
     else if (b->want_move < 0 && b->vx > -max)
@@ -371,19 +394,40 @@ static void move(Body *b)
     }
     if (b->vy >= 0)
         b->jumping = 0;
+    /* The jetpack: jump pressed again in the air (double-tap jump) lights it, and it
+     * burns while jump is held. */
+    if (k->jet > 0 && b->want_jump_hit && !b->on_ground && b->coyote == 0)
+        b->jet = 1;
+    if (!b->want_jump)
+        b->jet = 0;
     b->vy += GRAVITY;
-    if (b->jumping && !b->want_jump && b->vy < -FIX(1))
+    if (b->jet) {
+        if (b->vy > -k->jet_rise)               /* it doesn't slow a faster rise */
+            b->vy = MAX(b->vy - k->jet, -k->jet_rise);
+        b->jumping = 0;
+        exhaust(b);
+    } else if (b->jumping && !b->want_jump && b->vy < -FIX(1)) {
         b->vy += GRAVITY;                       /* let go of jump early: a lower jump */
+    }
     b->vx = CLAMP(b->vx, -MAX_SPEED, MAX_SPEED);
     b->vy = CLAMP(b->vy, -MAX_SPEED, MAX_FALL);
 
+    fall = b->vy;
+    was_on_ground = b->on_ground;
     hit = world_move_box(&b->x, &b->y, &b->vx, &b->vy, BODY_HW, BODY_HH);
     /* Standing: it hit the floor, or is right on it (gravity moves it less than a pixel a
      * tick, so on many ticks it doesn't reach the floor's tile). */
     b->on_ground = (hit & HIT_DOWN) != 0
         || (b->vy >= 0 && !world_box_free(UNFIX(b->x), UNFIX(b->y) + 1, BODY_HW, BODY_HH));
-    if (b->on_ground)
+    /* Landing: a squat, longer the harder it came down. Only drawn: it doesn't slow you. */
+    if (b->on_ground && !was_on_ground && fall > FIX(1))
+        b->land = MIN(fall * LAND_TICKS / MAX_FALL + 2, LAND_TICKS);
+    else if (b->land > 0)
+        b->land--;
+    if (b->on_ground) {
         b->coyote = 6;
+        b->jet = 0;
+    }
     else if (b->coyote > 0)
         b->coyote--;
     if (b->on_ground && b->vx != 0)
@@ -440,36 +484,77 @@ void bodies_update(void)
 
 /* ---- Drawing ---- */
 
+/* A leg from the hip to the foot, the knee pushed out by knee pixels (0: straight). */
+static void draw_leg(int hx, int hy, int fx, int fy, int knee, int ink)
+{
+    int kx = (hx + fx) / 2 + knee, ky = (hy + fy) / 2;
+
+    if (knee == 0) {
+        gfx_line(hx, hy, fx, fy, ink);
+        return;
+    }
+    gfx_line(hx, hy, kx, ky, ink);
+    gfx_line(kx, ky, fx, fy, ink);
+}
+
 /* As a blueprint: outlines for the head and torso, single lines for the limbs, the gun
- * in yellow. Hurt, it flashes light red. */
+ * in yellow. Hurt, it flashes light red.
+ *
+ * A little weight, drawn from the body's state: it squats on landing (dip, the upper body
+ * lowered and the knees bent), stretches its legs together rising from a jump, leans into
+ * a run, and leans back in a skid. */
 static void draw_one(const Body *b, int sx, int sy, int frame)
 {
     const Kind *k = &kinds[b->kind];
     const Weapon *w = &weapons[b->weapon];
-    int f = b->facing, swing, hx, hy, ex, ey;
+    int f = b->facing, swing, hx, hy, ex, ey, dip, lean, knee, top, back_foot, front_foot;
     int ink = b->hurt > 0 ? C_LRED : k->ink;
 
-    swing = b->on_ground ? SIN(b->walk) * 3 / 256 : 2;
+    dip = b->land > 0 ? (b->land + 3) / 4 : 0;          /* 0..3 pixels */
+    lean = 0;
+    if (b->skid > 0)
+        lean = b->vx > 0 ? -1 : 1;                      /* back, against the slide */
+    else if (b->on_ground && ABS(b->vx) > k->speed * 3 / 4)
+        lean = b->vx > 0 ? 1 : -1;                      /* into the run */
+    if (b->on_ground)
+        swing = SIN(b->walk) * 3 / 256;
+    else
+        swing = b->vy < -FIX(2) ? 0 : 2;                /* rising fast: legs together */
+    back_foot = sx - swing;
+    front_foot = sx + swing;
+    if (b->skid > 0) {                                  /* both feet braced, ahead of the slide */
+        back_foot = sx - lean;
+        front_foot = sx - lean * 4;
+    }
+    knee = dip;                                         /* bent knees stick out forwards */
+    top = sy + dip;                                     /* the body's centre, as drawn */
+
+    if (k->jet > 0) {                                   /* the jetpack, on the back */
+        gfx_rect(sx - f * 4 - (f < 0 ? 1 : 0) + lean, top - 5, 2, 6, ink);
+        if (b->jet)
+            gfx_line(sx - f * 4 + lean, top + 1, sx - f * 4 + lean + vrnd_pm(1), top + 3 + vrnd(4),
+                     (frame & 2) ? C_YELLOW : C_LRED);
+    }
     if (b->parts & PART_ARM_BACK)
-        gfx_line(sx, sy - 4, sx - f * 2, sy + 1, ink);
+        gfx_line(sx + lean, top - 4, sx + lean - f * 2, top + 1, ink);
     if (b->parts & PART_LEG_BACK)
-        gfx_line(sx, sy + 3, sx - swing, sy + 10, ink);
+        draw_leg(sx, top + 3, back_foot, sy + 10, f * knee, ink);
     if (b->parts & PART_LEG_FRONT)
-        gfx_line(sx, sy + 3, sx + swing, sy + 10, ink);
-    gfx_box(sx - 2, sy - 5, 5, 8, ink);
+        draw_leg(sx, top + 3, front_foot, sy + 10, f * knee, ink);
+    gfx_box(sx - 2 + lean, top - 5, 5, 8, ink);
     if (b->parts & PART_HEAD) {
-        gfx_box(sx - 2, sy - 10, 5, 5, ink);
-        gfx_pixel(sx + f, sy - 8, ink);         /* an eye */
+        gfx_box(sx - 2 + lean, top - 10, 5, 5, ink);
+        gfx_pixel(sx + lean + f, top - 8, ink);         /* an eye */
     } else {
-        gfx_pixel(sx - 1, sy - 6, C_LRED);      /* the neck */
-        gfx_pixel(sx + 1, sy - 6, C_LRED);
+        gfx_pixel(sx + lean - 1, top - 6, C_LRED);      /* the neck */
+        gfx_pixel(sx + lean + 1, top - 6, C_LRED);
     }
     if (b->parts & PART_ARM_FRONT) {
-        hx = sx + b->aim_x * 5 / 256;           /* the hand */
-        hy = sy - 4 + b->aim_y * 5 / 256;
+        hx = sx + lean + b->aim_x * 5 / 256;            /* the hand */
+        hy = top - 4 + b->aim_y * 5 / 256;
         ex = hx + b->aim_x * w->gun_len / 256;
         ey = hy + b->aim_y * w->gun_len / 256;
-        gfx_line(sx, sy - 4, hx, hy, ink);
+        gfx_line(sx + lean, top - 4, hx, hy, ink);
         gfx_thick_line(hx, hy, ex, ey, w->gun_thick > 2 ? 2 : 1, C_YELLOW);
     }
     if (b->burn > 0)

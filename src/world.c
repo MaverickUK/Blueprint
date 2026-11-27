@@ -2,6 +2,7 @@
  * gas, and drawing it all as a blueprint. */
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include "common.h"
 #include "gfx.h"
 #include "world.h"
@@ -43,6 +44,7 @@ Cell world[MAX_MAP_H][MAX_MAP_W];
 int world_w, world_h;
 Spawn spawns[MAX_SPAWNS];
 int spawn_count;
+LevelInfo level_info;
 WorldView world_view;
 
 static Cell original[MAX_MAP_H][MAX_MAP_W];         /* the level as loaded */
@@ -267,6 +269,43 @@ void world_shatter(int x, int y, int m, int vx)
 
 /* ---- Loading ---- */
 
+/* Copies at most n - 1 characters of src, and ends it. */
+static void copy_field(char *dst, const char *src, int n)
+{
+    strncpy(dst, src, n - 1);
+    dst[n - 1] = 0;
+}
+
+/* A header line, without its @: a key and a value, such as "SCALE 1:100". */
+static void read_info(char *line)
+{
+    char *value = line + strcspn(line, " \t");
+    LevelInfo *li = &level_info;
+
+    if (*value != 0)
+        *value++ = 0;
+    value += strspn(value, " \t");
+    value[strcspn(value, "\r\n")] = 0;
+    if (strcmp(line, "TITLE") == 0)
+        copy_field(li->title, value, sizeof li->title);
+    else if (strcmp(line, "NUMBER") == 0)
+        copy_field(li->number, value, sizeof li->number);
+    else if (strcmp(line, "SHEET") == 0)
+        copy_field(li->sheet, value, sizeof li->sheet);
+    else if (strcmp(line, "SCALE") == 0)
+        copy_field(li->scale, value, sizeof li->scale);
+    else if (strcmp(line, "REV") == 0)
+        copy_field(li->rev, value, sizeof li->rev);
+    else if (strcmp(line, "DATE") == 0)
+        copy_field(li->date, value, sizeof li->date);
+    else if (strcmp(line, "RULER") == 0) {      /* "12 M": 12 pixels to a metre */
+        li->ruler = atoi(value);
+        value += strspn(value, "0123456789");
+        value += strspn(value, " \t");
+        copy_field(li->unit, value, sizeof li->unit);
+    }
+}
+
 int world_load(const char *path)
 {
     FILE *f;
@@ -281,9 +320,14 @@ int world_load(const char *path)
     memset(original, 0, sizeof original);
     world_w = 0;
     spawn_count = 0;
+    memset(&level_info, 0, sizeof level_info);
     while (fgets(line, sizeof line, f) != 0 && y < MAX_MAP_H) {
         if (line[0] == ';')                 /* a comment */
             continue;
+        if (line[0] == '@') {               /* the title block */
+            read_info(line + 1);
+            continue;
+        }
         len = (int)strcspn(line, "\r\n");
         if (len > MAX_MAP_W)
             len = MAX_MAP_W;

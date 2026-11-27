@@ -1,5 +1,6 @@
 /* game.c: runs a level: the player's controls, everything's tick, the camera and the HUD. */
 #include <stdio.h>
+#include <string.h>
 #include "common.h"
 #include "gfx.h"
 #include "world.h"
@@ -20,6 +21,7 @@ static int debug;
 static int mouse_x = SCREEN_W / 2, mouse_y = SCREEN_H / 2;
 static int fps_frames, fps_shown;
 static unsigned long fps_from;
+static int title_on;                /* show the title block as the level starts */
 
 /* A body's centre when its feet are on the bottom of tile (tx, ty). */
 #define FEET_X(tx) FIX((tx) * TILE + TILE / 2)
@@ -71,6 +73,12 @@ void game_restart(void)
     spawn_everyone();
     centre_camera();
     game_ticks = 0;
+    title_on = 1;
+}
+
+void game_show_title(int on)
+{
+    title_on = on;
 }
 
 void game_put_player(int tx, int ty, int weapon)
@@ -100,6 +108,7 @@ static void control_player(const Input *in)
     }
     player->want_move = in->right - in->left;
     player->want_jump = in->jump;
+    player->want_jump_hit = in->jump_hit;
     player->want_fire = in->fire;
     if (in->weapon >= 1 && in->weapon <= WEAPON_COUNT)
         player->weapon = in->weapon - 1;
@@ -155,6 +164,79 @@ static void draw_crosshair(int x, int y)
     gfx_pixel(x, y, C_LRED);
 }
 
+/* ---- The title block ----
+ *
+ * As on a drawing sheet: in the bottom right corner, a box of the drawing's title, number,
+ * sheet, scale with a scale bar, date and revision. It shows as the level starts, then
+ * slides away off the bottom of the screen. */
+#define TITLE_TICKS (4 * TICK_HZ)
+#define TB_W   140                  /* the block's size */
+#define TB_H   45
+#define TB_MID (TB_W / 2)           /* where its two columns meet */
+
+/* A cell's label (light blue) and value (white), from its top left corner. */
+static void tb_field(int x, int y, const char *label, const char *value)
+{
+    if (value[0] == 0)
+        return;
+    x += gfx_text(x + 3, y + 2, label, C_LBLUE) + 4;
+    gfx_text(x + 3, y + 2, value, C_WHITE);
+}
+
+/* A scale bar from (x, y): up to four units, alternately filled and open, numbered below. */
+static void tb_ruler(int x, int y)
+{
+    const LevelInfo *li = &level_info;
+    char buf[8];
+    int n, i;
+
+    if (li->ruler <= 0)
+        return;
+    n = CLAMP(48 / li->ruler, 1, 4);
+    for (i = 0; i < n; i++) {
+        if (i & 1)
+            gfx_box(x + i * li->ruler, y, li->ruler + 1, 3, C_WHITE);
+        else
+            gfx_rect(x + i * li->ruler, y, li->ruler + 1, 3, C_WHITE);
+    }
+    gfx_text(x - 1, y + 5, "0", C_LBLUE);
+    sprintf(buf, "%d", n);
+    gfx_text(x + n * li->ruler - 1, y + 5, buf, C_LBLUE);
+    gfx_text(x + n * li->ruler + 4, y - 1, li->unit, C_LBLUE);
+}
+
+static void draw_title_block(void)
+{
+    const LevelInfo *li = &level_info;
+    char title[TB_W / 8];
+    int x = SCREEN_W - TB_W - 4, y = SCREEN_H - TB_H - 4, t = (int)game_ticks;
+    int r2, r3, r4;                                 /* the rows' tops */
+
+    if (!title_on || li->title[0] == 0 || t >= TITLE_TICKS + TB_H / 2 + 4)
+        return;
+    if (t > TITLE_TICKS)
+        y += (t - TITLE_TICKS) * 2;                 /* sliding away */
+    r2 = y + 14;
+    r3 = r2 + 9;
+    r4 = r3 + 13;
+    gfx_rect(x, y, TB_W, TB_H, C_BLUE);
+    gfx_box(x, y, TB_W, TB_H, C_WHITE);
+    gfx_rect(x + 1, r2, TB_W - 2, 1, C_LBLUE);
+    gfx_rect(x + 1, r3, TB_W - 2, 1, C_LBLUE);
+    gfx_rect(x + 1, r4, TB_W - 2, 1, C_LBLUE);
+    gfx_rect(x + TB_MID, r2 + 1, 1, TB_H - 15, C_LBLUE);
+
+    strncpy(title, li->title, sizeof title - 1);
+    title[sizeof title - 1] = 0;
+    gfx_text_big(x + (TB_W - gfx_text_width(title) * 2) / 2 + 1, y + 2, title, C_WHITE);
+    tb_field(x, r2, "DRG NO", li->number);
+    tb_field(x + TB_MID, r2, "SHEET", li->sheet);
+    tb_field(x, r3 + 2, "SCALE", li->scale);
+    tb_ruler(x + TB_MID + 5, r3 + 3);
+    tb_field(x, r4, "DATE", li->date);
+    tb_field(x + TB_MID, r4, "REV", li->rev);
+}
+
 static void draw_hud(void)
 {
     char buf[64];
@@ -206,6 +288,7 @@ void game_render(void)
     particles_draw(cx, cy, (int)game_ticks);
     fx_draw(cx, cy, (int)game_ticks);
     annotate_draw(cx, cy);
+    draw_title_block();
     draw_crosshair(mouse_x, mouse_y);
     draw_hud();
 }

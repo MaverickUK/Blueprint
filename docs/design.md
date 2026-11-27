@@ -53,9 +53,11 @@ The annotations ([annotate.c](../src/annotate.c)) are what make it useful in pla
 
 Labels move up out of each other's way, and out of the exploded view's, which is placed first.
 
+**The title block.** Each level is a drawing sheet, and shows its title block in the bottom right corner as it starts, as a real drawing has: the title (twice the size of the other text), the drawing number, the sheet, the scale with a scale bar, the date and the revision. After four seconds it slides away off the bottom of the screen. It comes from `@` lines at the top of the level file (see below), and is left out if the level has no `@TITLE`. The scale bar is in the level's own units: `@RULER 12 M` makes 12 pixels a metre (the player, 22 pixels tall, is about 1.8 m), so a level set inside a gearbox or among skyscrapers can say so. The scripted scenes hide it, except the one that shows it.
+
 ## The world
 
-The level is a grid of 8x8 tiles, read from a text file. Each cell has a material, hit points, fire and gas, which of its sides face air (cached, for the outlines), and whether it's creaking.
+The level is a grid of 8x8 tiles, read from a text file: one character a tile, with comment lines starting `;` and title block lines starting `@` (`@TITLE`, `@NUMBER`, `@SHEET`, `@SCALE`, `@RULER`, `@REV`, `@DATE`, each followed by its value). Each cell has a material, hit points, fire and gas, which of its sides face air (cached, for the outlines), and whether it's creaking.
 
 | | material | hit points | armour | |
 |---|---|---|---|---|
@@ -99,6 +101,21 @@ A particle that has settled stops being simulated until it dies or its floor goe
 ## Bodies and dismemberment
 
 The player and the enemies are the same thing, a `Body`: a 6x22 box for physics, and parts for drawing (a head, a torso, two arms and two legs). Each tick it wants to move left or right, jump and fire. The player's keys set those wants; for an enemy, the AI does. Walking accelerates up to a top speed, and friction on the ground slows anything faster, such as recoil. In the air there's only a little drag, so recoil carries you.
+
+Each kind's movement is a row of `kinds[]` in [body.c](../src/body.c):
+
+| | speed | jump | skid | jet | jet rise |
+|---|---|---|---|---|---|
+| player | 410 (1.6 px/tick) | 922 | 36 | 100 | 448 (1.75 px/tick) |
+| grunt | 180 | 800 | 0 | 0 | 0 |
+| brute | 140 | 700 | 0 | 0 | 0 |
+
+**The jetpack.** Press jump again in the air (a double tap, or a single press after walking off a ledge) and it lights; it burns while jump is held, and goes out when you let go or land. It pushes up by *jet* a tick, against gravity's 46, so it climbs at up to *jet rise*; it doesn't slow a faster rise, so lighting it early in a jump keeps the jump's speed. Its flame is short-lived fire particles, so it lights gas you fly through, but doesn't reach the floor to set the wood you stand on alight. There's no fuel yet: it's a column to add to the table. Only a new press of jump lights it: a key held down repeats its press about ten times a second (the keyboard's *typematic* repeat), and the keyboard handler ignores the repeats.
+
+**A sense of weight,** kept small so the controls stay sharp:
+- *Turning round at a run* (faster than half speed, on the ground) slows by *skid* a tick instead of the usual 64, until it's down to half speed, so stopping takes about 9 ticks (an eighth of a second) instead of 6 before it runs the other way. The body leans back with its feet braced ahead, and kicks up dust. Enemies (*skid* 0) turn on the spot, as before.
+- *Landing* squats for up to 10 ticks, longer the harder it came down: the upper body drops by up to 3 pixels and the knees bend. It's only drawn: it doesn't slow you.
+- *Rising fast* from a jump, the legs are drawn together; *running* at full speed, the body leans into it.
 
 A bullet that hits a body hurts it and pushes it. If the body can lose parts (enemies always; the player only at a quarter of their health or less), the part at the height it hit may come off: the chance is 3% a point of damage (2% for the head). A blast can take off every part. A part that comes off becomes a gib with the body's velocity plus the hit's, spinning and bleeding; the gun goes with the front arm. Without a head or both legs a body dies. Losing one leg halves your speed and lowers your jump; losing your gun arm means firing from the hip with the other hand, which is slower and wilder. An enemy that loses its gun arm stops shooting.
 

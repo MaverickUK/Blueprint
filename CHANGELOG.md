@@ -2,6 +2,19 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.4.0] - 2026-11-27
+
+### Added
+
+- A title block: each level shows one in the bottom right corner as it starts, like a drawing sheet's (title, drawing number, sheet, scale with a scale bar, date, revision), then it slides away. It comes from new `@` lines at the top of the level file, such as `@TITLE TEST RANGE` and `@RULER 12 M`.
+- A jetpack: press jump again in the air and it burns while you hold jump. Its flame lights gas. No fuel yet.
+- A sense of weight: a short skid with dust when turning round at a run, a squat on landing (deeper from higher), legs together when rising from a jump, and a lean into a run.
+- Scripted scenes of each: `title` (14), `jetpack` (15), `skid` (16), `landing` (17).
+
+### Changed
+
+- Holding a key down no longer counts as pressing it again and again (the keyboard's typematic repeat): F1 no longer flickers the debug view on and off while held.
+
 ## [0.3.1] - 2026-11-27
 
 ### Changed
@@ -85,6 +98,7 @@ The first playable experiment.
 - Levels as text files; the first level shows everything off.
 - Tools: scripted scenes and screenshots (`/DEMO=n /DUMP=`) from the host and DOSBox-X, a benchmark at 386 and 486 speeds (`/BENCH`), a smoke test of the real game loop, and a script to play it.
 
+[0.4.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.4.0
 [0.3.1]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.3.1
 [0.3.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.3.0
 [0.2.1]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.2.1

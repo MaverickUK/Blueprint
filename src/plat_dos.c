@@ -88,11 +88,12 @@ static void __interrupt __far keyboard_handler(void)
     /* 0xE0 comes before the grey arrow keys; they then send the same codes as the keypad
      * arrows, which suits us. Bit 7 set means the key went up. A press is also latched in
      * key_hit, until plat_input takes it: a quick tap can come and go between two looks
-     * at key_down, and would otherwise be missed. */
+     * at key_down, and would otherwise be missed. A key held down repeats its press (the
+     * keyboard's "typematic" repeat, about ten a second); only the first one counts. */
     if (code != 0xE0) {
-        key_down[code & 0x7F] = (unsigned char)((code & 0x80) == 0);
-        if (!(code & 0x80))
+        if (!(code & 0x80) && !key_down[code])
             key_hit[code] = 1;
+        key_down[code & 0x7F] = (unsigned char)((code & 0x80) == 0);
     }
     outp(0x20, 0x20);
 }
@@ -301,6 +302,7 @@ void plat_input(Input *in)
     in->left = held(K_A) || held(K_LEFT);
     in->right = held(K_D) || held(K_RIGHT);
     in->jump = held(K_W) || held(K_UP) || held(K_SPACE);
+    in->jump_hit = pressed(K_W) || pressed(K_UP) || pressed(K_SPACE);
     in->fire = held(K_LCTRL);
     for (i = 0; i < 9; i++)
         if (pressed(K_1 + i))

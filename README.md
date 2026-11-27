@@ -8,6 +8,7 @@ It's a 32-bit protected-mode program (Open Watcom C, the DOS/32A extender) for a
 |---|---|
 | ![A grenade lobbed onto a platform: its arc, dotted](docs/img/grenade.png) | ![Two pistol shots cut a balcony loose: it creaks, then falls](docs/img/collapse.png) |
 | ![Gas from a canister, lit with the flamer](docs/img/gas-fire.png) | ![A rocket through the house's wall brings the house down](docs/img/rocket-after.png) |
+| ![The level's title block, as the level starts](docs/img/title.png) | ![Flying with the jetpack](docs/img/jetpack.png) |
 
 ## Playing
 
@@ -15,6 +16,7 @@ It's a 32-bit protected-mode program (Open Watcom C, the DOS/32A extender) for a
 |---|---|
 | A / D or ← → | walk |
 | W, ↑ or Space | jump (let go early for a lower jump) |
+| jump again in the air | jetpack, while held |
 | mouse | aim |
 | left button or Ctrl | fire |
 | 1 – 6 | pistol, shotgun, machine gun, rockets, flamer, grenades |
@@ -24,7 +26,7 @@ It's a 32-bit protected-mode program (Open Watcom C, the DOS/32A extender) for a
 
 Every shot pushes you back, so weapons handle differently: the shotgun fired at the floor lifts you, and a rocket at your feet is a jump (it costs a quarter of the damage it does to anyone else). In the first level: shoot the glass, shoot out the balcony's support and drop it on the grunt below, shoot the house's door until it bursts, let the gas out of a canister and light it, burn the wooden bridge, and blast through the steel wall with rockets (nothing else dents it).
 
-Levels are text files, one character a tile: see the key at the top of [levels/LEVEL1.TXT](levels/LEVEL1.TXT). `BLUEPRT /LEVEL=MINE.TXT` plays another.
+Levels are text files, one character a tile, with `@` lines at the top for the title block that shows as the level starts (its title, drawing number, scale and so on): see the key at the top of [levels/LEVEL1.TXT](levels/LEVEL1.TXT). `BLUEPRT /LEVEL=MINE.TXT` plays another.
 
 ## Building
 

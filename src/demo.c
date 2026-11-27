@@ -7,6 +7,8 @@
 #include "game.h"
 #include "demo.h"
 
+#define LANDING_TICKS 71         /* the tick after the jetpack's landing: mid-squat */
+
 typedef struct {
     const char *name;
     int tx, ty;             /* where the player stands: feet on this tile */
@@ -15,6 +17,9 @@ typedef struct {
     int fire_from, fire_to; /* holds fire for these ticks */
     int ticks;              /* the length of the scene */
     int then_weapon, then_from, then_to, then_x, then_y;    /* a second weapon, if any */
+    int title;              /* 1: show the title block (the other scenes hide it) */
+    int move, turn_at;      /* walk this way (-1, 1) from the start; from turn_at, the other */
+    int jump_from, jump_to, jump2_from, jump2_to;           /* hold jump: twice is a jetpack */
 } Demo;
 
 static const Demo demos[DEMO_COUNT] = {
@@ -33,6 +38,15 @@ static const Demo demos[DEMO_COUNT] = {
     {"collapse-after", 17, 30, W_PISTOL,  236, 180,   5,  40, 170},
     {"grenade",      4, 30, W_GRENADE,     60,  90,  20,  21,  42},
     {"grenade-after", 4, 30, W_GRENADE,    60,  90,  20,  21, 100},
+    /*                                              then_...       title move turn jumps */
+    {"title",        4, 30, W_PISTOL,     100, 230,   0,   0,  60,
+                    0, 0, 0, 0, 0,                  1},
+    {"jetpack",      4, 30, W_PISTOL,     100, 200,   0,   0,  46,
+                    0, 0, 0, 0, 0,                  0,  0,  0,   2,  8,  18,  60},
+    {"skid",         3, 30, W_PISTOL,     140, 230,   0,   0,  40,
+                    0, 0, 0, 0, 0,                  0,  1, 34},
+    {"landing",      7, 30, W_PISTOL,     100, 230,   0,   0,  LANDING_TICKS,
+                    0, 0, 0, 0, 0,                  0,  0,  0,   2,  8,  18,  34},
 };
 
 const char *demo_name(int n)
@@ -50,6 +64,7 @@ int demo_start(int n)
     rnd_seed(1234);
     game_restart();
     game_put_player(d->tx, d->ty, d->weapon);
+    game_show_title(d->title);
     return d->ticks;
 }
 
@@ -60,6 +75,14 @@ void demo_input(int n, Input *in)
 
     memset(in, 0, sizeof *in);
     in->have_mouse = 1;
+    if (d->move != 0) {
+        int way = d->turn_at > 0 && t >= d->turn_at ? -d->move : d->move;
+        in->right = way > 0;
+        in->left = way < 0;
+    }
+    if ((t >= d->jump_from && t < d->jump_to) || (t >= d->jump2_from && t < d->jump2_to))
+        in->jump = 1;
+    in->jump_hit = (d->jump_to > 0 && t == d->jump_from) || (d->jump2_to > 0 && t == d->jump2_from);
     if (t >= d->fire_from && t < d->fire_to)
         in->fire = 1;
     if (d->then_to > 0 && t >= d->then_from) {
