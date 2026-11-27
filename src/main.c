@@ -1,10 +1,10 @@
 /* main.c: the command line and the main loop.
  *
- *   CHAOS                       play LEVEL1.TXT
- *   CHAOS /LEVEL=FILE.TXT       play another level
- *   CHAOS /DEMO=n /DUMP=F.BIN   play scripted scene n, then write the screen to F.BIN
- *   CHAOS /BENCH                time the logic and the drawing on the busiest scenes
- *   CHAOS /BENCH /NOVSYNC       the same without waiting for the screen: the raw speed
+ *   BLUEPRT                       play LEVEL1.TXT
+ *   BLUEPRT /LEVEL=FILE.TXT       play another level
+ *   BLUEPRT /DEMO=n /DUMP=F.BIN   play scripted scene n, then write the screen to F.BIN
+ *   BLUEPRT /BENCH                time the logic and the drawing on the busiest scenes
+ *   BLUEPRT /BENCH /NOVSYNC       the same without waiting for the screen: the raw speed
  *
  * The game runs a fixed 70 ticks a second, whatever the frame rate: on a slow machine it
  * draws fewer frames but plays at the same speed (up to 4 ticks a frame, past which it
@@ -167,11 +167,11 @@ int main(int argc, char **argv)
         else if (arg_is(argv[i], "TRACE", 0))
             trace = fopen("TRACE.TXT", "w");
         else {
-            printf("Chaos " CHAOS_VERSION "\n\n"
-                   "  CHAOS                      play\n"
-                   "  CHAOS /LEVEL=FILE.TXT      play another level\n"
-                   "  CHAOS /DEMO=n /DUMP=F.BIN  play scripted scene n (0-%d), write the screen\n"
-                   "  CHAOS /BENCH [/NOVSYNC]    time the busiest scenes\n", DEMO_COUNT - 1);
+            printf("Blueprint " BLUEPRINT_VERSION "\n\n"
+                   "  BLUEPRT                      play\n"
+                   "  BLUEPRT /LEVEL=FILE.TXT      play another level\n"
+                   "  BLUEPRT /DEMO=n /DUMP=F.BIN  play scripted scene n (0-%d), write the screen\n"
+                   "  BLUEPRT /BENCH [/NOVSYNC]    time the busiest scenes\n", DEMO_COUNT - 1);
             return 1;
         }
     }
@@ -192,7 +192,7 @@ int main(int argc, char **argv)
         played = play();
     plat_shutdown();
     if (played > 0)
-        printf("Chaos: played for %lu seconds.\n", played / TICK_HZ);
+        printf("Blueprint: played for %lu seconds.\n", played / TICK_HZ);
     if (bench)
         for (i = 0; i < 3; i++)
             print_bench(&results[i]);

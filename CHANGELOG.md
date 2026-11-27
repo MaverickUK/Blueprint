@@ -1,6 +1,12 @@
 # Changelog
 
-All notable changes to Chaos. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
+All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
+
+## [0.3.1] - 2026-11-27
+
+### Changed
+
+- The game is renamed Blueprint, after its look. The program is `BLUEPRT.EXE` (DOS names have at most eight characters), so it runs as `DOS32A BLUEPRT`; the host build is `build/host/blueprt`. The repository is now `MaverickUK/Blueprint`.
 
 ## [0.3.0] - 2026-11-27
 
@@ -79,9 +85,10 @@ The first playable experiment.
 - Levels as text files; the first level shows everything off.
 - Tools: scripted scenes and screenshots (`/DEMO=n /DUMP=`) from the host and DOSBox-X, a benchmark at 386 and 486 speeds (`/BENCH`), a smoke test of the real game loop, and a script to play it.
 
-[0.3.0]: https://github.com/MaverickUK/Chaos/releases/tag/v0.3.0
-[0.2.1]: https://github.com/MaverickUK/Chaos/releases/tag/v0.2.1
-[0.2.0]: https://github.com/MaverickUK/Chaos/releases/tag/v0.2.0
-[0.1.2]: https://github.com/MaverickUK/Chaos/releases/tag/v0.1.2
-[0.1.1]: https://github.com/MaverickUK/Chaos/releases/tag/v0.1.1
-[0.1.0]: https://github.com/MaverickUK/Chaos/releases/tag/v0.1.0
+[0.3.1]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.3.1
+[0.3.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.3.0
+[0.2.1]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.2.1
+[0.2.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.2.0
+[0.1.2]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.1.2
+[0.1.1]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.1.1
+[0.1.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.1.0

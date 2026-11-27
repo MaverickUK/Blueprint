@@ -6,7 +6,7 @@
 - **Fixed: the aim label read outside the map.** When the aim line (or a grenade's arc) ended past the map's edge, it indexed `world[ty][tx]` out of bounds and passed a garbage string to `sprintf`. Now bounds-checked.
 - **Fixed: quick key taps could be missed.** Keys were sampled once a tick; a press and release in between was lost (at a 386's 12 fps, a real risk for weapon keys). The keyboard handler now latches presses in `key_hit`, and `plat_input` takes them with interrupts off.
 - `FIX(n)` multiplies instead of shifting, since shifting a negative number left is undefined C.
-- **`CHAOS /TRACE`** writes a line to `TRACE.TXT` at each step of each frame (and each key the game sees), flushed, for hunting hangs.
+- **`BLUEPRT /TRACE`** writes a line to `TRACE.TXT` at each step of each frame (and each key the game sees), flushed, for hunting hangs.
 
 **Open: `tools/smoke.sh` fails about one run in five.** What's known:
 - The game doesn't hang: with `/TRACE` it keeps drawing frames until DOSBox-X is killed. It just stops receiving keys partway through the typed sequence (7, 8 or 9 of the 12 arrive, then none), so it never sees Esc.
@@ -54,7 +54,7 @@ Commander Keen ran on an 8088 by:
 
 A frame then costs in proportion to what's moving, not to the size of the screen.
 
-**The catch for Chaos:** a big explosion can cover most of the screen in particles, and then nearly every tile is dirty. Quiet moments get much faster, but the busiest moments still cost about what they do now. Keep that in mind when choosing particle counts.
+**The catch for Blueprint:** a big explosion can cover most of the screen in particles, and then nearly every tile is dirty. Quiet moments get much faster, but the busiest moments still cost about what they do now. Keep that in mind when choosing particle counts.
 
 ### Memory layout
 

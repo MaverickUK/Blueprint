@@ -1,6 +1,6 @@
-# CLAUDE.md: context for working on Chaos
+# CLAUDE.md: context for working on Blueprint
 
-Chaos is an experiment: a side-scrolling platform shooter for DOS with EGA graphics (mode 0Dh, 320×200, 16 colours), about physics: recoil, particles, destructible tiles, fire, gas, doors you shoot down, dismemberment. Written in C, built with Open Watcom v2 as a 32-bit protected-mode program run by DOS/32A, tried in DOSBox-X. It should run on a 386, and certainly on a 486. How it works: [docs/design.md](docs/design.md); what's next: [docs/roadmap.md](docs/roadmap.md).
+Blueprint is an experiment: a side-scrolling platform shooter for DOS with EGA graphics (mode 0Dh, 320×200, 16 colours), about physics: recoil, particles, destructible tiles, fire, gas, doors you shoot down, dismemberment. Written in C, built with Open Watcom v2 as a 32-bit protected-mode program run by DOS/32A, tried in DOSBox-X. It should run on a 386, and certainly on a 486. How it works: [docs/design.md](docs/design.md); what's next: [docs/roadmap.md](docs/roadmap.md).
 
 The owner is an experienced software architect (C#/.NET, TypeScript, Python) who is new to DOS and to C on old hardware. Explain DOS- and hardware-specific decisions briefly, and favour clear, idiomatic code over clever code.
 

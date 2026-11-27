@@ -1,6 +1,6 @@
 /* common.h: fixed-point maths, random numbers and the screen size, used everywhere.
  *
- * Chaos does no floating point: a 386 has no FPU unless a 387 was fitted, and emulating
+ * Blueprint does no floating point: a 386 has no FPU unless a 387 was fitted, and emulating
  * one is slow. Positions and velocities are "fixed point" ints with 8 bits of fraction,
  * so FIX(1) is one pixel and 128 is half a pixel. int is 32 bits on wcc386 and on the host.
  */

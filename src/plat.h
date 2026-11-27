@@ -1,6 +1,6 @@
 /* plat.h: the only door to the hardware.
  *
- * Everything else in Chaos is plain C that draws into a 320x200 byte-per-pixel buffer
+ * Everything else in Blueprint is plain C that draws into a 320x200 byte-per-pixel buffer
  * and reads an Input. plat_dos.c does this for DOS (EGA, keyboard and timer interrupts,
  * the INT 33h mouse); plat_host.c does it on a modern machine for scripted screenshots.
  */

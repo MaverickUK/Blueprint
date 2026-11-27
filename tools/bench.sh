@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The frame rate (CHAOS /BENCH) in DOSBox-X with no window, at the speeds of a few real CPUs.
+# The frame rate (BLUEPRT /BENCH) in DOSBox-X with no window, at the speeds of a few real CPUs.
 # Every tick is drawn, so the fps is the most the machine can draw; the game itself always
 # runs at 70 ticks a second. Run it before and after a change meant to make things faster.
 #
@@ -13,12 +13,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 hostpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
 source tools/dosbox.sh
-[ -f build/CHAOS.EXE ] || { echo "Build first: make" >&2; exit 1; }
+[ -f build/BLUEPRT.EXE ] || { echo "Build first: make" >&2; exit 1; }
 
 bench() { # name cputype cycles
     local work
     work=$(mktemp -d)
-    cp build/CHAOS.EXE build/DOS32A.EXE levels/LEVEL1.TXT "$work/"
+    cp build/BLUEPRT.EXE build/DOS32A.EXE levels/LEVEL1.TXT "$work/"
     cat > "$work/bench.conf" <<CONF
 [sdl]
 output=surface
@@ -33,9 +33,9 @@ cycles=fixed $3
 [autoexec]
 mount c "$(hostpath "$work")"
 c:
-DOS32A CHAOS /BENCH > BENCH.TXT
+DOS32A BLUEPRT /BENCH > BENCH.TXT
 echo -- without waiting for the retrace: >> BENCH.TXT
-DOS32A CHAOS /BENCH /NOVSYNC >> BENCH.TXT
+DOS32A BLUEPRT /BENCH /NOVSYNC >> BENCH.TXT
 exit
 CONF
     dosbox_run "$work/bench.conf" 300

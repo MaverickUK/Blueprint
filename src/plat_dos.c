@@ -1,6 +1,6 @@
 /* plat_dos.c: the platform on DOS: EGA, the keyboard, the timer and the mouse.
  *
- * Chaos is a 32-bit protected-mode program (Open Watcom's flat model, run by the DOS/32A
+ * Blueprint is a 32-bit protected-mode program (Open Watcom's flat model, run by the DOS/32A
  * extender): memory is one flat space, and the first megabyte, video memory included, is
  * at its real address, so the EGA's memory is simply a pointer to 0xA0000.
  *
@@ -336,7 +336,7 @@ int plat_init(void)
     r.h.bl = 0x10;
     int386(0x10, &r, &r);
     if (r.h.bl > 3) {
-        printf("Chaos needs an EGA or VGA.\n");
+        printf("Blueprint needs an EGA or VGA.\n");
         return 0;
     }
     /* 0 is 64 KB (16 KB a plane: two pages of 8 KB); 1 or more is 128 KB or more: three. */

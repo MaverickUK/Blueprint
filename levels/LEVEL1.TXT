@@ -1,4 +1,4 @@
-; Chaos level 1. One character a tile (8x8 pixels); the edges are always bedrock.
+; Blueprint level 1. One character a tile (8x8 pixels); the edges are always bedrock.
 ;   .  air          #  bedrock (indestructible)     S  steel (only rockets dent it)
 ;   s  stone        B  brick       W  wood (burns)   G  glass (one shot)
 ;   D  door: shoot it until it falls (all touching D tiles share the damage)

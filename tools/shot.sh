@@ -22,19 +22,19 @@ if [ $dos = 0 ]; then
     tools/host.sh > /dev/null
     for n in $scenes; do
         out="$OUT/demo$n-${names[$n]}.png"
-        (cd build && host/chaos -LEVEL=../levels/LEVEL1.TXT -DEMO=$n -DUMP=host/frame.bin)
+        (cd build && host/blueprt -LEVEL=../levels/LEVEL1.TXT -DEMO=$n -DUMP=host/frame.bin)
         "$PYTHON" tools/dump2png.py build/host/frame.bin "$out"
         echo "$out"
     done
     exit 0
 fi
 
-[ -f build/CHAOS.EXE ] || { echo "Build first: make" >&2; exit 1; }
+[ -f build/BLUEPRT.EXE ] || { echo "Build first: make" >&2; exit 1; }
 work=$(mktemp -d)
-cp build/CHAOS.EXE build/DOS32A.EXE levels/LEVEL1.TXT "$work/"
+cp build/BLUEPRT.EXE build/DOS32A.EXE levels/LEVEL1.TXT "$work/"
 {
     echo "@echo off"
-    for n in $scenes; do echo "DOS32A CHAOS /DEMO=$n /DUMP=D$n.BIN"; done
+    for n in $scenes; do echo "DOS32A BLUEPRT /DEMO=$n /DUMP=D$n.BIN"; done
 } > "$work/SHOTS.BAT"
 cat > "$work/shot.conf" <<CONF
 [sdl]

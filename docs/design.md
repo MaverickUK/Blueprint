@@ -1,4 +1,4 @@
-# How Chaos works
+# How Blueprint works
 
 ## The shape of it
 
@@ -22,13 +22,13 @@ Everything but `plat_dos.c` is plain C with no DOS in it. It draws into `gfx_fb`
 
 ## 32-bit, protected mode
 
-PetiteGUI is a 16-bit real-mode program for any 8088. Chaos is different: it's for a 386 or later, so it's built as a 32-bit protected-mode program (`wcc386`, the flat model) and started by a *DOS extender*, DOS/32A, which switches the CPU into protected mode, runs the program, and passes DOS and BIOS calls back down to real mode. The program gets:
+PetiteGUI is a 16-bit real-mode program for any 8088. Blueprint is different: it's for a 386 or later, so it's built as a 32-bit protected-mode program (`wcc386`, the flat model) and started by a *DOS extender*, DOS/32A, which switches the CPU into protected mode, runs the program, and passes DOS and BIOS calls back down to real mode. The program gets:
 
 - one flat address space, with no segments, no `far`, and no 64 KB limits: the particle pool, the level and the frame buffer are just arrays;
 - 32-bit `int`s, which is what fixed-point maths wants;
 - the first megabyte mapped where it really is, so video memory is a pointer to `0xA0000`.
 
-Interrupt handlers are still written as Watcom `__interrupt` functions and installed with `_dos_setvect`; the extender sends hardware interrupts to them whichever mode the CPU is in. DOS/32A is free and open source and comes with Open Watcom: it runs DOS/4G-style ("LE") programs, which is what `system dos4g` makes, and is smaller and quicker than DOS/4GW. `DOS32A CHAOS` runs it; the extender can be bound into the EXE later with its `SB` tool.
+Interrupt handlers are still written as Watcom `__interrupt` functions and installed with `_dos_setvect`; the extender sends hardware interrupts to them whichever mode the CPU is in. DOS/32A is free and open source and comes with Open Watcom: it runs DOS/4G-style ("LE") programs, which is what `system dos4g` makes, and is smaller and quicker than DOS/4GW. `DOS32A BLUEPRT` runs it; the extender can be bound into the EXE later with its `SB` tool.
 
 ## Time: fixed ticks
 
@@ -142,7 +142,7 @@ With two pages (a 64 KB EGA) the page to draw was shown until the last flip, and
 
 ## Speed
 
-`make bench` (`CHAOS /BENCH`) draws every tick of three scenes and says where the time went, in DOSBox-X at the speed of each CPU:
+`make bench` (`BLUEPRT /BENCH`) draws every tick of three scenes and says where the time went, in DOSBox-X at the speed of each CPU:
 
 | | frames a second | the game | drawing | to the screen |
 |---|---|---|---|---|

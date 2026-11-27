@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turns a screen dump (CHAOS /DUMP=: 320x200 bytes, one EGA colour 0..15 each) into a PNG,
+"""Turns a screen dump (BLUEPRT /DUMP=: 320x200 bytes, one EGA colour 0..15 each) into a PNG,
 scaled to 640x480 so it looks as it would on a 4:3 monitor. Standard library only.
 
     dump2png.py FRAME.BIN out.png

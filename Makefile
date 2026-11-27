@@ -1,4 +1,4 @@
-# Builds build/CHAOS.EXE with Open Watcom v2: a 32-bit protected-mode DOS program for a 386
+# Builds build/BLUEPRT.EXE with Open Watcom v2: a 32-bit protected-mode DOS program for a 386
 # or later with an EGA or VGA, run by the DOS/32A extender (build/DOS32A.EXE).
 #
 #   make            the program (on Windows: mingw32-make)
@@ -35,11 +35,11 @@ SRC = main.c common.c gfx.c world.c particle.c gib.c fx.c body.c weapon.c annota
 OBJ = $(patsubst %.c,build/%.obj,$(SRC)) build/planes.obj
 HDR = $(wildcard src/*.h)
 
-all: build/CHAOS.EXE build/DOS32A.EXE build/LEVEL1.TXT
+all: build/BLUEPRT.EXE build/DOS32A.EXE build/LEVEL1.TXT
 
 # system dos4g: a DOS/4G-style ("LE") program; DOS/32A runs those and is quicker to start.
-build/CHAOS.EXE: $(OBJ)
-	$(OWBIN)/wlink option quiet option stack=32k option map=build/CHAOS.MAP system dos4g name $@ file { $(OBJ) }
+build/BLUEPRT.EXE: $(OBJ)
+	$(OWBIN)/wlink option quiet option stack=32k option map=build/BLUEPRT.MAP system dos4g name $@ file { $(OBJ) }
 
 build/%.obj: src/%.c $(HDR) | build
 	$(OWBIN)/wcc386 $(CFLAGS) -fo=$@ $<

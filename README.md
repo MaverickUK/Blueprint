@@ -1,4 +1,4 @@
-# Chaos
+# Blueprint
 
 A side-scrolling platform shooter for DOS PCs with EGA graphics, about physics: recoil, particles that bounce and smoke, walls you can blast through and buildings that collapse when you do, wood that burns, gas that explodes, doors you shoot to pieces and enemies that come apart. It's drawn as an annotated blueprint: your aim is a dashed line labelled with what it'll hit and how much is left of it, or for the grenade launcher the arc the shell will fly.
 
@@ -24,25 +24,25 @@ It's a 32-bit protected-mode program (Open Watcom C, the DOS/32A extender) for a
 
 Every shot pushes you back, so weapons handle differently: the shotgun fired at the floor lifts you, and a rocket at your feet is a jump (it costs a quarter of the damage it does to anyone else). In the first level: shoot the glass, shoot out the balcony's support and drop it on the grunt below, shoot the house's door until it bursts, let the gas out of a canister and light it, burn the wooden bridge, and blast through the steel wall with rockets (nothing else dents it).
 
-Levels are text files, one character a tile: see the key at the top of [levels/LEVEL1.TXT](levels/LEVEL1.TXT). `CHAOS /LEVEL=MINE.TXT` plays another.
+Levels are text files, one character a tile: see the key at the top of [levels/LEVEL1.TXT](levels/LEVEL1.TXT). `BLUEPRT /LEVEL=MINE.TXT` plays another.
 
 ## Building
 
 You need [Open Watcom v2](https://github.com/open-watcom/open-watcom-v2) (unpacked in `~/opt/openwatcom`, or say where with `WATCOM=`), GNU make (`mingw32-make` on Windows), and [DOSBox-X](https://dosbox-x.com) to run it.
 
 ```sh
-make                # build/CHAOS.EXE, with DOS32A.EXE and LEVEL1.TXT next to it
+make                # build/BLUEPRT.EXE, with DOS32A.EXE and LEVEL1.TXT next to it
 tools/run.sh        # play it in DOSBox-X, as a 486DX2-66 (or: tools/run.sh 386)
 ```
 
-On a real PC, copy `CHAOS.EXE`, `DOS32A.EXE` and `LEVEL1.TXT` to one directory and run `DOS32A CHAOS`. It needs an EGA or VGA, and a mouse driver for aiming (without one, you aim straight ahead).
+On a real PC, copy `BLUEPRT.EXE`, `DOS32A.EXE` and `LEVEL1.TXT` to one directory and run `DOS32A BLUEPRT`. It needs an EGA or VGA, and a mouse driver for aiming (without one, you aim straight ahead).
 
 ## Tools
 
 | | |
 |---|---|
 | `make host` | the same game built with this machine's C compiler (gcc or clang): no screen, for the scripted scenes |
-| `make shots` | screenshots of the scripted scenes (`CHAOS /DEMO=n`), from the host build, in `build/shots/` |
+| `make shots` | screenshots of the scripted scenes (`BLUEPRT /DEMO=n`), from the host build, in `build/shots/` |
 | `make dosshots` | the same through DOSBox-X, read back from the EGA's memory; they should match the host's byte for byte |
 | `make bench` | the frame rate at 386 and 486 speeds, and where the time goes |
 | `tools/smoke.sh` | plays the real loop in DOSBox-X with typed keys, and checks Esc gets back to DOS |

@@ -10,10 +10,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 hostpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
 source tools/dosbox.sh
-[ -f build/CHAOS.EXE ] || { echo "Build first: make" >&2; exit 1; }
+[ -f build/BLUEPRT.EXE ] || { echo "Build first: make" >&2; exit 1; }
 
 work=$(mktemp -d)
-cp build/CHAOS.EXE build/DOS32A.EXE levels/LEVEL1.TXT "$work/"
+cp build/BLUEPRT.EXE build/DOS32A.EXE levels/LEVEL1.TXT "$work/"
 cat > "$work/smoke.conf" <<CONF
 [sdl]
 output=surface
@@ -28,9 +28,9 @@ cycles=fixed 23880
 mount c "$(hostpath "$work")"
 c:
 echo started > LOG.TXT
-DOS32A CHAOS /DEMO=0 /TICKS=1 > NUL
+DOS32A BLUEPRT /DEMO=0 /TICKS=1 > NUL
 autotype -w 3 -p 0.3 d d d d w 2 3 f1 r a a esc
-DOS32A CHAOS >> LOG.TXT
+DOS32A BLUEPRT >> LOG.TXT
 echo back in DOS >> LOG.TXT
 exit
 CONF
