@@ -47,4 +47,4 @@ On a real PC, copy `CHAOS.EXE`, `DOS32A.EXE` and `LEVEL1.TXT` to one directory a
 | `make bench` | the frame rate at 386 and 486 speeds, and where the time goes |
 | `tools/smoke.sh` | plays the real loop in DOSBox-X with typed keys, and checks Esc gets back to DOS |
 
-How it works: [docs/design.md](docs/design.md).
+How it works: [docs/design.md](docs/design.md). What's next: [docs/roadmap.md](docs/roadmap.md).

@@ -124,11 +124,7 @@ There's room in video memory for several frames, so it draws into one while the 
 
 The physics is cheap, even with hundreds of particles and a gas fire. The cost is pixels: drawing 64,000 of them a frame, then converting and copying them all to the EGA. DOSBox doesn't slow video memory down the way a real EGA card on the ISA bus would, so on real hardware "to the screen" will take longer still.
 
-For a 386, the next steps, roughly in order of what they'd save:
-
-1. **Don't redraw what hasn't changed.** Commander Keen ran on an 8088 by scrolling with the EGA's own hardware (the start address, plus pixel panning) and redrawing only the tiles that changed ("adaptive tile refresh"). Here the world tiles change rarely; bodies, particles and fire are small. It's the biggest change, and the biggest win.
-2. **The conversion in assembly**, or a faster method (converting only the dirty parts falls out of 1).
-3. **Draw less**: clear only where nothing else draws, and skip empty tiles' rows.
+What's planned to make a 386 smooth, including the Keen-style hardware scrolling and redrawing only what changed, is in [roadmap.md](roadmap.md).
 
 ## Testing
 

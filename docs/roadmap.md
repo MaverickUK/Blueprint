@@ -1,0 +1,127 @@
+# Roadmap
+
+What's next, roughly in order. How things work now is in [design.md](design.md).
+
+1. [Cheap speed-ups](#1-cheap-speed-ups): faster everywhere, no change of architecture.
+2. [Redrawing only what changed](#2-redrawing-only-what-changed): the Commander Keen approach, so a 386 runs smoothly.
+3. [A visual style](#3-a-visual-style): a look of its own, chosen from six concepts.
+
+Measure everything with `make bench` before and after. Today, in DOSBox-X: a 386DX-33 draws 11–12 frames a second, a 486DX-33 22–25, and a 486DX2-66 45–51. The game logic is 1–6% of that; the rest is drawing pixels (35–40%) and getting them to the EGA (55–60%).
+
+## 1. Cheap speed-ups
+
+- **The planar conversion in assembly.** `plat_present`'s loop (8 table lookups ORed per 8 pixels) is the hottest code in the game. Hand-written 386 code can keep the four plane bytes in registers and unroll it. Watcom's `wasm`, or NASM as in PetiteGUI.
+- **Don't clear the frame buffer.** `gfx_clear` writes 64,000 bytes that the tiles then mostly overwrite. Have `world_draw` fill empty tiles with the background instead, so each pixel is written once.
+- **Four-colour styles draw in half the planes.** If the style uses four colours (see [3](#3-a-visual-style)), draw with indices 0–3 and set the attribute controller's palette registers so those show the colours wanted. Planes 2 and 3 are then always zero: convert and copy only planes 0 and 1, half the work to the screen.
+
+## 2. Redrawing only what changed
+
+### The idea
+
+Today every frame draws all 64,000 pixels and copies all 32,000 bytes to the EGA. But most of the screen is level tiles, which only move because the camera does, and only change when something breaks.
+
+Commander Keen ran on an 8088 by:
+- **letting the EGA scroll:** the tiles stay in video memory, and the CRT controller is told to start showing them from a different address, plus a pixel offset;
+- **redrawing only the tiles under anything that changed:** the "adaptive tile refresh".
+
+A frame then costs in proportion to what's moving, not to the size of the screen.
+
+**The catch for Chaos:** a big explosion can cover most of the screen in particles, and then nearly every tile is dirty. Quiet moments get much faster, but the busiest moments still cost about what they do now. Keep that in mind when choosing particle counts.
+
+### Memory layout
+
+- **A 256 KB EGA is needed:** 64 KB in each of the four planes. `plat_init` already asks the BIOS how much there is (INT 10h AH=12h BL=10h returns 0–3 in BL for 64–256 KB). Refuse, or fall back to the full redraw, with less.
+- **Two pages, A and B,** each in its own 32 KB half of each plane, as now: one is shown while the other is drawn.
+- **A page is a window bigger than the screen:** W = 44 bytes (352 pixels) wide and 26 tile rows (208 lines) tall, 9,152 bytes a plane. It needs 41 columns of tiles, so that one can be partly scrolled into view, and 26 rows for the same reason. 44 leaves some slack.
+- **The row width is the CRT controller's Offset register** (index 13h at 3D4h). Mode 0Dh sets it to 20 for its 40-byte rows: in this mode a row is 2 × Offset bytes, so W = 44 is Offset 22.
+- **A page has an origin O:** the address of its top-left cell. Screen cell (i, j), the tile i across and j down from the camera's top-left tile, is at `O + j*8*W + i` in each plane: one byte a row, 8 rows.
+
+### Scrolling
+
+The camera is at tile (cx, cy) plus a pixel remainder (px, py), each 0–7.
+
+- **Fine scroll** is in hardware:
+  - *Vertically:* show the page from `O + py*W` (CRT controller registers 0Ch and 0Dh, as now).
+  - *Horizontally:* the attribute controller's Horizontal Pel Panning register (13h) is px. To write it: read 3DAh to reset the attribute controller's flip-flop, write `13h | 20h` to 3C0h (20h keeps the screen on), then write px to 3C0h.
+- **Whole-tile scroll** moves the origin:
+  - *Right one tile:* O += 1, and the column that comes into view at the right (i = 40) is new: mark its cells dirty.
+  - *Left:* O −= 1, and column 0 is new.
+  - *Down:* O += 8W, and row 25 is new.
+  - *Up:* O −= 8W, and row 0 is new.
+  - Everything else is already in the right place.
+- **Each page catches up on its own turn.** A page records the (cx, cy) it was last drawn at. When it's drawn again, it steps its origin once for each tile the camera moved since, marking each uncovered column or row. If the camera moved more than a screen (a restart, a respawn), mark everything.
+- **Pages crawl.** As O drifts, the window eventually reaches the end of its 32 KB half. Then *relocate*: put O back at the start of the half and redraw. Either mark everything dirty (one frame at today's cost), or copy the window with the latches (below). A level 36 tiles tall crawls a long way before that happens.
+- **Screen shake** can be pixels added to the start address and panning, for free. Keep it within the window's slack.
+
+### Timing: when to write what
+
+The CRT controller takes a new start address only at the start of a vertical retrace, but a new pel panning value takes effect straight away. So:
+
+1. write the start address while the screen is being drawn (before the retrace);
+2. wait for the retrace to begin (3DAh bit 3);
+3. write the pel panning during it.
+
+Get this wrong and the picture jumps by up to 8 pixels for a frame. Michael Abrash's *Graphics Programming Black Book* covers it in detail.
+
+This means waiting for the retrace every frame again, so the frame rate rounds down to 60, 30, 20 … Hz, unlike now (see design.md, "getting it on the screen"). On a 386 aiming at 30, that's fine. Real EGA cards can raise IRQ 2 at each vertical retrace (CRT controller register 11h, bits 4 and 5), which would let an interrupt handler write the panning instead of waiting. Many VGA cards don't wire that up, so it can only be an option.
+
+### Dirty cells
+
+Track cells (8x8 squares of the screen, 42 × 27 to cover the window) in three bitmaps:
+
+| | what it holds |
+|---|---|
+| `now` | cells something moving covers this frame |
+| `was[page]` | cells something moving covered when this page was last drawn: they still show it, so they must be restored |
+| `forced[page]` | cells that must be redrawn whatever: tiles that changed (broken, burning, gas), columns and rows uncovered by scrolling, the HUD |
+
+Redraw `now | was[page] | forced[page]`; then `was[page] = now` and clear `forced[page]`. Two `was` bitmaps are needed because with two pages, what you overwrite was drawn two frames ago, not one.
+
+**Shift `was[page]` when the page's origin moves.** Its cells are what that page's *memory* still shows. When the origin steps a tile right, that leftover picture moves a cell left on the screen, and so must its bits. Forget this and the old picture is never restored: the classic ghost trail. (Equivalently, keep `was` in page-memory coordinates rather than screen cells.)
+
+- **Marking moving things.** Everything moving can say what it covers cheaply: a particle is its pixel (2x2, 4x4 for chunks); a body is its box plus the gun (about ±12 pixels); a gib is its centre ± (len/2 + thick); a flash its radius; a projectile its tracer's line. Mark in one pass before drawing anything.
+- **Marking tiles.** `world.c` records each tile that changes (hit points, material, fire, gas) in a list. Each frame, map those to cells and set them in both pages' `forced`. Burning tiles and gas flicker, so they're forced every frame while they last.
+- **The HUD.** On an EGA the split screen (line compare: CRT controller 18h, with bit 8 in register 07h) pans along with pel panning. A VGA has a bit to stop that; an EGA doesn't. So a split-screen HUD would wobble on an EGA. Instead, force the HUD's two rows of cells every frame: about 80 cells, cheap.
+
+### Drawing only dirty cells
+
+Keep `gfx_fb` and all the drawing code as they are, and only change what reaches the screen:
+
+1. Mark (above).
+2. For each dirty cell, draw its background tile into `gfx_fb`: the 8x8 tile bitmaps already exist (`tile_gfx`).
+3. Draw everything moving, as now. Everything it touches is dirty, by step 1.
+4. Convert and copy only the dirty cells, plane by plane. Set the map mask once per plane, then for each dirty cell, 8 bytes at a stride of W. Converting a cell is 8 lookups a row with the same table as now. Neighbouring dirty cells along a row can go out as 2 or 4 bytes at a time.
+
+No background copy is kept in video memory at all: a dirty cell is redrawn from the tile bitmaps in RAM. The EGA's latches are only needed if relocating a page by copying:
+- set write mode 1 (graphics controller register 05h, at 3CEh) with all four planes enabled;
+- then each byte read loads the four latches, and each byte written stores them, so each byte moved moves 8 pixels in all four planes;
+- put write mode 0 back afterwards. The mouse driver, and our own code, expect the BIOS defaults.
+
+### Testing it
+
+Smears and ghosts are the typical bugs, so:
+
+- **Emulate the EGA's memory in the host build.** `plat_host.c` gets four 64 KB planes, the start address, the panning and the Offset, and dumps exactly the window the CRT controller would show. The dirty-cell logic lives in pure C (a new `screen.c`) shared by both builds. `make dosshots` must still match `make shots` byte for byte, and a frame from the dirty path must match one drawn in full.
+- **A full-redraw switch** (`/FULL`) to compare against, and to fall back to on a 64 KB card.
+- **A debug key** that tints redrawn cells, to see what each frame costs.
+- **More benchmark scenes:** standing still, running and scrolling, a big explosion.
+- **Real hardware or 86Box** before trusting the timing: DOSBox-X is forgiving about when registers are written.
+
+### Steps
+
+Each step leaves the game working and the screenshots matching:
+
+1. `screen.c`: dirty-cell bookkeeping and marking, still presenting the full frame. Check the marked cells cover everything that changed (the debug tint).
+2. Present only dirty cells, with the camera's pixel position fixed to whole tiles.
+3. Hardware scrolling: Offset, origin, start address, pel panning, retrace timing, each page catching up.
+4. Crawling and relocation, the HUD, shake.
+5. Measure, then tune: particle counts, chunk sizes, bigger runs.
+
+## 3. A visual style
+
+Six concepts, drawn live in the EGA's 16 colours from one scripted moment, with notes on how each would work on the EGA: [Chaos Style Concepts](https://claude.ai/artifact/MAnPCyWSa4hHRaXCb5yswU) (CGA Riot, Terminal, Blueprint, Ember Silhouette, Red Ink, Neon Vector).
+
+- **Make a style a table, like PetiteGUI's Theme.** Colours per material, tile patterns, colours per particle type and part of a body, plus a few drawing hooks (outlines, glyphs). Physics never looks at it, so styles can be swapped, even at run time.
+- **On an EGA in 320x200, only the 16 standard colours can be shown.** The monitor runs in its CGA-compatible mode for 200-line modes. The palette registers can still choose which of the 16 each index shows. A four-colour style can therefore use indices 0–3 and draw in half the planes (see [1](#1-cheap-speed-ups)).
+- **Set the palette registers directly** at the attribute controller: 3C0h, indices 0–15. INT 10h AX=1002h would need a table in real-mode memory, which from protected mode means a DPMI call.
+- **Terminal could run in the EGA's real 40x25 text mode.** A frame would be 2,000 bytes, so even a 386 would be fast. But everything would move in 8-pixel steps, and the physics would have to be drawn at cell resolution. The EGA can load its own font (INT 10h AX=1110h).
