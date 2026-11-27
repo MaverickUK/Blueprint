@@ -6,7 +6,7 @@ The owner is an experienced software architect (C#/.NET, TypeScript, Python) who
 
 ## Scope
 
-Gameplay and the physics engine first; graphics as simple as possible (rectangles and lines in the 16 EGA colours) until those are right.
+Gameplay and the physics engine first. The look is an annotated blueprint (docs/design.md, "The look"): blue paper, hatched materials, line-drawn bodies, annotations drawn from the game's own data. Keep to its palette: blue, light blue, light cyan and white for the drawing, yellow for guns and aim, light green for gas, light red and yellow for what the violence makes.
 
 ## Rules
 
@@ -18,6 +18,7 @@ Gameplay and the physics engine first; graphics as simple as possible (rectangle
 - **Nothing moves faster than 7 px/tick** (`MAX_SPEED`, the particle clamp): less than a tile, so nothing tunnels through walls. Projectiles step 3 px at a time.
 - **Gameplay numbers live in tables**: `materials[]` (world.c), `weapons[]` (weapon.c), `kinds[]` (body.c), `ptypes[]` (particle.c). Tune there, and keep the tables in docs/design.md matching.
 - **Pools are fixed arrays** (particles, gibs, projectiles, bodies), packed with swap-remove; when full, something old makes way.
+- **Watcom keywords:** `near`, `far`, `huge` and friends can't be names, even in a 32-bit build.
 
 ## Toolchain
 

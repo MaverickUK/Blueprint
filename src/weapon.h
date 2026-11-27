@@ -23,8 +23,7 @@ typedef struct {
     int life;           /* ticks a projectile lasts: the range */
     int knock;          /* of a bullet's velocity, out of 256, given to what it hits */
     int shells;         /* throws out a cartridge */
-    unsigned char colour;
-    unsigned char gun_len, gun_thick;
+    unsigned char gun_len, gun_thick;   /* how it's drawn */
 } Weapon;
 
 extern const Weapon weapons[WEAPON_COUNT];

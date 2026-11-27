@@ -17,6 +17,7 @@ dosbox_run() { # conf seconds: run headless, killing it if it takes longer than 
         kill -0 "$pid" 2>/dev/null || return 0
         sleep 0.5
     done
-    kill "$pid" 2>/dev/null || true
+    kill -9 "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
     echo "DOSBox-X took longer than ${limit}s; stopped it" >&2
 }

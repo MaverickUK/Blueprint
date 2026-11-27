@@ -4,9 +4,10 @@ What's next, roughly in order. How things work now is in [design.md](design.md).
 
 1. [Cheap speed-ups](#1-cheap-speed-ups): faster everywhere, no change of architecture.
 2. [Redrawing only what changed](#2-redrawing-only-what-changed): the Commander Keen approach, so a 386 runs smoothly.
-3. [A visual style](#3-a-visual-style): a look of its own, chosen from six concepts.
+3. [The visual style](#3-the-visual-style): chosen (Annotated Blueprint, in 0.2.0), with what's still to come.
+4. [Later](#4-later): spawns plotted in, by difficulty; a tutorial with notes as objectives.
 
-Measure everything with `make bench` before and after. Today, in DOSBox-X: a 386DX-33 draws 14–17 frames a second, a 486DX-33 27–34, and a 486DX2-66 47–60. The game logic is 2–11% of that; the rest is drawing pixels (32–41%) and getting them to the EGA (47–64%).
+Measure everything with `make bench` before and after. Today (0.2.0, the blueprint look), in DOSBox-X: a 386DX-33 draws 12–14 frames a second, a 486DX-33 25–29, and a 486DX2-66 49–58. The game logic is 1–10% of that; the rest is drawing pixels (about 46%) and getting them to the EGA (about 48%).
 
 ## 1. Cheap speed-ups
 
@@ -37,7 +38,7 @@ A frame then costs in proportion to what's moving, not to the size of the screen
 ### Memory layout
 
 - **A 256 KB EGA is needed:** 64 KB in each of the four planes. `plat_init` already asks the BIOS how much there is (INT 10h AH=12h BL=10h returns 0–3 in BL for 64–256 KB). Refuse, or fall back to the full redraw, with less.
-- **Two pages, A and B,** each in its own 32 KB half of each plane, as now: one is shown while the other is drawn.
+- **Two pages, A and B,** each in its own 32 KB half of each plane: one is shown while the other is drawn. (Today there are three, 8 KB apart; see design.md. With hardware scrolling each page needs room to crawl, so two is simpler; or three in thirds, if the retrace timing calls for it.)
 - **A page is a window bigger than the screen:** W = 44 bytes (352 pixels) wide and 26 tile rows (208 lines) tall, 9,152 bytes a plane. It needs 41 columns of tiles, so that one can be partly scrolled into view, and 26 rows for the same reason. 44 leaves some slack.
 - **The row width is the CRT controller's Offset register** (index 13h at 3D4h). Mode 0Dh sets it to 20 for its 40-byte rows: in this mode a row is 2 × Offset bytes, so W = 44 is Offset 22.
 - **A page has an origin O:** the address of its top-left cell. Screen cell (i, j), the tile i across and j down from the camera's top-left tile, is at `O + j*8*W + i` in each plane: one byte a row, 8 rows.
@@ -123,9 +124,11 @@ Each step leaves the game working and the screenshots matching:
 4. Crawling and relocation, the HUD, shake.
 5. Measure, then tune: particle counts, chunk sizes, bigger runs.
 
-## 3. A visual style
+## 3. The visual style
 
-Six concepts, drawn live in the EGA's 16 colours from one scripted moment, with notes on how each would work on the EGA: [Chaos Style Concepts](https://claude.ai/artifact/MAnPCyWSa4hHRaXCb5yswU) (CGA Riot, Terminal, Blueprint, Ember Silhouette, Red Ink, Neon Vector).
+**Chosen: Annotated Blueprint,** with the Exploded View when an enemy dies, and structural collapse. Done in 0.2.0; see design.md, "The look". The blueprint costs about 15% of the frame rate on a 386 (the paper's grid, outlines and annotations), so the four-colour trick in [1](#1-cheap-speed-ups) doesn't apply: it uses eight colours.
+
+How it was chosen: six concepts, drawn live in the EGA's 16 colours from one scripted moment, with notes on how each would work on the EGA: [Chaos Style Concepts](https://claude.ai/artifact/MAnPCyWSa4hHRaXCb5yswU) (CGA Riot, Terminal, Blueprint, Ember Silhouette, Red Ink, Neon Vector).
 
 **Blueprint is the front-runner.** Five studies take it further, each turning a technical-drawing convention into a look and a mechanic: [Chaos Blueprint Studies](https://claude.ai/artifact/3ZCcsNG65uvBLB8aine5vJ).
 - *Annotated:* aim lines, and tags with hit points on enemies and walls.
@@ -140,3 +143,9 @@ The studies also suggest structural collapse (unsupported tiles fall) and object
 - **On an EGA in 320x200, only the 16 standard colours can be shown.** The monitor runs in its CGA-compatible mode for 200-line modes. The palette registers can still choose which of the 16 each index shows. A four-colour style can therefore use indices 0–3 and draw in half the planes (see [1](#1-cheap-speed-ups)).
 - **Set the palette registers directly** at the attribute controller: 3C0h, indices 0–15. INT 10h AX=1002h would need a table in real-mode memory, which from protected mode means a DPMI call.
 - **Terminal could run in the EGA's real 40x25 text mode.** A frame would be 2,000 bytes, so even a 386 would be fast. But everything would move in 8-pixel steps, and the physics would have to be drawn at cell resolution. The EGA can load its own font (INT 10h AX=1110h).
+
+## 4. Later
+
+- **Plotted in, by difficulty.** New enemies (and pickups, when there are any) are drawn in stroke by stroke, like a pen plotter, before they become real. That warns you a spawn is coming, and spreads the cost of drawing it over several frames. Tie it to a difficulty setting: slow plotting on easy, quick on hard, perhaps none at all on the hardest. Needs: spawning during play (today enemies only come from the level file), and a difficulty setting.
+- **A tutorial map with notes as objectives.** A real drawing has numbered notes; a level's objectives can be those notes ("NOTE 2: GATE IS STEEL, ROCKETS ONLY"), shown in a title block and struck through in red when done. Needs: objectives in the level file (a new kind of line), checks for each kind (reach a place, break a tile, kill everyone), and the title block.
+- **Other Blueprint studies, kept in mind:** Redline's revision clouds and count (destruction as a score), Free-Body Diagram as a key that slows time and shows forces, Whiteprint as a second sheet colour for some levels.

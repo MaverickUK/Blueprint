@@ -42,12 +42,18 @@ static unsigned long pairs[0x1000]; /* see make_pairs */
 /* planes.asm: fb to the four planes, using pairs. Its registers, spelled out: */
 void to_planes(const unsigned char *fb, unsigned char *planes, const unsigned long *pairs);
 #pragma aux to_planes "*" parm [esi] [edi] [ebx] modify [eax ecx edx esi edi]
-static int back_page = 1;           /* the page we draw into; the other is on the screen */
-static unsigned long flip_clock;    /* pit_clock() when we last asked for a page to be shown */
 
-/* EGA mode 0Dh is drawn 60 times a second (on a VGA, 70): if this long has passed since
- * the last flip, a vertical retrace has certainly come and gone. A millisecond spare. */
-#define FRAME_CLOCKS (PIT_HZ / 60 + PIT_HZ / 1000)
+/* Pages: three if the EGA has the memory (128 KB or more), else two. We draw into
+ * back_page; the others are on the screen, or waiting to be. */
+static int pages = 2;
+static int back_page = 1;
+static unsigned long flip_clock[2]; /* pit_clock() at the last flip [0], and the one before [1] */
+
+/* EGA mode 0Dh is drawn 60 times a second (59.92 on a real EGA; 70 on a VGA): if this long
+ * has passed since the last flip, a vertical retrace has certainly come and gone. A quarter
+ * of a millisecond spare: with a whole millisecond, frames taking 16.7-17.7 ms waited for
+ * a retrace they'd already had, and ran at half the rate. */
+#define FRAME_CLOCKS (PIT_HZ / 60 + PIT_HZ / 4000)
 
 static void (__interrupt __far *old_timer)(void);
 static void (__interrupt __far *old_keyboard)(void);
@@ -163,12 +169,16 @@ void plat_present(const unsigned char *fb)
     /* gfx only ever writes colours 0..15, so the pairs can't run off the table */
     to_planes(fb, &planes[0][0], pairs);
 
-    /* The page we're about to write was on the screen until the last flip took effect,
-     * which happens at a vertical retrace. If one may not have come since, wait for one:
-     * otherwise you'd see the frame being drawn. Waiting here, rather than straight after
-     * each flip, means a frame that took longer than a retrace doesn't wait at all, so a
-     * slow frame isn't rounded down to half the refresh rate. */
-    if (plat_vsync && pit_clock() - flip_clock < FRAME_CLOCKS) {
+    /* The page we're about to write may still be on the screen: a flip takes effect only
+     * at a vertical retrace. If it might be, wait for one, or you'd see the frame being
+     * drawn.
+     *
+     * With two pages, this page was shown until the last flip took effect. With three, it
+     * was shown until the flip before that did, a whole frame earlier: so a frame that
+     * takes a little longer than a retrace never waits. (With two, the check comes before
+     * the copy to video memory, so a frame just over a retrace looked shorter than one,
+     * waited for a retrace it had already had, and ran at half the rate.) */
+    if (plat_vsync && pit_clock() - flip_clock[pages - 2] < FRAME_CLOCKS) {
         while (inp(STATUS) & 8)
             ;
         while (!(inp(STATUS) & 8))
@@ -182,15 +192,16 @@ void plat_present(const unsigned char *fb)
     outp(SC_INDEX + 1, 0x0F);               /* back to writing all planes, the default */
 
     set_start(back_page * PAGE_STEP);       /* shown from the next retrace */
-    flip_clock = pit_clock();
-    back_page ^= 1;
+    flip_clock[1] = flip_clock[0];
+    flip_clock[0] = pit_clock();
+    back_page = (back_page + 1) % pages;
 }
 
 /* Reads back the page on the screen, plane by plane, so a dump shows what the EGA shows. */
 int plat_dump(const char *path, const unsigned char *fb)
 {
     static unsigned char out[SCREEN_W * SCREEN_H];
-    const unsigned char *page = VRAM + (back_page ^ 1) * PAGE_STEP;
+    const unsigned char *page = VRAM + (back_page + pages - 1) % pages * PAGE_STEP;
     int plane, i, bit;
     FILE *f;
 
@@ -298,6 +309,8 @@ int plat_init(void)
         printf("Chaos needs an EGA or VGA.\n");
         return 0;
     }
+    /* 0 is 64 KB (16 KB a plane: two pages of 8 KB); 1 or more is 128 KB or more: three. */
+    pages = r.h.bl >= 1 ? 3 : 2;
     make_pairs();
     have_mouse = mouse_call(0, 0, 0, 0, 0, 0) == 0xFFFF;
     set_mode(0x0D);

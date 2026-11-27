@@ -1,13 +1,13 @@
 # Chaos
 
-A side-scrolling platform shooter for DOS PCs with EGA graphics, about physics: recoil, particles that bounce and smoke, walls you can blast through, wood that burns, gas that explodes, doors you shoot to pieces and enemies that come apart. The graphics are deliberately plain for now, so the work goes into how things move.
+A side-scrolling platform shooter for DOS PCs with EGA graphics, about physics: recoil, particles that bounce and smoke, walls you can blast through and buildings that collapse when you do, wood that burns, gas that explodes, doors you shoot to pieces and enemies that come apart. It's drawn as an annotated blueprint: your aim is a dashed line labelled with what it'll hit and how much is left of it, and an enemy you destroy gets an exploded view, its parts numbered.
 
-It's a 32-bit protected-mode program (Open Watcom C, the DOS/32A extender) for a 386 or later. It plays smoothly on a 486; a 386 manages about 15 frames a second for now (see [Speed](docs/design.md#speed)).
+It's a 32-bit protected-mode program (Open Watcom C, the DOS/32A extender) for a 386 or later. It plays smoothly on a 486; a 386 manages 12 to 14 frames a second for now (see [Speed](docs/design.md#speed)).
 
 | | |
 |---|---|
-| ![A shotgun blast takes a grunt apart](docs/img/shotgun.png) | ![A rocket's hole in a brick wall](docs/img/rocket-after.png) |
-| ![Gas from a canister, lit with the flamer](docs/img/gas-fire.png) | ![A door shot to pieces with the machine gun](docs/img/door.png) |
+| ![A shotgun blast takes a grunt apart, and the exploded view numbers his parts](docs/img/shotgun.png) | ![Two pistol shots cut a balcony loose: it creaks, then falls](docs/img/collapse.png) |
+| ![Gas from a canister, lit with the flamer](docs/img/gas-fire.png) | ![A rocket through the house's wall brings the house down](docs/img/rocket-after.png) |
 
 ## Playing
 
@@ -22,7 +22,7 @@ It's a 32-bit protected-mode program (Open Watcom C, the DOS/32A extender) for a
 | F1 | frame rate and particle count |
 | Esc | quit |
 
-Every shot pushes you back, so weapons handle differently: the shotgun fired at the floor lifts you, and a rocket at your feet is a jump (it costs a quarter of the damage it does to anyone else). In the first level: shoot the glass, shoot the house's door until it bursts, let the gas out of a canister and light it, burn the wooden bridge, and blast through the steel wall with rockets (nothing else dents it).
+Every shot pushes you back, so weapons handle differently: the shotgun fired at the floor lifts you, and a rocket at your feet is a jump (it costs a quarter of the damage it does to anyone else). In the first level: shoot the glass, shoot out the balcony's support and drop it on the grunt below, shoot the house's door until it bursts, let the gas out of a canister and light it, burn the wooden bridge, and blast through the steel wall with rockets (nothing else dents it).
 
 Levels are text files, one character a tile: see the key at the top of [levels/LEVEL1.TXT](levels/LEVEL1.TXT). `CHAOS /LEVEL=MINE.TXT` plays another.
 

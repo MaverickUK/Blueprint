@@ -2,6 +2,22 @@
 
 All notable changes to Chaos. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.2.0] - 2026-11-27
+
+### Added
+
+- The look: an annotated blueprint. Blue paper with a grid that scrolls with the world, materials told apart by their hatching and outlined where they face air, line-drawn bodies.
+- Annotations (`src/annotate.c`): an aim line to whatever you'll hit, labelled with its material and hit points; the shotgun's and flamer's cones; a dimension line showing how high you can jump; tags on enemies; gas contours and density; a warning on tiles about to fall.
+- The exploded view: for 3 seconds after a body dies, its parts are numbered with balloons on leader lines, and a parts list shows in the corner.
+- Structural collapse: tiles cut off from the bedrock creak, then fall as blocks that crush whoever they land on and shatter. Anything floating when the level loads stays up.
+- A balcony on the house in the first level, to cut loose; two scripted scenes of it (`/DEMO=10`, `/DEMO=11`).
+
+### Changed
+
+- Explosions are drawn as rings, tracers dashed, smoke as small crosses, blood light red.
+- Three pages instead of two, on an EGA with 128 KB or more: a frame that takes a little longer than a refresh no longer waits for a retrace it has already had. A 486DX2-66 shows up to 58 frames a second where it showed 30.
+- The smoke test runs the game once before typing keys, so a slow first start doesn't lose them.
+
 ## [0.1.2] - 2026-11-27
 
 ### Changed
@@ -35,6 +51,7 @@ The first playable experiment.
 - Levels as text files; the first level shows everything off.
 - Tools: scripted scenes and screenshots (`/DEMO=n /DUMP=`) from the host and DOSBox-X, a benchmark at 386 and 486 speeds (`/BENCH`), a smoke test of the real game loop, and a script to play it.
 
+[0.2.0]: https://github.com/MaverickUK/Chaos/releases/tag/v0.2.0
 [0.1.2]: https://github.com/MaverickUK/Chaos/releases/tag/v0.1.2
 [0.1.1]: https://github.com/MaverickUK/Chaos/releases/tag/v0.1.1
 [0.1.0]: https://github.com/MaverickUK/Chaos/releases/tag/v0.1.0

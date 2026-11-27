@@ -1,8 +1,9 @@
 /* world.h: the level, a grid of 8x8 tiles, each made of a material.
  *
  * Materials have a strength: hit points, and armour that divides any bullet or blast
- * damage, so weak weapons do nothing to strong walls. Each cell also holds fire and gas:
- * wood burns and spreads it, gas drifts and explodes when fire reaches it.
+ * damage, so weak weapons do nothing to strong walls. Tiles need support: anything cut
+ * off from the bedrock creaks, then falls. Each cell also holds fire and gas: wood burns
+ * and spreads it, gas drifts and explodes when fire reaches it.
  */
 #ifndef WORLD_H
 #define WORLD_H
@@ -20,6 +21,7 @@ enum {
 #define MF_BURNS  2     /* catches fire */
 #define MF_DOOR   4     /* all the door tiles that touch share damage, and break as one */
 #define MF_GAS    8     /* lets out gas when broken */
+#define MF_NOEDGE 16    /* drawn without an outline (a canister is round) */
 
 typedef struct {
     const char *name;
@@ -38,7 +40,15 @@ typedef struct {
     unsigned char hp;
     unsigned char fire;     /* solid: burning if not 0; air: flames, counting down */
     unsigned char gas;      /* air only: how dense */
+    unsigned char edges;    /* EDGE_ bits: the sides that face air, and are outlined */
+    unsigned char anchor;   /* floating when the level loaded: it stays up regardless */
+    unsigned char creaking; /* lost its support: about to fall */
 } Cell;
+
+#define EDGE_UP    1
+#define EDGE_DOWN  2
+#define EDGE_LEFT  4
+#define EDGE_RIGHT 8
 
 extern Cell world[MAX_MAP_H][MAX_MAP_W];
 extern int world_w, world_h;        /* the level's size in tiles */
@@ -76,7 +86,18 @@ void world_ignite(int tx, int ty);
 void world_add_gas(int tx, int ty, int amount);
 int  world_fire_px(int px, int py);  /* the fire in the cell at a pixel */
 
-void world_update(void);            /* fire and gas: call once a tick */
+/* A falling block of material m landing at (x, y), fixed point: it shatters. */
+void world_shatter(int x, int y, int m, int vx);
+
+void world_update(void);            /* collapse, fire and gas: call once a tick */
 void world_draw(int camx, int camy, int frame);
+
+/* What world_draw saw on the screen, for the annotations: the densest gas, and a tile
+ * that's creaking. World pixels. */
+typedef struct {
+    int gas, gas_x, gas_y;
+    int creaking, creak_x, creak_y;
+} WorldView;
+extern WorldView world_view;
 
 #endif

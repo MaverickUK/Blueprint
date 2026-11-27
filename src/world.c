@@ -1,34 +1,39 @@
-/* world.c: the tile grid: loading, collision, damage, doors, fire and gas. */
+/* world.c: the tile grid: loading, collision, damage, doors, structural collapse, fire and
+ * gas, and drawing it all as a blueprint. */
 #include <stdio.h>
 #include <string.h>
 #include "common.h"
 #include "gfx.h"
 #include "world.h"
 #include "particle.h"
+#include "gib.h"
 #include "fx.h"
 
-/*  name        sym  colour    detail    hp  armour flags                   pattern */
+/* The look is a blueprint: blue paper, materials told apart by their hatching (the pattern,
+ * in colour), outlined (detail) on the sides that face air.
+ *
+ *  name        sym  colour     detail    hp  armour flags                         hatching */
 const Material materials[M_COUNT] = {
-    {"empty",    '.', C_BLACK,  C_BLACK,   0,  0, 0,                       {0}},
-    {"bedrock",  '#', C_BLUE,   C_BLACK,   0,  0, MF_SOLID,
-        {0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0xFF}},
-    {"steel",    'S', C_LGREY,  C_DGREY,  30, 16, MF_SOLID,
-        {0xFF, 0x81, 0xA5, 0x81, 0x81, 0xA5, 0x81, 0xFF}},
-    {"stone",    's', C_DGREY,  C_LGREY, 120,  4, MF_SOLID,
-        {0x00, 0x24, 0x00, 0x81, 0x10, 0x00, 0x42, 0x00}},
-    {"brick",    'B', C_RED,    C_DGREY,  40,  2, MF_SOLID,
-        {0xFF, 0x08, 0x08, 0x08, 0xFF, 0x80, 0x80, 0x80}},
-    {"wood",     'W', C_BROWN,  C_BLACK,  24,  1, MF_SOLID | MF_BURNS,
-        {0x00, 0x30, 0x00, 0xFF, 0x00, 0x06, 0x00, 0xFF}},
-    {"glass",    'G', C_CYAN,   C_WHITE,   4,  1, MF_SOLID,
-        {0x80, 0x40, 0x20, 0x00, 0x00, 0x04, 0x02, 0x00}},
-    {"door",     'D', C_BROWN,  C_YELLOW, 90,  2, MF_SOLID | MF_DOOR,
-        {0x00, 0x7E, 0x42, 0x42, 0x42, 0x42, 0x7E, 0x00}},
-    {"canister", 'C', C_LGREEN, C_BLACK,   6,  1, MF_SOLID | MF_GAS,
-        {0xC3, 0x81, 0x00, 0x24, 0x24, 0x00, 0x81, 0xC3}},
+    {"empty",    '.', C_BLUE,    C_BLUE,     0,  0, 0,                              {0}},
+    {"bedrock",  '#', C_LBLUE,   C_WHITE,    0,  0, MF_SOLID,
+        {0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55}},      /* dense: solid rock */
+    {"steel",    'S', C_LBLUE,   C_WHITE,   30, 16, MF_SOLID,
+        {0x88, 0x55, 0x22, 0x55, 0x88, 0x55, 0x22, 0x55}},      /* cross-hatched */
+    {"stone",    's', C_LBLUE,   C_WHITE,  120,  4, MF_SOLID,
+        {0x00, 0x20, 0x00, 0x02, 0x00, 0x40, 0x00, 0x04}},      /* stippled */
+    {"brick",    'B', C_LBLUE,   C_WHITE,   40,  2, MF_SOLID,
+        {0x88, 0x11, 0x22, 0x44, 0x88, 0x11, 0x22, 0x44}},      /* diagonal */
+    {"wood",     'W', C_LBLUE,   C_WHITE,   24,  1, MF_SOLID | MF_BURNS,
+        {0xFF, 0x00, 0x08, 0x00, 0xFF, 0x00, 0x40, 0x00}},      /* planks */
+    {"glass",    'G', C_LCYAN,   C_LCYAN,    4,  1, MF_SOLID,
+        {0x80, 0x40, 0x20, 0x10, 0x00, 0x00, 0x00, 0x00}},      /* a glint */
+    {"door",     'D', C_YELLOW,  C_YELLOW,  90,  2, MF_SOLID | MF_DOOR,
+        {0x00, 0x44, 0x44, 0x44, 0x44, 0x44, 0x44, 0x00}},      /* yellow: shoot it */
+    {"canister", 'C', C_LGREEN,  C_LGREEN,   6,  1, MF_SOLID | MF_GAS | MF_NOEDGE,
+        {0x3C, 0x42, 0x81, 0x99, 0x99, 0x81, 0x42, 0x3C}},      /* a round tank */
 };
 
-/* Cracks drawn in black over a damaged tile: a little past a third gone, then two thirds. */
+/* Cracks over a damaged tile: past a third gone, then past two thirds. */
 static const unsigned char cracks[2][8] = {
     {0x00, 0x04, 0x08, 0x10, 0x18, 0x04, 0x00, 0x00},
     {0x20, 0x24, 0x48, 0x52, 0x29, 0x44, 0x82, 0x01},
@@ -38,13 +43,24 @@ Cell world[MAX_MAP_H][MAX_MAP_W];
 int world_w, world_h;
 Spawn spawns[MAX_SPAWNS];
 int spawn_count;
+WorldView world_view;
 
 static Cell original[MAX_MAP_H][MAX_MAP_W];         /* the level as loaded */
-static unsigned char tile_gfx[M_COUNT][3][64];      /* each material at each damage stage */
+
+/* Each material at each damage stage with each combination of outlined sides (EDGE_ bits),
+ * made once: a tile is then one copy. 9 x 3 x 16 x 64 bytes, 27 KB. */
+static unsigned char tile_gfx[M_COUNT][3][16][64];
 
 /* The part of the map where something is burning or there is gas, in tiles; empty when
  * x1 < x0. world_update only looks in here, so a quiet level costs nothing. */
 static int act_x0, act_y0, act_x1, act_y1;
+
+/* Structural collapse: a tile's been removed since support was last checked; and the tiles
+ * creaking, with the ticks left before each falls. */
+static int structure_changed;
+#define MAX_FALLING 512
+static struct { short tx, ty, ticks; } falling[MAX_FALLING];
+static int falling_count;
 
 static void activate(int tx, int ty)
 {
@@ -61,21 +77,33 @@ static void activate(int tx, int ty)
 
 static void make_tile_gfx(void)
 {
-    int m, stage, row, bit;
+    int m, stage, e, row, bit, edge, col;
     const Material *mat;
-    unsigned char *p;
+    unsigned char *p, mask;
 
     for (m = 0; m < M_COUNT; m++) {
         mat = &materials[m];
         for (stage = 0; stage < 3; stage++) {
-            p = tile_gfx[m][stage];
-            for (row = 0; row < 8; row++) {
-                for (bit = 0; bit < 8; bit++) {
-                    unsigned char mask = (unsigned char)(0x80 >> bit);
-                    if (stage > 0 && (cracks[stage - 1][row] & mask))
-                        *p++ = C_BLACK;
-                    else
-                        *p++ = (mat->pattern[row] & mask) ? mat->detail : mat->colour;
+            for (e = 0; e < 16; e++) {
+                p = tile_gfx[m][stage][e];
+                for (row = 0; row < 8; row++) {
+                    for (bit = 0; bit < 8; bit++) {
+                        mask = (unsigned char)(0x80 >> bit);
+                        col = (row == 0 && bit == 0) ? C_LBLUE : C_BLUE;   /* paper, grid dot */
+                        if (mat->pattern[row] & mask)
+                            col = mat->colour;
+                        if (stage > 0 && (cracks[stage - 1][row] & mask))
+                            col = stage == 1 ? C_LCYAN : C_WHITE;
+                        edge = ((e & EDGE_UP) && row == 0) || ((e & EDGE_DOWN) && row == 7)
+                            || ((e & EDGE_LEFT) && bit == 0) || ((e & EDGE_RIGHT) && bit == 7);
+                        if (edge && !(mat->flags & MF_NOEDGE)) {
+                            if (stage == 0)
+                                col = mat->detail;
+                            else if ((row + bit) % 3 != 2)
+                                col = C_LCYAN;              /* damaged: a dashed outline */
+                        }
+                        *p++ = (unsigned char)col;
+                    }
                 }
             }
         }
@@ -91,6 +119,153 @@ static int material_of(char ch)
             return m;
     return M_EMPTY;
 }
+
+/* Which sides of tile (tx, ty) face air, and so are outlined. */
+static void set_edges(int tx, int ty)
+{
+    int e = 0;
+
+    if (tx < 0 || ty < 0 || tx >= world_w || ty >= world_h)
+        return;
+    if (!world_solid(tx, ty - 1)) e |= EDGE_UP;
+    if (!world_solid(tx, ty + 1)) e |= EDGE_DOWN;
+    if (!world_solid(tx - 1, ty)) e |= EDGE_LEFT;
+    if (!world_solid(tx + 1, ty)) e |= EDGE_RIGHT;
+    world[ty][tx].edges = (unsigned char)e;
+}
+
+static void set_edges_around(int tx, int ty)
+{
+    set_edges(tx, ty);
+    set_edges(tx, ty - 1);
+    set_edges(tx, ty + 1);
+    set_edges(tx - 1, ty);
+    set_edges(tx + 1, ty);
+}
+
+/* ---- Structural collapse ----
+ *
+ * A solid tile is supported if a chain of solid tiles joins it to bedrock (or to an anchor:
+ * anything that was already floating when the level loaded, like a platform in the air,
+ * is treated as hung from something). Whenever a tile is removed, support is checked by a
+ * flood fill from the bedrock; tiles it doesn't reach creak for a moment, then fall as
+ * blocks that crush what they land on and shatter. */
+
+static unsigned char reached[MAX_MAP_H][MAX_MAP_W];
+static short queue_x[MAX_MAP_W * MAX_MAP_H], queue_y[MAX_MAP_W * MAX_MAP_H];
+
+static void flood_support(void)
+{
+    static const int dx[4] = {1, -1, 0, 0}, dy[4] = {0, 0, 1, -1};
+    int x, y, i, nx, ny, head = 0, tail = 0;
+
+    memset(reached, 0, sizeof reached);
+    for (y = 0; y < world_h; y++)
+        for (x = 0; x < world_w; x++)
+            if (world[y][x].mat == M_BEDROCK || world[y][x].anchor) {
+                reached[y][x] = 1;
+                queue_x[tail] = (short)x;
+                queue_y[tail] = (short)y;
+                tail++;
+            }
+    while (head < tail) {
+        x = queue_x[head];
+        y = queue_y[head];
+        head++;
+        for (i = 0; i < 4; i++) {
+            nx = x + dx[i];
+            ny = y + dy[i];
+            if (nx < 0 || ny < 0 || nx >= world_w || ny >= world_h || reached[ny][nx])
+                continue;
+            if (materials[world[ny][nx].mat].flags & MF_SOLID) {
+                reached[ny][nx] = 1;
+                queue_x[tail] = (short)nx;
+                queue_y[tail] = (short)ny;
+                tail++;
+            }
+        }
+    }
+}
+
+/* At load: whatever isn't joined to bedrock becomes an anchor, and stays up. */
+static void anchor_floating(void)
+{
+    int x, y;
+
+    flood_support();
+    for (y = 0; y < world_h; y++)
+        for (x = 0; x < world_w; x++)
+            if ((materials[world[y][x].mat].flags & MF_SOLID) && !reached[y][x])
+                world[y][x].anchor = 1;
+}
+
+/* After tiles go: whatever has lost its support starts to creak. */
+static void check_support(void)
+{
+    int x, y;
+    Cell *c;
+
+    flood_support();
+    for (y = 0; y < world_h; y++)
+        for (x = 0; x < world_w; x++) {
+            c = &world[y][x];
+            if ((materials[c->mat].flags & MF_SOLID) && !reached[y][x] && !c->creaking
+                    && falling_count < MAX_FALLING) {
+                c->creaking = 1;
+                falling[falling_count].tx = (short)x;
+                falling[falling_count].ty = (short)y;
+                falling[falling_count].ticks = (short)(TICK_HZ / 3 + rnd(TICK_HZ / 2));
+                falling_count++;
+            }
+        }
+}
+
+/* Empties a tile, keeping everything that depends on it up to date. */
+static void remove_tile(int tx, int ty)
+{
+    Cell *c = &world[ty][tx];
+
+    c->mat = M_EMPTY;
+    c->hp = 0;
+    c->creaking = 0;
+    c->anchor = 0;
+    set_edges_around(tx, ty);
+    structure_changed = 1;
+}
+
+/* A creaking tile lets go: it becomes a falling block. */
+static void let_fall(int tx, int ty)
+{
+    Cell *c = &world[ty][tx];
+    int m = c->mat;
+    Gib *g;
+
+    if (!c->creaking || !(materials[m].flags & MF_SOLID))
+        return;                                 /* already broken some other way */
+    remove_tile(tx, ty);
+    g = gib_spawn(FIX(tx * TILE + 4), FIX(ty * TILE + 4), rnd_pm(48), 0, 0, rnd_pm(24),
+                  0, 8, materials[m].detail, 5 * TICK_HZ, 0);
+    if (g != 0)
+        g->block = m;
+}
+
+void world_shatter(int x, int y, int m, int vx)
+{
+    int q, tx = UNFIX(x) >> 3, ty = UNFIX(y) >> 3;
+    const Material *mat = &materials[m];
+
+    for (q = 0; q < 4; q++)
+        particle_spawn(P_CHUNK, x + FIX((q & 1) * 4 - 2), y + FIX((q >> 1) * 4 - 2),
+                       vx / 3 + rnd_pm(320), -128 - rnd(384), 2 * TICK_HZ + rnd(TICK_HZ),
+                       (q & 1) ? mat->colour : mat->detail);
+    for (q = 0; q < 2; q++)
+        particle_spawn(P_SMOKE, x + FIX(rnd_pm(4)), y + FIX(rnd_pm(4)), rnd_pm(64), -rnd(64),
+                       30 + rnd(30), 0);
+    if (mat->flags & MF_GAS)
+        world_add_gas(tx, ty, 255);
+}
+
+/* ---- Loading ---- */
 
 int world_load(const char *path)
 {
@@ -150,10 +325,20 @@ int world_load(const char *path)
 
 void world_reset(void)
 {
+    int x, y;
+
     memcpy(world, original, sizeof world);
+    for (y = 0; y < world_h; y++)
+        for (x = 0; x < world_w; x++)
+            set_edges(x, y);
+    anchor_floating();
     act_x0 = 1;
     act_x1 = 0;
+    structure_changed = 0;
+    falling_count = 0;
 }
+
+/* ---- Collision ---- */
 
 int world_solid(int tx, int ty)
 {
@@ -212,6 +397,8 @@ int world_move_box(int *x, int *y, int *vx, int *vy, int hw, int hh)
     }
     return hit;
 }
+
+/* ---- Damage ---- */
 
 /* Chips and dust thrown off a tile at (tx, ty), going roughly (dvx, dvy). */
 static void debris(int tx, int ty, int count, int dvx, int dvy)
@@ -275,12 +462,11 @@ static void break_door(int n, const int *xs, const int *ys, int ivx, int ivy)
             x = FIX(xs[i] * TILE + (q & 1) * 4 + 2);
             y = FIX(ys[i] * TILE + (q >> 1) * 4 + 2);
             particle_spawn(P_CHUNK, x, y, ivx / 5 + rnd_pm(320), ivy / 5 - 128 - rnd(512),
-                           3 * TICK_HZ + rnd(TICK_HZ), (i + q) & 1 ? m->colour : m->detail);
+                           3 * TICK_HZ + rnd(TICK_HZ), (i + q) & 1 ? m->colour : C_WHITE);
         }
         particle_spawn(P_SMOKE, FIX(xs[i] * TILE + rnd(TILE)), FIX(ys[i] * TILE + rnd(TILE)),
                        rnd_pm(64), -rnd(64), 30 + rnd(30), 0);
-        world[ys[i]][xs[i]].mat = M_EMPTY;
-        world[ys[i]][xs[i]].hp = 0;
+        remove_tile(xs[i], ys[i]);
     }
 }
 
@@ -300,8 +486,7 @@ static void destroy_tile(int tx, int ty, int dvx, int dvy)
     for (i = 0; i < 2; i++)
         particle_spawn(P_SMOKE, FIX(tx * TILE + rnd(TILE)), FIX(ty * TILE + rnd(TILE)),
                        rnd_pm(64), -rnd(64), 30 + rnd(30), 0);
-    c->mat = M_EMPTY;
-    c->hp = 0;
+    remove_tile(tx, ty);
     c->fire = burning ? 12 : 0;                 /* a burning tile leaves flames behind */
     if (burning)
         activate(tx, ty);
@@ -390,6 +575,8 @@ int world_fire_px(int px, int py)
         return 0;
     return world[ty][tx].fire;
 }
+
+/* ---- Fire and gas ---- */
 
 static const int nbr_x[4] = {0, -1, 1, 0}, nbr_y[4] = {-1, 0, 0, 1};   /* up first */
 
@@ -493,12 +680,35 @@ static void drift_gas(int tx, int ty, Cell *c)
         c->gas = 0;
 }
 
+/* Collapse runs every tick: creaking tiles count down, then fall. */
+static void update_collapse(void)
+{
+    int i = 0;
+
+    if (structure_changed) {
+        structure_changed = 0;
+        check_support();
+    }
+    while (i < falling_count) {
+        if (--falling[i].ticks > 0) {
+            if (rnd(12) == 0)                   /* dust trickles from it */
+                particle_spawn(P_DEBRIS, FIX(falling[i].tx * TILE + rnd(TILE)),
+                               FIX(falling[i].ty * TILE + TILE), rnd_pm(32), 0, 40, C_LBLUE);
+            i++;
+            continue;
+        }
+        let_fall(falling[i].tx, falling[i].ty);
+        falling[i] = falling[--falling_count];
+    }
+}
+
 void world_update(void)
 {
     static int phase;
     int x, y, x0, y0, x1, y1, blasts = 3;
     Cell *c;
 
+    update_collapse();
     if (++phase & 3)            /* fire and gas move at a quarter of the tick rate */
         return;
     if (act_x1 < act_x0)
@@ -529,20 +739,54 @@ void world_update(void)
     }
 }
 
-/* A 4x4 ordered dither: gas is drawn as a scatter of pixels, denser where there's more. */
+/* ---- Drawing ---- */
+
+/* The paper: blue, a dot every 8 pixels and a dotted line every 40, fixed to the world so
+ * they scroll with it. Solid tiles have their grid dot in their own picture. */
+static void draw_paper(int camx, int camy)
+{
+    int x, y, x0 = (8 - (camx & 7)) & 7, y0 = (8 - (camy & 7)) & 7;
+    unsigned char *p;
+
+    gfx_clear(C_BLUE);
+    for (y = y0; y < SCREEN_H; y += 8) {
+        p = gfx_fb + y * SCREEN_W;
+        for (x = x0; x < SCREEN_W; x += 8)
+            p[x] = C_LBLUE;
+    }
+    for (x = (40 - camx % 40) % 40; x < SCREEN_W; x += 40)
+        for (y = (camy & 1); y < SCREEN_H; y += 2)
+            gfx_fb[y * SCREEN_W + x] = C_LBLUE;
+}
+
+/* A 4x4 ordered dither: gas is drawn as a scatter of dots, denser where there's more. */
 static const unsigned char bayer[4][4] = {
     {0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}
 };
 
-static void draw_gas(int sx, int sy, int gas, int frame)
+/* Gas: dots, plus contour lines where it crosses 24 and 96, as on a weather map. */
+static void draw_gas(int tx, int ty, int sx, int sy, int gas, int frame)
 {
-    int i, j, level = MIN(gas / 6 + 1, 9), shift = frame >> 3;
-    int colour = gas > 90 ? C_LGREEN : C_GREEN;
+    static const int levels[2] = {24, 96};
+    int i, j, k, th, level = MIN(gas / 12 + 1, 8), shift = frame >> 3;
 
-    for (j = 0; j < 8; j++)
-        for (i = 0; i < 8; i++)
+    for (j = 0; j < 8; j += 2)
+        for (i = 0; i < 8; i += 2)
             if (bayer[(sy + j + shift) & 3][(sx + i) & 3] < level)
-                gfx_pixel(sx + i, sy + j, colour);
+                gfx_pixel(sx + i, sy + j, C_LGREEN);
+    for (k = 0; k < 2; k++) {
+        th = levels[k];
+        if (gas < th)
+            continue;
+        if (world[ty - 1][tx].gas < th && !world_solid(tx, ty - 1))
+            for (i = 0; i < 8; i += 2) gfx_pixel(sx + i, sy, C_LGREEN);
+        if (world[ty + 1][tx].gas < th && !world_solid(tx, ty + 1))
+            for (i = 0; i < 8; i += 2) gfx_pixel(sx + i, sy + 7, C_LGREEN);
+        if (world[ty][tx - 1].gas < th && !world_solid(tx - 1, ty))
+            for (i = 0; i < 8; i += 2) gfx_pixel(sx, sy + i, C_LGREEN);
+        if (world[ty][tx + 1].gas < th && !world_solid(tx + 1, ty))
+            for (i = 0; i < 8; i += 2) gfx_pixel(sx + 7, sy + i, C_LGREEN);
+    }
 }
 
 /* A burning tile: glowing in places, with tongues of flame licking up from it. */
@@ -560,14 +804,29 @@ static void draw_flames(int sx, int sy)
     }
 }
 
+/* A creaking tile: shaking, outlined in red dashes. */
+static void draw_creak(int sx, int sy)
+{
+    int i;
+
+    for (i = 0; i < 8; i += 2) {
+        gfx_pixel(sx + i, sy, C_LRED);
+        gfx_pixel(sx + i + 1, sy + 7, C_LRED);
+        gfx_pixel(sx, sy + i + 1, C_LRED);
+        gfx_pixel(sx + 7, sy + i, C_LRED);
+    }
+}
+
 void world_draw(int camx, int camy, int frame)
 {
     int tx, ty, tx0 = camx >> 3, ty0 = camy >> 3, sx, sy, stage, k;
     int ox = -(camx & 7), oy = -(camy & 7);
     const Cell *c;
 
-    /* Empty tiles aren't drawn: the frame was cleared first. (Drawing them instead was
-     * tried, and was slower: one 64 KB clear beats hundreds of little tile copies.) */
+    draw_paper(camx, camy);
+    world_view.gas = 0;
+    world_view.creaking = 0;
+    /* Empty tiles aren't drawn: the paper is already there. */
     for (ty = ty0; ty <= ty0 + SCREEN_H / TILE; ty++) {
         if (ty < 0 || ty >= world_h)
             continue;
@@ -583,13 +842,29 @@ void world_draw(int camx, int camy, int frame)
                     k = c->hp * 3 / materials[c->mat].hp;
                     stage = k >= 2 ? 0 : k == 1 ? 1 : 2;
                 }
-                gfx_tile(sx, sy, tile_gfx[c->mat][stage]);
+                if (c->creaking) {
+                    sx += vrnd_pm(1);
+                    gfx_tile(sx, sy, tile_gfx[c->mat][stage][c->edges]);
+                    draw_creak(sx, sy);
+                    if (!world_view.creaking) {
+                        world_view.creaking = 1;
+                        world_view.creak_x = tx * TILE + 4;
+                        world_view.creak_y = ty * TILE + 4;
+                    }
+                } else {
+                    gfx_tile(sx, sy, tile_gfx[c->mat][stage][c->edges]);
+                }
                 if (c->fire)
                     draw_flames(sx, sy);
             } else if (c->fire) {
                 gfx_dither_rect(sx, sy, 8, 8, (frame & 2) ? C_YELLOW : C_LRED, frame);
             } else if (c->gas >= 4) {
-                draw_gas(sx, sy, c->gas, frame);
+                draw_gas(tx, ty, sx, sy, c->gas, frame);
+                if (c->gas > world_view.gas) {
+                    world_view.gas = c->gas;
+                    world_view.gas_x = tx * TILE + 4;
+                    world_view.gas_y = ty * TILE + 4;
+                }
             }
         }
     }

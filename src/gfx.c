@@ -87,6 +87,52 @@ void gfx_thick_line(int x0, int y0, int x1, int y1, int thick, int c)
     walk_line(x0, y0, x1, y1, thick, c);
 }
 
+/* A line drawn on pixels, off pixels, on ... (a dimension line, an aim line). */
+void gfx_dashed_line(int x0, int y0, int x1, int y1, int c, int on, int off)
+{
+    int dx = ABS(x1 - x0), dy = -ABS(y1 - y0);
+    int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    int err = dx + dy, e2, n = 0;
+
+    for (;;) {
+        if (n++ % (on + off) < on)
+            gfx_pixel(x0, y0, c);
+        if (x0 == x1 && y0 == y1)
+            break;
+        e2 = 2 * err;
+        if (e2 >= dy) { err += dy; x0 += sx; }
+        if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+}
+
+void gfx_box(int x, int y, int w, int h, int c)
+{
+    gfx_rect(x, y, w, 1, c);
+    gfx_rect(x, y + h - 1, w, 1, c);
+    gfx_rect(x, y + 1, 1, h - 2, c);
+    gfx_rect(x + w - 1, y + 1, 1, h - 2, c);
+}
+
+/* The midpoint circle: eight points at a time. */
+void gfx_circle(int cx, int cy, int r, int c)
+{
+    int x = r, y = 0, err = 1 - r;
+
+    while (x >= y) {
+        gfx_pixel(cx + x, cy + y, c); gfx_pixel(cx - x, cy + y, c);
+        gfx_pixel(cx + x, cy - y, c); gfx_pixel(cx - x, cy - y, c);
+        gfx_pixel(cx + y, cy + x, c); gfx_pixel(cx - y, cy + x, c);
+        gfx_pixel(cx + y, cy - x, c); gfx_pixel(cx - y, cy - x, c);
+        y++;
+        if (err < 0) {
+            err += 2 * y + 1;
+        } else {
+            x--;
+            err += 2 * (y - x) + 1;
+        }
+    }
+}
+
 void gfx_disc(int cx, int cy, int r, int c)
 {
     int y, w;
@@ -170,11 +216,19 @@ int gfx_text(int x, int y, const char *s, int c)
 {
     int x0 = x, i;
     const char *rows;
+    unsigned char *p;
 
     for (; *s != 0; s++, x += 4) {
         rows = glyph_rows(*s);
         if (rows == 0)
             continue;
+        if (x >= 0 && y >= 0 && x <= SCREEN_W - 3 && y <= SCREEN_H - 5) {
+            p = gfx_fb + y * SCREEN_W + x;      /* all on screen: no checks a pixel */
+            for (i = 0; i < 15; i++)
+                if (rows[i] == '#')
+                    p[i / 3 * SCREEN_W + i % 3] = (unsigned char)c;
+            continue;
+        }
         for (i = 0; i < 15; i++)
             if (rows[i] == '#')
                 gfx_pixel(x + i % 3, y + i / 3, c);

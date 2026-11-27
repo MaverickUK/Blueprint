@@ -8,6 +8,7 @@
 #include "fx.h"
 #include "body.h"
 #include "weapon.h"
+#include "annotate.h"
 #include "game.h"
 
 int cam_x, cam_y;
@@ -34,6 +35,7 @@ static void spawn_everyone(void)
     gibs_clear();
     projs_clear();
     fx_clear();
+    annotate_clear();
     start_tx = 2;
     start_ty = 2;
     for (i = 0; i < spawn_count; i++) {
@@ -139,6 +141,7 @@ void game_tick(const Input *in)
     gibs_update();
     world_update();
     fx_update();
+    annotate_update();
     move_camera();
     game_ticks++;
 }
@@ -157,15 +160,16 @@ static void draw_hud(void)
     char buf[64];
     int i, x, hp = player->active ? player->hp : 0, critical = hp <= player->maxhp / 4;
 
-    gfx_rect(0, 0, SCREEN_W, 8, C_BLACK);
+    gfx_rect(0, 0, SCREEN_W, 9, C_BLUE);
+    gfx_dashed_line(0, 8, SCREEN_W - 1, 8, C_LBLUE, 1, 1);
     gfx_text(2, 2, "HP", C_WHITE);
-    gfx_rect(12, 2, 52, 5, C_DGREY);
+    gfx_box(12, 1, 54, 7, C_WHITE);
     if (hp > 0 && (!critical || (game_ticks & 8)))
-        gfx_rect(13, 3, hp / 2, 3, critical ? C_LRED : C_LGREEN);
-    x = 72;
+        gfx_rect(14, 3, hp / 2, 3, critical ? C_LRED : C_LCYAN);
+    x = 74;
     for (i = 0; i < WEAPON_COUNT; i++) {
         sprintf(buf, "%d %s", i + 1, weapons[i].name);
-        x += gfx_text(x, 2, buf, i == player->weapon ? C_YELLOW : C_DGREY) + 6;
+        x += gfx_text(x, 2, buf, i == player->weapon ? C_YELLOW : C_LBLUE) + 6;
     }
     if (debug) {
         fps_frames++;
@@ -191,13 +195,13 @@ void game_render(void)
         cx += vrnd_pm(fx_shake);
         cy += vrnd_pm(fx_shake);
     }
-    gfx_clear(C_BLACK);
-    world_draw(cx, cy, (int)game_ticks);
+    world_draw(cx, cy, (int)game_ticks);         /* the paper first, then the tiles */
     gibs_draw(cx, cy, (int)game_ticks);
     bodies_draw(cx, cy, (int)game_ticks);
     projs_draw(cx, cy, (int)game_ticks);
     particles_draw(cx, cy, (int)game_ticks);
     fx_draw(cx, cy, (int)game_ticks);
+    annotate_draw(cx, cy);
     draw_crosshair(mouse_x, mouse_y);
     draw_hud();
 }

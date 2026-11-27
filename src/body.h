@@ -23,7 +23,7 @@ typedef struct {
     int weapon;
     int speed;                  /* fastest walk, fixed px/tick */
     int jump;                   /* take-off speed, fixed px/tick */
-    unsigned char skin, shirt, trousers;
+    unsigned char ink;          /* the colour it's drawn in */
     int sight;                  /* pixels it can see */
     int reaction;               /* ticks from seeing you to shooting */
     int aim_error;              /* out of 256 */
@@ -50,6 +50,8 @@ typedef struct Body {
     int walk;                   /* walk cycle, a byte angle */
     int hurt;                   /* ticks to flash white */
     int ai_state, ai_timer, ai_seen, ai_wait;
+    int serial;                 /* unique to this spawning: its gibs carry it */
+    int lost;                   /* parts lost so far: their numbers in the exploded view */
     /* What it wants to do this tick: set by the player's input or the AI. */
     int want_move, want_jump, want_fire;
 } Body;
@@ -63,7 +65,8 @@ Body *body_spawn(int kind, int x, int y);       /* x, y the centre, fixed point 
 /* A hit at (hx, hy), fixed point, pushing (ivx, ivy) fixed px/tick. */
 void  body_hit(Body *b, int dmg, int hx, int hy, int ivx, int ivy, int kind);
 void  bodies_blast(int x, int y, int radius, int damage, int force);
-Body *body_at(int x, int y, int not_team);      /* who's at (x, y) fixed, if anyone */
+Body *body_at(int x, int y, int not_team);      /* who's at (x, y) fixed; not_team -1: anyone */
+int   body_jump_height(const Body *b);              /* pixels, as things stand (legs) */
 void  bodies_update(void);
 void  bodies_draw(int camx, int camy, int frame);
 /* Where its gun is held from (the shoulder), fixed point. */

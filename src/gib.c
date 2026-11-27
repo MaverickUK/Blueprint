@@ -1,19 +1,10 @@
-/* gib.c: tumbling pieces. See gib.h. */
+/* gib.c: tumbling pieces and falling blocks. See gib.h. */
 #include "common.h"
 #include "gfx.h"
 #include "world.h"
 #include "particle.h"
+#include "body.h"
 #include "gib.h"
-
-typedef struct {
-    int x, y, vx, vy;           /* fixed point */
-    int angle;                  /* byte angle * 16, so slow spins still turn */
-    int spin;
-    int len, thick;
-    unsigned char colour, colour2;
-    int life, bleed;
-    int resting;
-} Gib;
 
 static Gib gibs[MAX_GIBS];
 static int count;
@@ -28,6 +19,11 @@ int gib_count(void)
     return count;
 }
 
+const Gib *gib_at(int i)
+{
+    return &gibs[i];
+}
+
 /* Half the size of the box around a gib at a (byte) angle, in pixels. */
 static void extents(const Gib *g, int angle, int *hw, int *hh)
 {
@@ -35,8 +31,8 @@ static void extents(const Gib *g, int angle, int *hw, int *hh)
     *hh = ABS(SIN(angle)) * g->len / 512 + (g->thick + 1) / 2;
 }
 
-void gib_spawn(int x, int y, int vx, int vy, int angle, int spin, int len, int thick,
-               int colour, int colour2, int life, int bleed)
+Gib *gib_spawn(int x, int y, int vx, int vy, int angle, int spin, int len, int thick,
+               int colour, int life, int bleed)
 {
     Gib *g;
     int i, oldest = 0;
@@ -57,11 +53,12 @@ void gib_spawn(int x, int y, int vx, int vy, int angle, int spin, int len, int t
     g->spin = spin;
     g->len = len;
     g->thick = thick;
-    g->colour = (unsigned char)colour;
-    g->colour2 = (unsigned char)colour2;
+    g->colour = colour;
     g->life = life;
     g->bleed = bleed;
     g->resting = 0;
+    g->owner = g->num = g->part = g->block = 0;
+    return g;
 }
 
 /* Turns towards lying flat (angle 0 or 128) once it's on the ground. */
@@ -77,7 +74,27 @@ static void settle(Gib *g)
     }
 }
 
-static void update_one(Gib *g)
+/* A falling block: does it land on anyone? Returns 1 if it hit someone (and shattered). */
+static int crush(Gib *g, int hh)
+{
+    Body *b;
+
+    if (g->vy < FIX(1))
+        return 0;                               /* not falling hard enough to hurt */
+    b = body_at(g->x, g->y + FIX(hh), -1);     /* under its middle, or either corner */
+    if (b == 0)
+        b = body_at(g->x - FIX(4), g->y + FIX(hh), -1);
+    if (b == 0)
+        b = body_at(g->x + FIX(3), g->y + FIX(hh), -1);
+    if (b == 0)
+        return 0;
+    body_hit(b, 20 + UNFIX(g->vy) * 8, g->x, g->y, g->vx, g->vy / 2, DMG_BLAST);
+    world_shatter(g->x, g->y, g->block, g->vx);
+    return 1;
+}
+
+/* Moves one gib; returns 0 when it's gone. */
+static int update_one(Gib *g)
 {
     int hw, hh, nhw, nhh, na, ovx, ovy, hit;
 
@@ -93,9 +110,9 @@ static void update_one(Gib *g)
             if (world_box_free(UNFIX(g->x), UNFIX(g->y) + 1, hw, hh))
                 g->resting = 0;
         }
-        return;
+        return 1;
     }
-    g->vy += 30;
+    g->vy += g->block ? 46 : 30;               /* a block falls like a body; pieces float a bit */
     if (g->vy > FIX(6))
         g->vy = FIX(6);
 
@@ -108,9 +125,15 @@ static void update_one(Gib *g)
             g->spin = -g->spin / 2;
     }
     extents(g, g->angle >> 4, &hw, &hh);
+    if (g->block && crush(g, hh))
+        return 0;
     ovx = g->vx;
     ovy = g->vy;
     hit = world_move_box(&g->x, &g->y, &g->vx, &g->vy, hw, hh);
+    if (g->block && (hit & HIT_DOWN)) {         /* a block shatters where it lands */
+        world_shatter(g->x, g->y, g->block, ovx);
+        return 0;
+    }
     if (hit & (HIT_LEFT | HIT_RIGHT)) {
         g->vx = -ovx * 100 / 256;
         g->spin = -g->spin;
@@ -130,6 +153,7 @@ static void update_one(Gib *g)
             }
         }
     }
+    return 1;
 }
 
 void gibs_update(void)
@@ -137,11 +161,10 @@ void gibs_update(void)
     int i = 0;
 
     while (i < count) {
-        if (--gibs[i].life <= 0) {
+        if (--gibs[i].life <= 0 || !update_one(&gibs[i])) {
             gibs[i] = gibs[--count];
             continue;
         }
-        update_one(&gibs[i]);
         i++;
     }
 }
@@ -168,9 +191,12 @@ void gibs_push(int x, int y, int radius, int force)
     }
 }
 
+/* As a blueprint: a thin part is a line; a thick one (a head, a torso, a block) is its
+ * outline, turned to its angle. A block also gets a hatch line across. */
 void gibs_draw(int camx, int camy, int frame)
 {
-    int i, sx, sy, dx, dy, a;
+    int i, sx, sy, a, ax, ay, px, py, hl, hw;
+    int x0, y0, x1, y1, x2, y2, x3, y3;
     const Gib *g;
 
     for (i = 0; i < count; i++) {
@@ -182,10 +208,26 @@ void gibs_draw(int camx, int camy, int frame)
         if (sx < -40 || sy < -40 || sx > SCREEN_W + 40 || sy > SCREEN_H + 40)
             continue;
         a = g->angle >> 4;
-        dx = COS(a) * g->len / 512;
-        dy = SIN(a) * g->len / 512;
-        gfx_thick_line(sx - dx, sy - dy, sx + dx, sy + dy, g->thick, g->colour);
-        if (g->colour2 != 0 && g->thick >= 6)
-            gfx_thick_line(sx - dx, sy - dy, sx + dx, sy + dy, g->thick - 4, g->colour2);
+        ax = COS(a);                            /* along it, * 256 */
+        ay = SIN(a);
+        if (g->thick <= 2) {
+            gfx_line(sx - ax * g->len / 512, sy - ay * g->len / 512,
+                     sx + ax * g->len / 512, sy + ay * g->len / 512, g->colour);
+            continue;
+        }
+        px = -ay;                               /* across it */
+        py = ax;
+        hl = g->len / 2 + g->thick / 2;
+        hw = g->thick / 2;
+        x0 = sx + (ax * hl + px * hw) / 256;  y0 = sy + (ay * hl + py * hw) / 256;
+        x1 = sx + (ax * hl - px * hw) / 256;  y1 = sy + (ay * hl - py * hw) / 256;
+        x2 = sx + (-ax * hl - px * hw) / 256; y2 = sy + (-ay * hl - py * hw) / 256;
+        x3 = sx + (-ax * hl + px * hw) / 256; y3 = sy + (-ay * hl + py * hw) / 256;
+        gfx_line(x0, y0, x1, y1, g->colour);
+        gfx_line(x1, y1, x2, y2, g->colour);
+        gfx_line(x2, y2, x3, y3, g->colour);
+        gfx_line(x3, y3, x0, y0, g->colour);
+        if (g->block)
+            gfx_line(x0, y0, x2, y2, C_LBLUE);
     }
 }

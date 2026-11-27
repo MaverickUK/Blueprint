@@ -18,12 +18,12 @@ typedef struct {
 typedef struct { int gravity, drag, bounce, smoke; unsigned char colour; } PType;
 static const PType ptypes[P_TYPES] = {
     /* P_SPARK  */ { 20, 252, 150, 35, C_YELLOW},
-    /* P_BLOOD  */ { 30, 254,  60,  0, C_RED},
-    /* P_DEBRIS */ { 34, 254,  90,  0, C_LGREY},
-    /* P_SMOKE  */ { -3, 240,  -1,  0, C_LGREY},
+    /* P_BLOOD  */ { 30, 254,  60,  0, C_LRED},
+    /* P_DEBRIS */ { 34, 254,  90,  0, C_WHITE},
+    /* P_SMOKE  */ { -3, 240,  -1,  0, C_LCYAN},
     /* P_FIRE   */ { -7, 236,  -1,  0, C_YELLOW},
     /* P_SHELL  */ { 30, 254, 120,  0, C_YELLOW},
-    /* P_CHUNK  */ { 34, 254, 100,  0, C_BROWN},
+    /* P_CHUNK  */ { 34, 254, 100,  0, C_WHITE},
 };
 
 static Particle parts[MAX_PARTICLES];
@@ -156,13 +156,15 @@ void particles_draw(int camx, int camy, int frame)
         if ((unsigned)sx >= SCREEN_W || (unsigned)sy >= SCREEN_H)
             continue;
         switch (p->type) {
-        case P_SMOKE:
-            c = p->life > 25 ? C_LGREY : C_DGREY;
-            gfx_pixel(sx + ((sx + sy + frame) & 1), sy, c);     /* a dither: see-through */
-            gfx_pixel(sx + ((sx + sy + frame + 1) & 1), sy + 1, c);
+        case P_SMOKE:                           /* a little cross, like a plotted point */
+            c = p->life > 25 ? C_LCYAN : C_LBLUE;
+            gfx_pixel(sx - 1, sy, c);
+            gfx_pixel(sx + 1, sy, c);
+            gfx_pixel(sx, sy - 1, c);
+            gfx_pixel(sx, sy + 1, c);
             break;
         case P_FIRE:
-            c = p->life > 14 ? C_YELLOW : p->life > 7 ? C_LRED : C_RED;
+            c = p->life > 14 ? C_YELLOW : C_LRED;
             gfx_pixel(sx, sy, c);
             if (p->life > 10)
                 gfx_pixel(sx, sy - 1, c);
@@ -175,7 +177,7 @@ void particles_draw(int camx, int camy, int frame)
         case P_CHUNK:                           /* drawn sitting on its point */
             if (p->life < 30 && (frame & 2))
                 break;
-            gfx_rect(sx - 1, sy - 3, 4, 4, p->colour);
+            gfx_box(sx - 1, sy - 3, 4, 4, p->colour);
             break;
         case P_SHELL:
             gfx_rect(sx, sy, 2, 1, p->colour);

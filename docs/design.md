@@ -5,12 +5,13 @@
 ```
 main.c      the command line and the main loop
 game.c      a level being played: the player's controls, each tick, the camera, the HUD
-world.c     the tile grid: materials, collision, damage, doors, fire and gas
+world.c     the tile grid: materials, collision, damage, doors, collapse, fire and gas
 body.c      the player and the enemies: movement, AI, damage, dismemberment, drawing
 weapon.c    the weapon profiles, firing, projectiles in flight
-particle.c  sparks, blood, debris, smoke, fire, shell cases
-gib.c       tumbling pieces: limbs, heads, dropped guns
+particle.c  sparks, blood, debris, smoke, fire, shell cases, chunks
+gib.c       tumbling pieces: limbs, heads, dropped guns, falling blocks
 fx.c        explosions, flashes, screen shake
+annotate.c  the blueprint's annotations: aim line, tags, dimensions, exploded views
 gfx.c       drawing into the frame buffer (320x200, a byte a pixel), and a 3x5 font
 demo.c      scripted scenes, for screenshots and timing
 plat_dos.c  the hardware: EGA, keyboard, timer, mouse            (DOS build only)
@@ -39,9 +40,22 @@ There's no floating point: a 386 has no FPU unless someone fitted a 387. Positio
 
 Gravity is 46 (0.18 px/tick²); a jump takes off at 922 (3.6 px/tick) and rises about 36 pixels, four and a half tiles. Nothing goes faster than 7 px/tick, less than a tile, so nothing passes through a wall between ticks; bullets, which are faster, are moved in steps of 3 pixels.
 
+## The look: an annotated blueprint
+
+The game is drawn as an engineer's drawing: blue paper with a grid that scrolls with the world, materials told apart by their hatching (bedrock dense, steel cross-hatched, stone stippled, brick diagonal, wood in planks), outlined on the sides that face air. Bodies are line drawings, guns are yellow, and the only warm colours are what the violence makes: fire, blood, sparks. It was chosen from [six concepts](https://claude.ai/artifact/MAnPCyWSa4hHRaXCb5yswU) and [five Blueprint studies](https://claude.ai/artifact/3ZCcsNG65uvBLB8aine5vJ).
+
+The annotations ([annotate.c](../src/annotate.c)) are what make it useful in play. All of them come from what the game already knows:
+- **The aim line:** dashed from the gun to whatever it will hit, labelled with the material and its hit points (red with a third left), so you can see a wall's weak point. A shotgun or flamer also shows its cone.
+- **A dimension line** beside you, with how high a jump reaches, as things stand (it drops if you lose a leg).
+- **Tags** on enemies: what they are and their hit points.
+- **Gas** as dots, with contour lines where it crosses two densities, and its density labelled where it's thickest. **"Unsupported"** on tiles that are about to fall.
+- **The exploded view:** for 3 seconds after a body dies, its parts are numbered with balloons on leader lines, fanned out above the pieces, with a parts list in the corner. Only the latest death gets one: several at once was a mess.
+
+Labels move up out of each other's way.
+
 ## The world
 
-The level is a grid of 8x8 tiles, read from a text file. Each cell has a material, hit points, fire and gas.
+The level is a grid of 8x8 tiles, read from a text file. Each cell has a material, hit points, fire and gas, which of its sides face air (cached, for the outlines), and whether it's creaking.
 
 | | material | hit points | armour | |
 |---|---|---|---|---|
@@ -55,6 +69,8 @@ The level is a grid of 8x8 tiles, read from a text file. Each cell has a materia
 | `C` | canister | 6 | 1 | lets out gas |
 
 Bullet and blast damage is divided by the armour (rounding down), so a weak weapon against a strong wall does nothing at all. A damaged tile shows cracks at two thirds and a third. A broken tile throws debris (chips of its own colours that bounce, settle and fade) and dust.
+
+**Structural collapse.** A solid tile needs support: a chain of solid tiles joining it to bedrock. When a tile is removed, a flood fill from the bedrock finds anything that has lost its support. Those tiles creak (they shake, outlined in red, with dust trickling) for a third to five sixths of a second, then let go one by one as falling blocks. A falling block crushes any body it lands on (20 damage plus 8 for each px/tick it's falling at, as a blast, so limbs come off) and shatters into chunks where it lands; a canister lets its gas out. Anything already floating when the level loads, like a platform in the air, counts as hung from something and stays up. So level design now has to think about load paths: in the first level, the house's roof hangs from its left wall alone (the right wall stops short of the ground at its doorway), and a rocket through that wall brings the house down.
 
 **Doors.** All the door tiles that touch share their hit points: hitting any of them damages the whole door. When it breaks, every tile bursts into its four quarters, 4x4 chunks thrown the way the shot was going, which bounce, settle on the floor and fade after about 3 seconds.
 
@@ -76,7 +92,7 @@ Up to 800 at once, in a packed array: a dead particle's slot gets the last one, 
 | smoke | | rises, drifts, stops |
 | fire | rises; turns to smoke when it burns out | lights the wood (sometimes) and gas it touches |
 | shell | the cartridge thrown from a gun | bounces |
-| chunk | a 4x4 piece of a broken door | bounces, settles, fades after about 3 seconds |
+| chunk | a 4x4 piece of a broken door or a shattered block | bounces, settles, fades after about 3 seconds |
 
 A particle that has settled stops being simulated until it dies or its floor goes.
 
@@ -86,7 +102,7 @@ The player and the enemies are the same thing, a `Body`: a 6x22 box for physics,
 
 A bullet that hits a body hurts it and pushes it. If the body can lose parts (enemies always; the player only at a quarter of their health or less), the part at the height it hit may come off: the chance is 3% a point of damage (2% for the head). A blast can take off every part. A part that comes off becomes a gib with the body's velocity plus the hit's, spinning and bleeding; the gun goes with the front arm. Without a head or both legs a body dies. Losing one leg halves your speed and lowers your jump; losing your gun arm means firing from the hip with the other hand, which is slower and wilder. An enemy that loses its gun arm stops shooting.
 
-A body that dies from a blast flies apart. Otherwise it keels over as one plank, the way it was hit, with its head and gun falling beside it. Gibs vanish after 5 or 6 seconds, flickering for the last half second.
+A body that dies from a blast flies apart. Otherwise it keels over as one plank, the way it was hit, with its head and gun falling beside it. Gibs vanish after 5 or 6 seconds, flickering for the last half second. Each gib remembers which body it came off and its number, for the exploded view.
 
 Enemies patrol, turning at walls and edges, and look for you every 8 ticks along a line of sight (walls and glass block it). Once they see you they wait for their reaction time, then shoot. Brutes come at you; grunts stand. On fire, they run about.
 
@@ -106,7 +122,7 @@ Recoil is a velocity: firing pushes the shooter back along the line of fire by t
 
 ## Drawing, and getting it on the screen
 
-Each frame is drawn into `gfx_fb`, 320x200 at a byte a pixel: clear it, the visible tiles (each material at each damage stage is made once into an 8x8 block, and copied a row at a time), gas (an ordered dither, denser where the gas is), gibs, bodies, projectiles, particles, flashes, the crosshair, the HUD.
+Each frame is drawn into `gfx_fb`, 320x200 at a byte a pixel: the paper (a clear to blue, then the grid), the visible tiles, gas, gibs, bodies, projectiles, particles, flashes, the annotations, the crosshair, the HUD. Each material at each damage stage, with each of the 16 combinations of outlined sides, is made once into an 8x8 block (27 KB in all), so a tile is a copy of 8 rows.
 
 The EGA doesn't store pixels as bytes. In mode 0Dh its memory is four *planes*, one for each bit of the colour number, with 8 pixels in a byte of each, so one frame is 4 x 8000 bytes. `plat_present` converts with a table of *pairs* of pixels:
 - Two neighbouring pixels, read as a 16-bit word, make a number below 0x1000, which is the index.
@@ -115,7 +131,11 @@ The EGA doesn't store pixels as bytes. In mode 0Dh its memory is four *planes*, 
 
 The loop is the hottest code in the game, so it's written by hand in [planes.asm](../src/planes.asm). Watcom's version of the same C ran out of registers and spilled to the stack. Then each plane is copied to video memory, picking the plane with the sequencer's map mask.
 
-There's room in video memory for several frames, so it draws into one while the other is shown (*page flipping*), and then tells the CRT controller where the new one starts. The controller takes the new address at the next vertical retrace. The old page can't be drawn on until that has happened, or you'd see it being drawn, so `plat_present` waits for a retrace if one may not have happened yet. It knows from a clock finer than the ticks: the timer chip's own counter. If a whole 60 Hz frame has passed since the flip, there's no waiting at all. So a frame that takes a little longer than a retrace isn't held back to half the refresh rate.
+There's room in video memory for several frames, so it draws into one while another is shown (*page flipping*), and then tells the CRT controller where the new one starts. The controller takes the new address only at the next vertical retrace, and a page can't be drawn on while it might still be on the screen, or you'd see it being drawn.
+
+So there are three pages, if the EGA has 128 KB or more (the BIOS says how much). The page about to be drawn was last shown two flips ago, so it's safe once the flip before last has taken effect. `plat_present` knows whether it has from a clock finer than the ticks, the timer chip's own counter: if a whole 60 Hz frame has passed since that flip, a retrace has certainly come and gone, and there's no waiting at all. Only a frame faster than the refresh rate waits.
+
+With two pages (a 64 KB EGA) the page to draw was shown until the last flip, and the check comes before the copy to video memory. So a frame just over a refresh looked shorter than one, waited for a retrace it had already had, and ran at half the rate: a 486DX2-66 showed 30 frames a second where it could draw 58.
 
 ## Speed
 
@@ -123,11 +143,11 @@ There's room in video memory for several frames, so it draws into one while the 
 
 | | frames a second | the game | drawing | to the screen |
 |---|---|---|---|---|
-| 386DX-33 | 14 – 17 | 2 – 10% | 36 – 40% | 49 – 60% |
-| 486DX-33 | 27 – 34 | 2 – 11% | 36 – 41% | 47 – 60% |
-| 486DX2-66 | 47 – 60 | 3 – 7% | 32 – 35% | 57 – 64% |
+| 386DX-33 | 12 – 14 | 2 – 8% | 45 – 48% | 44 – 51% |
+| 486DX-33 | 25 – 29 | 2 – 8% | 45 – 48% | 43 – 51% |
+| 486DX2-66 | 49 – 58 | 1 – 10% | 46 – 48% | 42 – 52% |
 
-60 is the EGA's refresh rate, so the 486DX2-66's fastest scenes are as fast as can be shown. The physics is cheap, even with hundreds of particles and a gas fire. The cost is pixels: drawing 64,000 of them a frame, then converting and copying them all to the EGA.
+The blueprint look (0.2.0) costs about 15% against the plain look before it: the paper's grid, the outlines and the annotations. Waiting for the retrace now costs nothing: the numbers are the same with `/NOVSYNC`. The physics is cheap, even with hundreds of particles and a gas fire. The cost is pixels: drawing 64,000 of them a frame, then converting and copying them all to the EGA.
 
 Read the numbers with care:
 - **DOSBox's cycles count instructions, not real time.** A memory access costs the same as a register operation, and so does a `rep stosd` over 64 KB. On a real 386, with slow memory, reads and writes count for more, and video memory on the ISA bus most of all, so "to the screen" will take longer there.

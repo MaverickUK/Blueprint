@@ -7,13 +7,16 @@
 #include "fx.h"
 #include "weapon.h"
 #include "body.h"
+#include "annotate.h"
 
-/*  name      hp  weapon       speed  jump  skin      shirt      trousers  sight react error */
+/*  name      hp  weapon       speed  jump  ink         sight react error */
 const Kind kinds[KIND_COUNT] = {
-    {"player", 100, W_PISTOL,    410,  922, C_LRED,   C_YELLOW,  C_BLUE,      0,   0,  0},
-    {"grunt",   30, W_PISTOL,    180,  800, C_LRED,   C_GREEN,   C_DGREY,   150,  35, 30},
-    {"brute",   80, W_SHOTGUN,   140,  700, C_LRED,   C_MAGENTA, C_BROWN,   120,  50, 20},
+    {"player", 100, W_PISTOL,    410,  922, C_WHITE,        0,   0,  0},
+    {"grunt",   30, W_PISTOL,    180,  800, C_LCYAN,      150,  35, 30},
+    {"brute",   80, W_SHOTGUN,   140,  700, C_LMAGENTA,   120,  50, 20},
 };
+
+static int next_serial;         /* every body spawned gets its own number */
 
 /* Movement, all fixed point per tick at 70 ticks a second. */
 #define GRAVITY      46         /* about 0.18 px/tick/tick */
@@ -71,6 +74,8 @@ Body *body_spawn(int kind, int x, int y)
     b->ai_timer = rnd(8);
     b->ai_seen = b->ai_wait = 0;
     b->want_move = b->want_jump = b->want_fire = 0;
+    b->serial = ++next_serial;
+    b->lost = 0;
     return b;
 }
 
@@ -125,30 +130,29 @@ static PartShape part_shape(const Body *b, int part)
     return s;
 }
 
-static int part_colour(const Body *b, int part)
+/* Labels a gib as a numbered part of b, for the exploded view. */
+static void label(Gib *g, Body *b, int part)
 {
-    const Kind *k = &kinds[b->kind];
-
-    if (part == PART_LEG_BACK || part == PART_LEG_FRONT)
-        return k->trousers;
-    if (part == 0)
-        return k->shirt;
-    return k->skin;
+    g->owner = b->serial;
+    g->num = ++b->lost;
+    g->part = part;
 }
 
-/* Throws a part off as a gib, moving (vx, vy) plus some. */
+/* Throws a part off as a gib, moving (vx, vy) plus some. Part 0 is the torso. */
 static void throw_part(Body *b, int part, int vx, int vy, int bleed)
 {
     PartShape s = part_shape(b, part);
     int x = b->x + FIX(s.dx), y = b->y + FIX(s.dy);
+    Gib *g;
 
-    gib_spawn(x, y, vx + rnd_pm(200), vy - rnd(300), s.angle, rnd_pm(160), s.len, s.thick,
-              part_colour(b, part), 0, 5 * TICK_HZ + rnd(TICK_HZ), bleed);
+    g = gib_spawn(x, y, vx + rnd_pm(200), vy - rnd(300), s.angle, rnd_pm(160), s.len, s.thick,
+                  kinds[b->kind].ink, 5 * TICK_HZ + rnd(TICK_HZ), bleed);
+    label(g, b, part ? part : GIB_TORSO);
     if (part == PART_ARM_FRONT) {               /* the gun goes with the hand */
         const Weapon *w = &weapons[b->weapon];
-        gib_spawn(x + b->aim_x * 4, y + b->aim_y * 4, vx + rnd_pm(250), vy - rnd(350),
-                  s.angle, rnd_pm(200), w->gun_len, w->gun_thick, w->colour, 0,
-                  5 * TICK_HZ, 0);
+        g = gib_spawn(x + b->aim_x * 4, y + b->aim_y * 4, vx + rnd_pm(250), vy - rnd(350),
+                      s.angle, rnd_pm(200), w->gun_len, 2, C_YELLOW, 5 * TICK_HZ, 0);
+        label(g, b, GIB_GUN);
     }
 }
 
@@ -170,6 +174,7 @@ static void kill(Body *b, int ivx, int ivy, int violent)
 {
     int part;
     const Kind *k = &kinds[b->kind];
+    Gib *g;
 
     fx_blood(b->x, b->y, ivx / 2, ivy / 2, 14);
     if (violent) {
@@ -183,12 +188,13 @@ static void kill(Body *b, int ivx, int ivy, int violent)
         if (b->parts & PART_ARM_FRONT)
             throw_part(b, PART_ARM_FRONT, b->vx + ivx / 2, b->vy, 0);
         /* the torso and legs, upright, falling the way it was hit */
-        gib_spawn(b->x, b->y + FIX(2), b->vx + ivx / 2, b->vy, 64,
-                  ivx >= 0 ? 30 : -30, 12, 5, k->shirt,
-                  (b->parts & PART_LEGS) ? k->trousers : 0, 6 * TICK_HZ, TICK_HZ);
+        g = gib_spawn(b->x, b->y + FIX(2), b->vx + ivx / 2, b->vy, 64,
+                      ivx >= 0 ? 30 : -30, 12, 5, k->ink, 6 * TICK_HZ, TICK_HZ);
+        label(g, b, GIB_TORSO);
     }
     b->active = 0;
     b->hp = 0;
+    annotate_death(b->serial, b == player ? "you" : k->name);
 }
 
 void body_hit(Body *b, int dmg, int hx, int hy, int ivx, int ivy, int kind)
@@ -328,6 +334,16 @@ static void think(Body *b)
 
 /* ---- Movement ---- */
 
+/* Rising at v and slowing by GRAVITY a tick, a jump goes up v * v / (2 * GRAVITY). */
+int body_jump_height(const Body *b)
+{
+    int jump = kinds[b->kind].jump;
+
+    if ((b->parts & PART_LEGS) != PART_LEGS)
+        jump = jump * 2 / 3;                    /* hopping: see move() */
+    return jump * jump / (2 * GRAVITY) / 256;
+}
+
 static void move(Body *b)
 {
     const Kind *k = &kinds[b->kind];
@@ -431,35 +447,37 @@ void bodies_update(void)
 
 /* ---- Drawing ---- */
 
+/* As a blueprint: outlines for the head and torso, single lines for the limbs, the gun
+ * in yellow. Hurt, it flashes light red. */
 static void draw_one(const Body *b, int sx, int sy, int frame)
 {
     const Kind *k = &kinds[b->kind];
     const Weapon *w = &weapons[b->weapon];
-    int white = b->hurt > 0, f = b->facing, swing, hx, hy, ex, ey;
-    int skin = white ? C_WHITE : k->skin, shirt = white ? C_WHITE : k->shirt;
-    int legs = white ? C_WHITE : k->trousers;
+    int f = b->facing, swing, hx, hy, ex, ey;
+    int ink = b->hurt > 0 ? C_LRED : k->ink;
 
     swing = b->on_ground ? SIN(b->walk) * 3 / 256 : 2;
     if (b->parts & PART_ARM_BACK)
-        gfx_thick_line(sx, sy - 4, sx - f * 2, sy + 1, 2, skin);
+        gfx_line(sx, sy - 4, sx - f * 2, sy + 1, ink);
     if (b->parts & PART_LEG_BACK)
-        gfx_thick_line(sx, sy + 2, sx - swing, sy + 10, 2, legs);
-    gfx_rect(sx - 2, sy - 5, 5, 8, shirt);
+        gfx_line(sx, sy + 3, sx - swing, sy + 10, ink);
     if (b->parts & PART_LEG_FRONT)
-        gfx_thick_line(sx, sy + 2, sx + swing, sy + 10, 2, legs);
+        gfx_line(sx, sy + 3, sx + swing, sy + 10, ink);
+    gfx_box(sx - 2, sy - 5, 5, 8, ink);
     if (b->parts & PART_HEAD) {
-        gfx_rect(sx - 2, sy - 10, 5, 5, skin);
-        gfx_pixel(sx + f, sy - 9, C_BLACK);     /* an eye */
+        gfx_box(sx - 2, sy - 10, 5, 5, ink);
+        gfx_pixel(sx + f, sy - 8, ink);         /* an eye */
     } else {
-        gfx_rect(sx - 1, sy - 6, 3, 1, C_RED);  /* the neck */
+        gfx_pixel(sx - 1, sy - 6, C_LRED);      /* the neck */
+        gfx_pixel(sx + 1, sy - 6, C_LRED);
     }
     if (b->parts & PART_ARM_FRONT) {
         hx = sx + b->aim_x * 5 / 256;           /* the hand */
         hy = sy - 4 + b->aim_y * 5 / 256;
         ex = hx + b->aim_x * w->gun_len / 256;
         ey = hy + b->aim_y * w->gun_len / 256;
-        gfx_thick_line(sx, sy - 4, hx, hy, 2, skin);
-        gfx_thick_line(hx, hy, ex, ey, w->gun_thick, w->colour);
+        gfx_line(sx, sy - 4, hx, hy, ink);
+        gfx_thick_line(hx, hy, ex, ey, w->gun_thick > 2 ? 2 : 1, C_YELLOW);
     }
     if (b->burn > 0)
         gfx_pixel(sx + vrnd_pm(3), sy + vrnd_pm(10), (frame & 1) ? C_YELLOW : C_LRED);

@@ -7,13 +7,13 @@
 #include "body.h"
 #include "weapon.h"
 
-/*  name           cool pel spread speed           var  dmg recoil proj         life knock shells colour   len thick */
+/*  name           cool pel spread speed           var  dmg recoil proj         life knock shells len thick */
 const Weapon weapons[WEAPON_COUNT] = {
-    {"pistol",       16, 1,   8, FIX(7),            0,  12, 160, PROJ_BULLET,  60, 40, 1, C_DGREY,  4, 2},
-    {"shotgun",      48, 8,  70, FIX(6),          300,   7, 650, PROJ_BULLET,  28, 50, 1, C_BROWN,  6, 2},
-    {"machine gun",   5, 1,  28, FIX(7) + 128,      0,   6,  95, PROJ_BULLET,  50, 30, 1, C_DGREY,  7, 2},
-    {"rockets",      55, 1,   0, FIX(3),            0, 160, 520, PROJ_ROCKET, 180,  0, 0, C_GREEN,  7, 3},
-    {"flamer",        2, 1,  60, FIX(3) + 128,    128,   2,  22, PROJ_FLAME,   26,  0, 0, C_RED,    6, 2},
+    {"pistol",       16, 1,   8, FIX(7),            0,  12, 160, PROJ_BULLET,  60, 40, 1,  4, 2},
+    {"shotgun",      48, 8,  70, FIX(6),          300,   7, 650, PROJ_BULLET,  28, 50, 1,  6, 2},
+    {"machine gun",   5, 1,  28, FIX(7) + 128,      0,   6,  95, PROJ_BULLET,  50, 30, 1,  7, 2},
+    {"rockets",      55, 1,   0, FIX(3),            0, 160, 520, PROJ_ROCKET, 180,  0, 0,  7, 3},
+    {"flamer",        2, 1,  60, FIX(3) + 128,    128,   2,  22, PROJ_FLAME,   26,  0, 0,    6, 2},
 };
 
 typedef struct {
@@ -194,12 +194,11 @@ void projs_draw(int camx, int camy, int frame)
         sx = UNFIX(p->x) - camx;
         sy = UNFIX(p->y) - camy;
         switch (p->kind) {
-        case PROJ_BULLET:                       /* a tracer, a tick long */
-            gfx_line(sx, sy, sx - UNFIX(p->vx) / 2, sy - UNFIX(p->vy) / 2, C_YELLOW);
-            gfx_pixel(sx, sy, C_WHITE);
+        case PROJ_BULLET:                       /* a dashed tracer, a tick long */
+            gfx_dashed_line(sx, sy, sx - UNFIX(p->vx), sy - UNFIX(p->vy), C_WHITE, 2, 1);
             break;
         case PROJ_ROCKET:
-            gfx_rect(sx - 1, sy - 1, 3, 3, C_LGREY);
+            gfx_box(sx - 1, sy - 1, 3, 3, C_WHITE);
             gfx_pixel(sx - UNFIX(p->vx), sy - UNFIX(p->vy), (frame & 1) ? C_YELLOW : C_WHITE);
             break;
         case PROJ_FLAME:

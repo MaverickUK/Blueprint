@@ -36,7 +36,7 @@ void fx_blood(int x, int y, int vx, int vy, int count)
 
     for (i = 0; i < count; i++)
         particle_spawn(P_BLOOD, x, y, vx + rnd_pm(300), vy + rnd_pm(300) - 128,
-                       2 * TICK_HZ + rnd(2 * TICK_HZ), rnd(3) ? C_RED : C_LRED);
+                       2 * TICK_HZ + rnd(2 * TICK_HZ), C_LRED);
 }
 
 void fx_sparks(int x, int y, int vx, int vy, int count, int colour)
@@ -105,10 +105,14 @@ void fx_draw(int camx, int camy, int frame)
     const Flash *f;
 
     (void)frame;
-    for (i = 0; i < flash_count; i++) {
+    for (i = 0; i < flash_count; i++) {        /* rings, growing as they fade */
         f = &flashes[i];
-        r = f->r * f->life / f->max;
-        gfx_disc(UNFIX(f->x) - camx, UNFIX(f->y) - camy, r,
-                 f->life * 2 > f->max ? C_WHITE : C_YELLOW);
+        if (f->r <= 4) {                        /* a muzzle flash */
+            gfx_disc(UNFIX(f->x) - camx, UNFIX(f->y) - camy, f->r * f->life / f->max, C_YELLOW);
+            continue;
+        }
+        r = f->r * (14 * f->max - 10 * f->life) / (10 * f->max);
+        gfx_circle(UNFIX(f->x) - camx, UNFIX(f->y) - camy, r, C_WHITE);
+        gfx_circle(UNFIX(f->x) - camx, UNFIX(f->y) - camy, r * 3 / 5, C_YELLOW);
     }
 }
