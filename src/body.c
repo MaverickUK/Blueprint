@@ -417,6 +417,9 @@ static void move(Body *b)
     if (b->on_ground) {
         b->coyote = 6;
         b->jet = 0;
+        /* Its weight: a span in danger gives way under it. */
+        world_stand(UNFIX(b->x) - BODY_HW, UNFIX(b->y) + BODY_HH);
+        world_stand(UNFIX(b->x) + BODY_HW - 1, UNFIX(b->y) + BODY_HH);
     }
     else if (b->coyote > 0)
         b->coyote--;

@@ -222,7 +222,8 @@ static void draw_aim(int camx, int camy)
  * and platforms (solid tiles with air below), and the faces of walls. Up to three are shown,
  * the longest first, in the level's units (its ruler: see the title block). Only edges
  * wholly on the screen count, and only structure is measured: not bedrock (the map's
- * frame), doors, glass or canisters. */
+ * frame), doors, glass or canisters. A span in danger (see world_stressed) is drawn in
+ * yellow, measured however short, and shown first: stand on it and it falls. */
 
 #define MAX_DIMS       3
 #define MIN_DIM        4            /* tiles: anything shorter isn't worth measuring */
@@ -231,6 +232,7 @@ static void draw_aim(int camx, int camy)
 typedef struct {
     int tx, ty, len;                /* the first tile, and how many */
     int edge;                       /* EDGE_DOWN: an underside; EDGE_LEFT or EDGE_RIGHT: a face */
+    int danger;                     /* a stressed tile in it: weight on it brings it down */
     int x0, y0, x1, y1;             /* the screen area it takes, with its label */
 } Dim;
 
@@ -263,15 +265,21 @@ static void measure(char *buf, int px)
     sprintf(buf, "%d.%d %s", tenths / 10, tenths % 10, level_info.unit);
 }
 
-/* Adds an edge found from (tx, ty), len tiles long, if there's room. */
+/* Adds an edge found from (tx, ty), len tiles long, if there's room. A span in danger is
+ * measured however short it is (two tiles or more), so its warning always shows. */
 static void add_dim(int tx, int ty, int len, int edge)
 {
-    if (len < MIN_DIM || dim_count >= MAX_CANDIDATES)
+    int i, danger = 0;
+
+    for (i = 0; i < len && !danger; i++)
+        danger = edge == EDGE_DOWN ? world_stressed(tx + i, ty) : world_stressed(tx, ty + i);
+    if (len < (danger ? 2 : MIN_DIM) || dim_count >= MAX_CANDIDATES)
         return;
     dims[dim_count].tx = tx;
     dims[dim_count].ty = ty;
     dims[dim_count].len = len;
     dims[dim_count].edge = edge;
+    dims[dim_count].danger = danger;
     dim_count++;
 }
 
@@ -320,28 +328,28 @@ static void arrow_side(int x, int y, int dir, int c)   /* dir: -1 points left, 1
  * edge, the dimension line between them with arrowheads, and its length on it. */
 static void draw_dim(const Dim *d, int camx, int camy, const char *text)
 {
-    int a, b, at, w = gfx_text_width(text);
+    int a, b, at, w = gfx_text_width(text), c = d->danger ? C_YELLOW : C_LCYAN;
 
     if (d->edge == EDGE_DOWN) {
         a = d->tx * TILE - camx;
         b = (d->tx + d->len) * TILE - camx - 1;
         at = (d->ty + 1) * TILE - camy + 4;     /* below the underside */
-        gfx_rect(a, at - 3, 1, 6, C_LCYAN);
-        gfx_rect(b, at - 3, 1, 6, C_LCYAN);
-        gfx_rect(a + 1, at, b - a - 1, 1, C_LCYAN);
-        arrow_side(a + 1, at, -1, C_LCYAN);
-        arrow_side(b - 1, at, 1, C_LCYAN);
-        label((a + b - w) / 2 + 1, at - 3, text, C_LCYAN);
+        gfx_rect(a, at - 3, 1, 6, c);
+        gfx_rect(b, at - 3, 1, 6, c);
+        gfx_rect(a + 1, at, b - a - 1, 1, c);
+        arrow_side(a + 1, at, -1, c);
+        arrow_side(b - 1, at, 1, c);
+        label((a + b - w) / 2 + 1, at - 3, text, c);
     } else {
         a = d->ty * TILE - camy;
         b = (d->ty + d->len) * TILE - camy - 1;
         at = d->edge == EDGE_LEFT ? d->tx * TILE - camx - 5 : (d->tx + 1) * TILE - camx + 4;
-        gfx_rect(at - 3, a, 6, 1, C_LCYAN);
-        gfx_rect(at - 3, b, 6, 1, C_LCYAN);
-        gfx_rect(at, a + 1, 1, b - a - 1, C_LCYAN);
-        arrowhead(at, a + 1, -1, C_LCYAN);
-        arrowhead(at, b - 1, 1, C_LCYAN);
-        label(at - w / 2, (a + b) / 2 - 3, text, C_LCYAN);
+        gfx_rect(at - 3, a, 6, 1, c);
+        gfx_rect(at - 3, b, 6, 1, c);
+        gfx_rect(at, a + 1, 1, b - a - 1, c);
+        arrowhead(at, a + 1, -1, c);
+        arrowhead(at, b - 1, 1, c);
+        label(at - w / 2, (a + b) / 2 - 3, text, c);
     }
 }
 
@@ -356,9 +364,10 @@ static void draw_dims(int camx, int camy)
     find_dims((camx + TILE - 1) / TILE, (camy + 9 + TILE - 1) / TILE,
               (camx + SCREEN_W) / TILE - 1, (camy + SCREEN_H) / TILE - 1);
     while (n < MAX_DIMS && dim_count > 0) {
-        best = 0;                               /* the longest left: ties to the first found */
+        best = 0;           /* spans in danger first, then the longest: ties to the first found */
         for (i = 1; i < dim_count; i++)
-            if (dims[i].len > dims[best].len)
+            if (dims[i].danger > dims[best].danger
+                    || (dims[i].danger == dims[best].danger && dims[i].len > dims[best].len))
                 best = i;
         tmp = dims[best];
         dims[best] = dims[--dim_count];

@@ -166,12 +166,20 @@ static void set_edges_around(int tx, int ty)
  *
  * When a tile is removed, every reach is worked out again from the bedrock and anchors;
  * tiles too far from support creak for a moment, then fall as blocks that crush what they
- * land on and shatter. */
+ * land on and shatter.
+ *
+ * A span in danger: a damaged tile (one beside a break, or reached the long way round
+ * since) that's now exactly as far out as it can reach is *stressed*. A body standing on a
+ * span with a stressed tile in it is the last straw: the span, between its supports,
+ * creaks and falls. As built, nothing is damaged, so nothing is in danger. */
 
 #define NO_REACH 255
 
 static unsigned char reach[MAX_MAP_H][MAX_MAP_W];      /* as worked out last; NO_REACH: none */
 static unsigned char built[MAX_MAP_H][MAX_MAP_W];      /* the reach when the level loaded */
+static unsigned char damaged[MAX_MAP_H][MAX_MAP_W];    /* something it relied on has broken */
+static unsigned char before[MAX_MAP_H][MAX_MAP_W];     /* the reaches before the last check */
+static int any_damaged;
 static short queue_x[MAX_MAP_W * MAX_MAP_H], queue_y[MAX_MAP_W * MAX_MAP_H];
 static short next_x[MAX_MAP_W * MAX_MAP_H], next_y[MAX_MAP_W * MAX_MAP_H];
 
@@ -272,6 +280,8 @@ static void lose_allowance(int x, int y)
     int i, nx, ny, n = 0, head;
 
     built[y][x] = 0;
+    damaged[y][x] = 1;
+    any_damaged = 1;
     next_x[n] = (short)x;
     next_y[n] = (short)y;
     n++;
@@ -282,18 +292,33 @@ static void lose_allowance(int x, int y)
             if (nx < 0 || ny < 0 || nx >= world_w || ny >= world_h || !over_span(nx, ny))
                 continue;
             built[ny][nx] = 0;
+            damaged[ny][nx] = 1;
             next_x[n] = (short)nx;
             next_y[n] = (short)ny;
             n++;
         }
 }
 
+/* Tile (x, y) starts to creak: it falls in a third to five sixths of a second. */
+static void start_creak(int x, int y)
+{
+    Cell *c = &world[y][x];
+
+    if (!(materials[c->mat].flags & MF_SOLID) || c->creaking || falling_count >= MAX_FALLING)
+        return;
+    c->creaking = 1;
+    falling[falling_count].tx = (short)x;
+    falling[falling_count].ty = (short)y;
+    falling[falling_count].ticks = (short)(TICK_HZ / 3 + rnd(TICK_HZ / 2));
+    falling_count++;
+}
+
 /* After tiles go: whatever is now out of reach of support starts to creak. */
 static void check_support(void)
 {
     int x, y, changed;
-    Cell *c;
 
+    memcpy(before, reach, sizeof before);
     do {                        /* losing an allowance can lengthen other reaches: repeat */
         find_reach(0);
         changed = 0;
@@ -306,16 +331,65 @@ static void check_support(void)
     } while (changed);
     for (y = 0; y < world_h; y++)
         for (x = 0; x < world_w; x++) {
-            c = &world[y][x];
-            if ((materials[c->mat].flags & MF_SOLID) && reach[y][x] == NO_REACH && !c->creaking
-                    && falling_count < MAX_FALLING) {
-                c->creaking = 1;
-                falling[falling_count].tx = (short)x;
-                falling[falling_count].ty = (short)y;
-                falling[falling_count].ticks = (short)(TICK_HZ / 3 + rnd(TICK_HZ / 2));
-                falling_count++;
+            if (!(materials[world[y][x].mat].flags & MF_SOLID))
+                continue;
+            if (reach[y][x] == NO_REACH)
+                start_creak(x, y);
+            else if (reach[y][x] != before[y][x]) {     /* reached the long way round now */
+                damaged[y][x] = 1;
+                any_damaged = 1;
             }
         }
+}
+
+/* Does solid tile (x, y) only rest on the one below, at the same reach? */
+static int resting(int x, int y)
+{
+    return y + 1 < world_h && (materials[world[y + 1][x].mat].flags & MF_SOLID)
+        && reach[y + 1][x] == reach[y][x];
+}
+
+int world_stressed(int tx, int ty)
+{
+    int m;
+
+    if (tx < 0 || ty < 0 || tx >= world_w || ty >= world_h || !damaged[ty][tx])
+        return 0;
+    m = world[ty][tx].mat;
+    if (!(materials[m].flags & MF_SOLID) || reach[ty][tx] == 0 || reach[ty][tx] == NO_REACH
+            || resting(tx, ty))
+        return 0;
+    return reach[ty][tx] >= MAX(materials[m].span, built[ty][tx]);
+}
+
+/* Holds something up: solid, and supported, but not where the support comes from. */
+static int in_span(int x, int y)
+{
+    return x >= 0 && x < world_w && (materials[world[y][x].mat].flags & MF_SOLID)
+        && reach[y][x] != 0 && reach[y][x] != NO_REACH;
+}
+
+void world_stand(int px, int py)
+{
+    int tx = px >> 3, ty = py >> 3, x0, x1, x, danger = 0;
+
+    if (!any_damaged || tx < 0 || ty < 0 || tx >= world_w || ty >= world_h)
+        return;
+    if (!(materials[world[ty][tx].mat].flags & MF_SOLID))
+        return;
+    while (resting(tx, ty))                     /* down to what bears the weight */
+        ty++;
+    if (!in_span(tx, ty))
+        return;
+    for (x0 = tx; in_span(x0 - 1, ty); x0--)    /* the span: as far as its supports */
+        ;
+    for (x1 = tx; in_span(x1 + 1, ty); x1++)
+        ;
+    for (x = x0; x <= x1 && !danger; x++)
+        danger = world_stressed(x, ty);
+    if (danger)
+        for (x = x0; x <= x1; x++)
+            start_creak(x, ty);
 }
 
 /* Empties a tile, keeping everything that depends on it up to date. */
@@ -329,6 +403,12 @@ static void remove_tile(int tx, int ty)
     c->anchor = 0;
     set_edges_around(tx, ty);
     structure_changed = 1;
+    /* Whatever was beside it is damaged now. */
+    if (ty > 0) damaged[ty - 1][tx] = 1;
+    if (ty < world_h - 1) damaged[ty + 1][tx] = 1;
+    if (tx > 0) damaged[ty][tx - 1] = 1;
+    if (tx < world_w - 1) damaged[ty][tx + 1] = 1;
+    any_damaged = 1;
     /* Breaking into a span (beside tiles standing on their as-built allowance) takes the
      * allowance away. What was resting on top, or hanging below, doesn't count. */
     if (tx > 0 && over_span(tx - 1, ty)) lose_allowance(tx - 1, ty);
@@ -476,6 +556,8 @@ void world_reset(void)
         for (x = 0; x < world_w; x++)
             set_edges(x, y);
     as_built();
+    memset(damaged, 0, sizeof damaged);
+    any_damaged = 0;
     act_x0 = 1;
     act_x1 = 0;
     structure_changed = 0;

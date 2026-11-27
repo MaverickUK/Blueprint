@@ -96,6 +96,12 @@ void world_ignite(int tx, int ty);
 void world_add_gas(int tx, int ty, int amount);
 int  world_fire_px(int px, int py);  /* the fire in the cell at a pixel */
 
+/* A span in danger: tile (tx, ty) has been damaged (something beside it broke, or its
+ * support is now further away) and reaches as far as it can. */
+int  world_stressed(int tx, int ty);
+/* A body's foot is on pixel (px, py): if the span under it is in danger, it gives way. */
+void world_stand(int px, int py);
+
 /* A falling block of material m landing at (x, y), fixed point: it shatters. */
 void world_shatter(int x, int y, int m, int vx);
 

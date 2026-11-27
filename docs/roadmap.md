@@ -19,7 +19,7 @@
 - Until it's fixed, rerun the smoke test when it fails; a pass still means the loop works.
 - Helpful scratch code (not committed): a host fuzzer that plays randomly for thousands of ticks under gcc's undefined-behaviour checker, `-fsanitize=undefined -fno-sanitize=alignment -fsanitize-undefined-trap-on-error`, run under `gdb` for a backtrace. 300,000 ticks ran clean after the fixes above. Worth making a `tools/fuzz.sh`.
 
-**0.4.0 adds** the title block, a sense of weight and the jetpack, from [5](#5-gameplay-ideas). **0.5.0** gives collapse spans: a structure only reaches so far from its support (see design.md, "Structural collapse").
+**0.4.0 adds** the title block, a sense of weight and the jetpack, from [5](#5-gameplay-ideas). **0.5.0** gives collapse spans: a structure only reaches so far from its support (see design.md, "Structural collapse"). **0.6.0** makes them gameplay: a damaged span at its limit shows a yellow dimension, and gives way under anyone standing on it.
 
 **Open: `make dosshots` doesn't match `make shots`.** Every scene differs, and did in 0.3.0 too, so it isn't new. In the DOS frames, the outlines on the left bedrock wall (the ladder-like edges) and some tile detail are missing; the bodies, annotations and HUD look the same. Suspect the tile path: the 32-bit copies in `gfx_tile`, `make_tile_gfx`, or the planar conversion. Start by diffing the two dumps of scene 0 pixel by pixel to see exactly which pixels differ.
 

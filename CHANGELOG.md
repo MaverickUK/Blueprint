@@ -2,6 +2,12 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.6.0] - 2026-11-27
+
+### Added
+
+- Spans in danger: a damaged structure that's at the limit of its span is stressed, and its dimension turns yellow (it's measured however short, and shown first). Anyone standing on it, you or an enemy, is the last straw: the span creaks and falls. A cut bridge's stub drops under the grunt on it; a gas explosion that breaks part of the bridge brings the rest down under the grunts standing there. Undamaged structure is never in danger, so a level as built doesn't fall under anyone.
+
 ## [0.5.0] - 2026-11-27
 
 ### Changed
@@ -110,6 +116,7 @@ The first playable experiment.
 - Levels as text files; the first level shows everything off.
 - Tools: scripted scenes and screenshots (`/DEMO=n /DUMP=`) from the host and DOSBox-X, a benchmark at 386 and 486 speeds (`/BENCH`), a smoke test of the real game loop, and a script to play it.
 
+[0.6.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.6.0
 [0.5.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.5.0
 [0.4.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.4.0
 [0.3.1]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.3.1
