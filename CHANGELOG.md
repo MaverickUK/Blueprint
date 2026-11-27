@@ -2,6 +2,12 @@
 
 All notable changes to Chaos. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.1.1] - 2026-11-27
+
+### Changed
+
+- A door shot through bursts into chunks (each tile's four quarters) that fly the way the shot went, bounce, settle and fade, instead of falling over as one slab.
+
 ## [0.1.0] - 2026-11-27
 
 The first playable experiment.
@@ -19,4 +25,5 @@ The first playable experiment.
 - Levels as text files; the first level shows everything off.
 - Tools: scripted scenes and screenshots (`/DEMO=n /DUMP=`) from the host and DOSBox-X, a benchmark at 386 and 486 speeds (`/BENCH`), a smoke test of the real game loop, and a script to play it.
 
+[0.1.1]: https://github.com/MaverickUK/Chaos/releases/tag/v0.1.1
 [0.1.0]: https://github.com/MaverickUK/Chaos/releases/tag/v0.1.0

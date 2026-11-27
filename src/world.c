@@ -5,7 +5,6 @@
 #include "gfx.h"
 #include "world.h"
 #include "particle.h"
-#include "gib.h"
 #include "fx.h"
 
 /*  name        sym  colour    detail    hp  armour flags                   pattern */
@@ -264,28 +263,25 @@ static int door_tiles(int tx, int ty, int *xs, int *ys)
     return n;
 }
 
-/* A broken door falls as one plank, pushed the way it was hit, and is gone in 3 seconds. */
-static void break_door(int n, const int *xs, const int *ys, int ivx)
+/* A broken door bursts into chunks, each tile into its four quarters, thrown the way the
+ * hit was going (ivx, ivy); they bounce, settle, and are gone in about 3 seconds. */
+static void break_door(int n, const int *xs, const int *ys, int ivx, int ivy)
 {
-    int i, x0 = xs[0], x1 = xs[0], y0 = ys[0], y1 = ys[0], w, h, len, thick, spin;
+    int i, q, x, y;
     const Material *m = &materials[M_DOOR];
 
-    for (i = 1; i < n; i++) {
-        x0 = MIN(x0, xs[i]); x1 = MAX(x1, xs[i]);
-        y0 = MIN(y0, ys[i]); y1 = MAX(y1, ys[i]);
-    }
     for (i = 0; i < n; i++) {
-        debris(xs[i], ys[i], 2, -ivx, 0);
+        for (q = 0; q < 4; q++) {
+            x = FIX(xs[i] * TILE + (q & 1) * 4 + 2);
+            y = FIX(ys[i] * TILE + (q >> 1) * 4 + 2);
+            particle_spawn(P_CHUNK, x, y, ivx / 5 + rnd_pm(320), ivy / 5 - 128 - rnd(512),
+                           3 * TICK_HZ + rnd(TICK_HZ), (i + q) & 1 ? m->colour : m->detail);
+        }
+        particle_spawn(P_SMOKE, FIX(xs[i] * TILE + rnd(TILE)), FIX(ys[i] * TILE + rnd(TILE)),
+                       rnd_pm(64), -rnd(64), 30 + rnd(30), 0);
         world[ys[i]][xs[i]].mat = M_EMPTY;
         world[ys[i]][xs[i]].hp = 0;
     }
-    w = (x1 - x0 + 1) * TILE;
-    h = (y1 - y0 + 1) * TILE;
-    thick = MIN(w, h);
-    len = MAX(w, h) - thick;
-    spin = ivx > 0 ? 40 : ivx < 0 ? -40 : (rnd(2) ? 40 : -40);
-    gib_spawn(FIX(x0 * TILE + w / 2), FIX(y0 * TILE + h / 2) - 128, ivx / 6, -FIX(1),
-              h >= w ? 64 : 0, spin, len, thick, m->detail, m->colour, 3 * TICK_HZ, 0);
 }
 
 /* (dvx, dvy): which way the pieces go. */
@@ -339,7 +335,7 @@ int world_damage(int tx, int ty, int dmg, int kind, int ivx, int ivy)
     if (m->flags & MF_DOOR) {                   /* the whole door takes the damage */
         n = door_tiles(tx, ty, xs, ys);
         if (eff >= c->hp) {
-            break_door(n, xs, ys, ivx);
+            break_door(n, xs, ys, ivx, ivy);
         } else {
             for (i = 0; i < n; i++)
                 world[ys[i]][xs[i]].hp = (unsigned char)(world[ys[i]][xs[i]].hp - eff);

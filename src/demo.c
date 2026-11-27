@@ -26,8 +26,8 @@ static const Demo demos[DEMO_COUNT] = {
     {"gas",         52, 30, W_PISTOL,     476, 236,   5,   6,  60},
     {"gas-fire",    52, 30, W_PISTOL,     476, 236,   5,   6, 104,
                     W_FLAMER, 70, 100, 470, 230},
-    {"door",        27, 30, W_MACHINEGUN, 248, 228,   5, 160, 175},
-    {"door-after",  27, 30, W_MACHINEGUN, 248, 228,   5, 160, 200},
+    {"door",        27, 30, W_MACHINEGUN, 248, 228,   5, 160, 165},
+    {"door-after",  27, 30, W_MACHINEGUN, 248, 228,   5, 160, 230},
     {"rocket-jump",  5, 30, W_ROCKET,      42, 300,  10,  11,  28},
 };
 

@@ -12,6 +12,7 @@ enum {
     P_SMOKE,    /* rises and drifts */
     P_FIRE,     /* rises, lights gas and wood, burns out to smoke */
     P_SHELL,    /* a spent cartridge thrown from a gun */
+    P_CHUNK,    /* a 4x4 piece of a broken door: bounces, settles, fades */
     P_TYPES
 };
 

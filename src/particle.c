@@ -23,6 +23,7 @@ static const PType ptypes[P_TYPES] = {
     /* P_SMOKE  */ { -3, 240,  -1,  0, C_LGREY},
     /* P_FIRE   */ { -7, 236,  -1,  0, C_YELLOW},
     /* P_SHELL  */ { 30, 254, 120,  0, C_YELLOW},
+    /* P_CHUNK  */ { 34, 254, 100,  0, C_BROWN},
 };
 
 static Particle parts[MAX_PARTICLES];
@@ -170,6 +171,11 @@ void particles_draw(int camx, int camy, int frame)
             if (p->life < 30 && (frame & 2))
                 break;                          /* flickers out */
             gfx_rect(sx, sy, 2, 2, p->colour);
+            break;
+        case P_CHUNK:                           /* drawn sitting on its point */
+            if (p->life < 30 && (frame & 2))
+                break;
+            gfx_rect(sx - 1, sy - 3, 4, 4, p->colour);
             break;
         case P_SHELL:
             gfx_rect(sx, sy, 2, 1, p->colour);

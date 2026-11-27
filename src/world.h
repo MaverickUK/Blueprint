@@ -18,7 +18,7 @@ enum {
 
 #define MF_SOLID  1
 #define MF_BURNS  2     /* catches fire */
-#define MF_DOOR   4     /* all the door tiles that touch share damage, and fall as one */
+#define MF_DOOR   4     /* all the door tiles that touch share damage, and break as one */
 #define MF_GAS    8     /* lets out gas when broken */
 
 typedef struct {

@@ -1,8 +1,8 @@
-/* gib.h: pieces that tumble: severed limbs and heads, dropped guns, fallen doors.
+/* gib.h: pieces that tumble: severed limbs and heads, dropped guns.
  *
  * A gib is a thick line segment (a length, a thickness and an angle) with a velocity and
  * a spin. It collides as the box around it, and only turns if the turned box is free,
- * so a door tips over rather than sinking into the floor. Gibs vanish after a few seconds
+ * so a long piece tips over rather than sinking into the floor. Gibs vanish after a few seconds
  * so that the level doesn't fill up with them.
  */
 #ifndef GIB_H

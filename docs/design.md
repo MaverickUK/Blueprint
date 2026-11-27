@@ -9,7 +9,7 @@ world.c     the tile grid: materials, collision, damage, doors, fire and gas
 body.c      the player and the enemies: movement, AI, damage, dismemberment, drawing
 weapon.c    the weapon profiles, firing, projectiles in flight
 particle.c  sparks, blood, debris, smoke, fire, shell cases
-gib.c       tumbling pieces: limbs, heads, dropped guns, fallen doors
+gib.c       tumbling pieces: limbs, heads, dropped guns
 fx.c        explosions, flashes, screen shake
 gfx.c       drawing into the frame buffer (320x200, a byte a pixel), and a 3x5 font
 demo.c      scripted scenes, for screenshots and timing
@@ -51,12 +51,12 @@ The level is a grid of 8x8 tiles, read from a text file. Each cell has a materia
 | `B` | brick | 40 | 2 | a rocket blows a hole |
 | `W` | wood | 24 | 1 | burns |
 | `G` | glass | 4 | 1 | one shot |
-| `D` | door | 90 | 2 | the whole door shares the damage, and falls as one |
+| `D` | door | 90 | 2 | the whole door shares the damage, and bursts into chunks |
 | `C` | canister | 6 | 1 | lets out gas |
 
 Bullet and blast damage is divided by the armour (rounding down), so a weak weapon against a strong wall does nothing at all. A damaged tile shows cracks at two thirds and a third. A broken tile throws debris (chips of its own colours that bounce, settle and fade) and dust.
 
-**Doors.** All the door tiles that touch share their hit points: hitting any of them damages the whole door. When it breaks, it becomes one gib the size of the door, pushed the way the shot went, which tips over, lies flat, and is gone after 3 seconds.
+**Doors.** All the door tiles that touch share their hit points: hitting any of them damages the whole door. When it breaks, every tile bursts into its four quarters, 4x4 chunks thrown the way the shot was going, which bounce, settle on the floor and fade after about 3 seconds.
 
 **Fire and gas** move 17.5 times a second (every 4th tick), and only in the rectangle of the map where something is burning or there is gas, so a quiet level costs nothing.
 
@@ -76,6 +76,7 @@ Up to 800 at once, in a packed array: a dead particle's slot gets the last one, 
 | smoke | | rises, drifts, stops |
 | fire | rises; turns to smoke when it burns out | lights the wood (sometimes) and gas it touches |
 | shell | the cartridge thrown from a gun | bounces |
+| chunk | a 4x4 piece of a broken door | bounces, settles, fades after about 3 seconds |
 
 A particle that has settled stops being simulated until it dies or its floor goes.
 
