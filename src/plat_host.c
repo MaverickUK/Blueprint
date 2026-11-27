@@ -8,6 +8,7 @@
 #include "plat.h"
 
 int plat_vsync = 1;
+void (*plat_trace)(const char *step);
 
 int plat_init(void)
 {

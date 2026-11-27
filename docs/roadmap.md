@@ -1,11 +1,32 @@
 # Roadmap
 
+## Where things stand (27 November 2026)
+
+**0.3.0 is committed and pushed**: the grenade launcher with its arc preview, the exploded view switched off, the HUD naming only the weapon in hand. Also in it, found while chasing the problem below:
+- **Fixed: the aim label read outside the map.** When the aim line (or a grenade's arc) ended past the map's edge, it indexed `world[ty][tx]` out of bounds and passed a garbage string to `sprintf`. Now bounds-checked.
+- **Fixed: quick key taps could be missed.** Keys were sampled once a tick; a press and release in between was lost (at a 386's 12 fps, a real risk for weapon keys). The keyboard handler now latches presses in `key_hit`, and `plat_input` takes them with interrupts off.
+- `FIX(n)` multiplies instead of shifting, since shifting a negative number left is undefined C.
+- **`CHAOS /TRACE`** writes a line to `TRACE.TXT` at each step of each frame (and each key the game sees), flushed, for hunting hangs.
+
+**Open: `tools/smoke.sh` fails about one run in five.** What's known:
+- The game doesn't hang: with `/TRACE` it keeps drawing frames until DOSBox-X is killed. It just stops receiving keys partway through the typed sequence (7, 8 or 9 of the 12 arrive, then none), so it never sees Esc.
+- It happens with Esc alone too, rarely, and with the 0.1.0 build (1 run in 10, against about 3 in 10 now). So it isn't new, but may have got more likely.
+- Not yet known: whether DOSBox-X's `autotype` stops typing, or keyboard interrupts stop reaching our INT 9 handler. Next steps:
+  1. Count IRQ 1s in the handler (a counter, traced) as well as the keys, to see if interrupts stop or only the keys do.
+  2. Try chaining to the BIOS's INT 9 handler after ours (or acknowledging the keyboard controller through port 61h, as on an XT), in case DOSBox-X waits for something we don't do.
+  3. Check `plat_input`'s INT 33h mouse call each tick: a PS/2 mouse shares the keyboard controller.
+  4. Compare with a trivial DOS program reading the keyboard under the same `autotype`.
+- Until it's fixed, rerun the smoke test when it fails; a pass still means the loop works.
+- Helpful scratch code (not committed): a host fuzzer that plays randomly for thousands of ticks under gcc's undefined-behaviour checker, `-fsanitize=undefined -fno-sanitize=alignment -fsanitize-undefined-trap-on-error`, run under `gdb` for a backtrace. 300,000 ticks ran clean after the fixes above. Worth making a `tools/fuzz.sh`.
+
+**Asked for next, after the above:** nothing specific yet; the roadmap below has the candidates.
+
 What's next, roughly in order. How things work now is in [design.md](design.md).
 
 1. [Cheap speed-ups](#1-cheap-speed-ups): faster everywhere, no change of architecture.
 2. [Redrawing only what changed](#2-redrawing-only-what-changed): the Commander Keen approach, so a 386 runs smoothly.
 3. [The visual style](#3-the-visual-style): chosen (Annotated Blueprint, in 0.2.0), with what's still to come.
-4. [Later](#4-later): spawns plotted in, by difficulty; a tutorial with notes as objectives.
+4. [Later](#4-later): fix the exploded view; spawns plotted in, by difficulty; a tutorial with notes as objectives.
 
 Measure everything with `make bench` before and after. Today (0.2.0, the blueprint look), in DOSBox-X: a 386DX-33 draws 12–14 frames a second, a 486DX-33 25–29, and a 486DX2-66 49–58. The game logic is 1–10% of that; the rest is drawing pixels (about 46%) and getting them to the EGA (about 48%).
 
@@ -146,6 +167,7 @@ The studies also suggest structural collapse (unsupported tiles fall) and object
 
 ## 4. Later
 
+- **Fix the exploded view.** It's in the game but switched off (`exploded_view` in annotate.c), because in play it was more distracting than fun: balloons and leader lines over the action, and a parts list in the corner, just when you're looking for the next enemy. Ideas to try: only for the kill that ended a fight (no enemy in sight); smaller, without the parts list; drawn only while time is slowed (with Free-Body Diagram's survey key); or kept for a slow-motion replay of the last kill.
 - **Plotted in, by difficulty.** New enemies (and pickups, when there are any) are drawn in stroke by stroke, like a pen plotter, before they become real. That warns you a spawn is coming, and spreads the cost of drawing it over several frames. Tie it to a difficulty setting: slow plotting on easy, quick on hard, perhaps none at all on the hardest. Needs: spawning during play (today enemies only come from the level file), and a difficulty setting.
 - **A tutorial map with notes as objectives.** A real drawing has numbered notes; a level's objectives can be those notes ("NOTE 2: GATE IS STEEL, ROCKETS ONLY"), shown in a title block and struck through in red when done. Needs: objectives in the level file (a new kind of line), checks for each kind (reach a place, break a tile, kill everyone), and the title block.
 - **Other Blueprint studies, kept in mind:** Redline's revision clouds and count (destruction as a score), Free-Body Diagram as a key that slows time and shows forces, Whiteprint as a second sheet colour for some levels.

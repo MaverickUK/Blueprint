@@ -2,6 +2,27 @@
 
 All notable changes to Chaos. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.3.0] - 2026-11-27
+
+### Added
+
+- A grenade launcher (6): shells fly in an arc, bounce off walls and floors, and go off after a 1.5-second fuse, or at once on an enemy. Its aim line is the arc, dotted, to where the shell will land. Two scripted scenes of it (`/DEMO=12`, `/DEMO=13`).
+
+### Changed
+
+- The exploded view is switched off: in play it was more distracting than fun. The roadmap has ideas for fixing it.
+- The HUD names only the weapon in hand; the others are numbers, so six fit.
+- `FIX()` multiplies rather than shifts: shifting a negative number left is undefined.
+
+### Fixed
+
+- The aim line's label read outside the map when the line ended past its edge, and could crash.
+- A key tapped and released between two ticks was missed. Presses are now latched by the keyboard handler.
+
+### Added (for debugging)
+
+- `CHAOS /TRACE`: writes each step of each frame, and each key received, to `TRACE.TXT`.
+
 ## [0.2.1] - 2026-11-27
 
 ### Changed
@@ -58,6 +79,7 @@ The first playable experiment.
 - Levels as text files; the first level shows everything off.
 - Tools: scripted scenes and screenshots (`/DEMO=n /DUMP=`) from the host and DOSBox-X, a benchmark at 386 and 486 speeds (`/BENCH`), a smoke test of the real game loop, and a script to play it.
 
+[0.3.0]: https://github.com/MaverickUK/Chaos/releases/tag/v0.3.0
 [0.2.1]: https://github.com/MaverickUK/Chaos/releases/tag/v0.2.1
 [0.2.0]: https://github.com/MaverickUK/Chaos/releases/tag/v0.2.0
 [0.1.2]: https://github.com/MaverickUK/Chaos/releases/tag/v0.1.2

@@ -59,11 +59,14 @@ static void (__interrupt __far *old_timer)(void);
 static void (__interrupt __far *old_keyboard)(void);
 static volatile unsigned long ticks;
 static unsigned long chain_count;
-static volatile unsigned char key_down[128];
-static unsigned char key_was[128];
+static volatile unsigned char key_down[128];    /* held now */
+static volatile unsigned char key_hit[128];     /* pressed since plat_input last looked */
+static unsigned char hit[128];                  /* key_hit, as plat_input took it */
 static int have_mouse;
 static int started;
 int plat_vsync = 1;
+void (*plat_trace)(const char *step);
+#define STEP(s) do { if (plat_trace) plat_trace(s); } while (0)
 
 /* ---- Interrupt handlers ---- */
 
@@ -83,9 +86,14 @@ static void __interrupt __far keyboard_handler(void)
     unsigned char code = (unsigned char)inp(0x60);
 
     /* 0xE0 comes before the grey arrow keys; they then send the same codes as the keypad
-     * arrows, which suits us. Bit 7 set means the key went up. */
-    if (code != 0xE0)
+     * arrows, which suits us. Bit 7 set means the key went up. A press is also latched in
+     * key_hit, until plat_input takes it: a quick tap can come and go between two looks
+     * at key_down, and would otherwise be missed. */
+    if (code != 0xE0) {
         key_down[code & 0x7F] = (unsigned char)((code & 0x80) == 0);
+        if (!(code & 0x80))
+            key_hit[code] = 1;
+    }
     outp(0x20, 0x20);
 }
 
@@ -167,7 +175,9 @@ void plat_present(const unsigned char *fb)
     unsigned char *page = VRAM + back_page * PAGE_STEP;
 
     /* gfx only ever writes colours 0..15, so the pairs can't run off the table */
+    STEP("planes");
     to_planes(fb, &planes[0][0], pairs);
+    STEP("clock");
 
     /* The page we're about to write may still be on the screen: a flip takes effect only
      * at a vertical retrace. If it might be, wait for one, or you'd see the frame being
@@ -179,11 +189,14 @@ void plat_present(const unsigned char *fb)
      * the copy to video memory, so a frame just over a retrace looked shorter than one,
      * waited for a retrace it had already had, and ran at half the rate.) */
     if (plat_vsync && pit_clock() - flip_clock[pages - 2] < FRAME_CLOCKS) {
+        STEP("retrace end");
         while (inp(STATUS) & 8)
             ;
+        STEP("retrace start");
         while (!(inp(STATUS) & 8))
             ;
     }
+    STEP("copy");
     for (plane = 0; plane < 4; plane++) {
         outp(SC_INDEX, 2);
         outp(SC_INDEX + 1, 1 << plane);
@@ -191,9 +204,11 @@ void plat_present(const unsigned char *fb)
     }
     outp(SC_INDEX + 1, 0x0F);               /* back to writing all planes, the default */
 
+    STEP("flip");
     set_start(back_page * PAGE_STEP);       /* shown from the next retrace */
     flip_clock[1] = flip_clock[0];
     flip_clock[0] = pit_clock();
+    STEP("done");
     back_page = (back_page + 1) % pages;
 }
 
@@ -242,11 +257,11 @@ static int mouse_call(int ax, int cx, int dx, int *bx_out, int *cx_out, int *dx_
     return r.w.ax;
 }
 
-/* Pressed since the last call: down now, and not last time. */
-static int pressed(int code)
-{
-    return key_down[code] && !key_was[code];
-}
+/* Pressed since plat_input last looked, however briefly. */
+#define pressed(code) (hit[code] != 0)
+
+/* Held, or tapped too briefly to be seen held: either way it counts for this tick. */
+#define held(code) (key_down[code] || hit[code])
 
 #define K_ESC    0x01
 #define K_1      0x02
@@ -265,17 +280,34 @@ void plat_input(Input *in)
 {
     int i, buttons = 0, x = 0, y = 0;
 
+    /* Take the latched presses and clear them, with interrupts off, so that none arriving
+     * in between is lost. */
+    _disable();
+    for (i = 0; i < 128; i++) {
+        hit[i] = key_hit[i];
+        key_hit[i] = 0;
+    }
+    _enable();
+    if (plat_trace) {
+        char buf[24];
+        for (i = 0; i < 128; i++)
+            if (hit[i]) {
+                sprintf(buf, "key %d at %lu", i, ticks);
+                plat_trace(buf);
+            }
+    }
+
     memset(in, 0, sizeof *in);
-    in->left = key_down[K_A] || key_down[K_LEFT];
-    in->right = key_down[K_D] || key_down[K_RIGHT];
-    in->jump = key_down[K_W] || key_down[K_UP] || key_down[K_SPACE];
-    in->fire = key_down[K_LCTRL];
+    in->left = held(K_A) || held(K_LEFT);
+    in->right = held(K_D) || held(K_RIGHT);
+    in->jump = held(K_W) || held(K_UP) || held(K_SPACE);
+    in->fire = held(K_LCTRL);
     for (i = 0; i < 9; i++)
         if (pressed(K_1 + i))
             in->weapon = i + 1;
     in->restart = pressed(K_R);
     in->debug = pressed(K_F1);
-    in->quit = key_down[K_ESC];
+    in->quit = held(K_ESC);
     if (have_mouse) {
         mouse_call(3, 0, 0, &buttons, &x, &y);
         in->have_mouse = 1;
@@ -284,8 +316,6 @@ void plat_input(Input *in)
         if (buttons & 1)
             in->fire = 1;
     }
-    for (i = 0; i < 128; i++)
-        key_was[i] = key_down[i];
 }
 
 unsigned long plat_ticks(void)

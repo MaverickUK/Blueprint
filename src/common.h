@@ -13,7 +13,7 @@
 #define TICK_HZ 70              /* the game runs this many logic steps a second */
 
 #define FIX_SHIFT 8
-#define FIX(n)    ((n) << FIX_SHIFT)
+#define FIX(n)    ((n) * (1 << FIX_SHIFT))      /* a multiply: shifting a negative left is undefined */
 #define UNFIX(f)  ((f) >> FIX_SHIFT)        /* arithmetic shift: rounds towards -infinity */
 #define FMUL(a, b) (((a) * (b)) >> FIX_SHIFT)
 

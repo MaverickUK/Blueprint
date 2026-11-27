@@ -31,6 +31,8 @@ static const Demo demos[DEMO_COUNT] = {
     {"rocket-jump",  5, 30, W_ROCKET,      42, 300,  10,  11,  28},
     {"collapse",    17, 30, W_PISTOL,     236, 180,   5,  40, 100},
     {"collapse-after", 17, 30, W_PISTOL,  236, 180,   5,  40, 170},
+    {"grenade",      4, 30, W_GRENADE,     60,  90,  20,  21,  42},
+    {"grenade-after", 4, 30, W_GRENADE,    60,  90,  20,  21, 100},
 };
 
 const char *demo_name(int n)

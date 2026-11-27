@@ -44,10 +44,25 @@ static int arg_is(const char *arg, const char *name, const char **value)
 }
 
 /* Returns how many ticks it ran for. */
+/* /TRACE: a line in TRACE.TXT at each step of each frame, flushed, so that if the game
+ * stops, the last line says where. For hunting hangs; slow. */
+static FILE *trace;
+#define TRACE(step) do { if (trace) { fprintf(trace, "%lu %s\n", frames, step); fflush(trace); } } while (0)
+
+static unsigned long frames;
+
+static void trace_step(const char *step)
+{
+    TRACE(step);
+}
+
 static unsigned long play(void)
 {
     Input in;
     unsigned long first = plat_ticks(), last = first, now, n, i;
+
+    if (trace)
+        plat_trace = trace_step;
 
     for (;;) {
         now = plat_ticks();
@@ -57,13 +72,18 @@ static unsigned long play(void)
         last = now;
         if (n > MAX_TICKS_A_FRAME)
             n = MAX_TICKS_A_FRAME;
+        frames++;
         for (i = 0; i < n; i++) {
+            TRACE("input");
             plat_input(&in);
             if (in.quit)
                 return now - first;
+            TRACE("tick");
             game_tick(&in);
         }
+        TRACE("render");
         game_render();
+        TRACE("present");
         plat_present(gfx_fb);
     }
 }
@@ -144,6 +164,8 @@ int main(int argc, char **argv)
             bench = 1;
         else if (arg_is(argv[i], "NOVSYNC", 0))
             plat_vsync = 0;
+        else if (arg_is(argv[i], "TRACE", 0))
+            trace = fopen("TRACE.TXT", "w");
         else {
             printf("Chaos " CHAOS_VERSION "\n\n"
                    "  CHAOS                      play\n"

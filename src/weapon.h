@@ -7,8 +7,16 @@
 #ifndef WEAPON_H
 #define WEAPON_H
 
-enum { W_PISTOL, W_SHOTGUN, W_MACHINEGUN, W_ROCKET, W_FLAMER, WEAPON_COUNT };
-enum { PROJ_BULLET, PROJ_ROCKET, PROJ_FLAME };
+enum { W_PISTOL, W_SHOTGUN, W_MACHINEGUN, W_ROCKET, W_FLAMER, W_GRENADE, WEAPON_COUNT };
+enum { PROJ_BULLET, PROJ_ROCKET, PROJ_FLAME, PROJ_GRENADE };
+
+/* A grenade flies in an arc: gravity pulls it down by this much each tick (fixed point),
+ * a little less than a body's, so it carries. It bounces off what it hits, keeping
+ * GRENADE_BOUNCE/256 of its speed, and goes off when its fuse (the weapon's life) runs out,
+ * or at once if it hits an enemy. annotate.c draws the same arc ahead of it. */
+#define GRENADE_GRAVITY 36
+#define GRENADE_BOUNCE  110
+#define GRENADE_RADIUS  26
 
 typedef struct {
     const char *name;

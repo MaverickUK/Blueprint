@@ -166,9 +166,13 @@ static void draw_hud(void)
     gfx_box(12, 1, 54, 7, C_WHITE);
     if (hp > 0 && (!critical || (game_ticks & 8)))
         gfx_rect(14, 3, hp / 2, 3, critical ? C_LRED : C_LCYAN);
+    /* The weapons by number, with the name of the one in hand: they don't all fit named. */
     x = 74;
     for (i = 0; i < WEAPON_COUNT; i++) {
-        sprintf(buf, "%d %s", i + 1, weapons[i].name);
+        if (i == player->weapon)
+            sprintf(buf, "%d %s", i + 1, weapons[i].name);
+        else
+            sprintf(buf, "%d", i + 1);
         x += gfx_text(x, 2, buf, i == player->weapon ? C_YELLOW : C_LBLUE) + 6;
     }
     if (debug) {

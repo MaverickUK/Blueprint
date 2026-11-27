@@ -45,11 +45,11 @@ Gravity is 46 (0.18 px/tick²); a jump takes off at 922 (3.6 px/tick) and rises 
 The game is drawn as an engineer's drawing: blue paper with a grid that scrolls with the world, materials told apart by their hatching (bedrock dense, steel cross-hatched, stone stippled, brick diagonal, wood in planks), outlined on the sides that face air. Bodies are line drawings, guns are yellow, and the only warm colours are what the violence makes: fire, blood, sparks. It was chosen from [six concepts](https://claude.ai/artifact/MAnPCyWSa4hHRaXCb5yswU) and [five Blueprint studies](https://claude.ai/artifact/3ZCcsNG65uvBLB8aine5vJ).
 
 The annotations ([annotate.c](../src/annotate.c)) are what make it useful in play. All of them come from what the game already knows:
-- **The aim line:** dashed from the gun to whatever it will hit, labelled with the material and its hit points (red with a third left), so you can see a wall's weak point. A shotgun or flamer also shows its cone.
+- **The aim line:** dashed from the gun to whatever it will hit, labelled with the material and its hit points (red with a third left), so you can see a wall's weak point. A shotgun or flamer also shows its cone. For the grenade launcher it's the arc the shell will fly, dotted, worked out tick by tick the way the shell itself will move, to the first thing it hits; if the fuse runs out first, a circle shows what the blast will cover.
 - **A dimension line** beside you, with how high a jump reaches, as things stand (it drops if you lose a leg).
 - **Tags** on enemies: what they are and their hit points.
 - **Gas** as dots, with contour lines where it crosses two densities, and its density labelled where it's thickest. **"Unsupported"** on tiles that are about to fall.
-- **The exploded view:** for 3 seconds after a body dies, its parts are numbered with balloons on leader lines, in a row above the highest piece (each over its own, pushed apart so none touch), with a parts list in the corner. Only the latest death gets one: several at once was a mess.
+- **The exploded view** (switched off for now: in play it was more distracting than fun; see the roadmap): for 3 seconds after a body dies, its parts are numbered with balloons on leader lines, in a row above the highest piece (each over its own, pushed apart so none touch), with a parts list in the corner. Only the latest death gets one. `exploded_view` in annotate.c turns it back on.
 
 Labels move up out of each other's way, and out of the exploded view's, which is placed first.
 
@@ -117,6 +117,9 @@ A weapon is a row of numbers in [weapon.c](../src/weapon.c), the *profile*:
 | machine gun | 5 | 1 | some | 7.5 | 6 | 0.4 a shot | sustained fire pushes you steadily |
 | rockets | 55 | 1 | none | 3, speeding up to 6 | 160 at the centre | 2.0 | blast radius 30 px |
 | flamer | 2 | 1 | wide | 3.5, slowing | 2, and sets things alight | 0.1 | floats up |
+| grenades | 40 | 1 | tiny | 5, in an arc | 130 at the centre | 1.2 | blast radius 26 px; bounces; a 1.5 s fuse |
+
+**Grenades** fly under gravity (`GRENADE_GRAVITY`, a little less than a body's, so they carry), bounce off walls and floors keeping 43% of their speed, roll to a stop, and go off when the fuse runs out, or at once if they touch an enemy. Lobbed, they reach over walls and onto platforms that a straight shot can't.
 
 Recoil is a velocity: firing pushes the shooter back along the line of fire by that many px/tick. A bullet also pushes what it hits (its *knock*).
 

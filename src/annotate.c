@@ -9,6 +9,7 @@
 #include "weapon.h"
 #include "annotate.h"
 
+static int exploded_view = 0;   /* 1 to show exploded views; off until it's reworked */
 #define VIEW_TICKS (3 * TICK_HZ)   /* how long an exploded view shows */
 #define MAX_VIEWS  4
 #define MAX_BALLOONS 8
@@ -144,32 +145,67 @@ static void draw_aim(int camx, int camy)
                 && ABS(UNFIX(b->y) - my) < AIM_REACH + 16)
             nearby[nearby_count++] = b;
     }
-    /* Walk along the aim 2 pixels at a time to the first wall or enemy. */
-    for (d = 0; d < AIM_REACH && !hit; d += 2) {
-        px = mx + player->aim_x * d / 256;
-        py = my + player->aim_y * d / 256;
-        if (world_solid_px(px, py)) {
-            hit = 1;
-            break;
-        }
-        for (i = 0; i < nearby_count; i++) {
-            b = nearby[i];
-            if (ABS(px - UNFIX(b->x)) <= BODY_HW && ABS(py - UNFIX(b->y)) <= BODY_HH) {
-                hit = 2;
+    if (w->proj == PROJ_GRENADE) {
+        /* A grenade's arc, ticked through as update_grenade will move it, to the first
+         * thing it hits: a dot every other tick. If the fuse runs out first, the circle
+         * its blast will cover, where it goes off. */
+        int x = FIX(mx), y = FIX(my), t;
+        int vx = player->aim_x * w->speed / 256, vy = player->aim_y * w->speed / 256;
+
+        for (t = 0; t < w->life && !hit; t++) {
+            vy = MIN(vy + GRENADE_GRAVITY, FIX(6));
+            x += vx;
+            y += vy;
+            px = UNFIX(x);
+            py = UNFIX(y);
+            if (world_solid_px(px, py)) {
+                hit = 1;
                 break;
             }
+            for (i = 0; i < nearby_count; i++) {
+                b = nearby[i];
+                if (ABS(px - UNFIX(b->x)) <= BODY_HW && ABS(py - UNFIX(b->y)) <= BODY_HH) {
+                    hit = 2;
+                    break;
+                }
+            }
+            if (t % 2 == 0)
+                gfx_pixel(px - camx, py - camy, C_YELLOW);
         }
+        if (!hit) {
+            gfx_circle(px - camx, py - camy, GRENADE_RADIUS, C_LBLUE);
+            return;
+        }
+    } else {
+        /* Walk along the aim 2 pixels at a time to the first wall or enemy. */
+        for (d = 0; d < AIM_REACH && !hit; d += 2) {
+            px = mx + player->aim_x * d / 256;
+            py = my + player->aim_y * d / 256;
+            if (world_solid_px(px, py)) {
+                hit = 1;
+                break;
+            }
+            for (i = 0; i < nearby_count; i++) {
+                b = nearby[i];
+                if (ABS(px - UNFIX(b->x)) <= BODY_HW && ABS(py - UNFIX(b->y)) <= BODY_HH) {
+                    hit = 2;
+                    break;
+                }
+            }
+        }
+        gfx_dashed_line(mx - camx, my - camy, px - camx, py - camy, C_YELLOW, 2, 2);
+        if (!hit)
+            return;
     }
-    gfx_dashed_line(mx - camx, my - camy, px - camx, py - camy, C_YELLOW, 2, 2);
-    if (!hit)
-        return;
     ex = px - camx;
     ey = py - camy;
     gfx_line(ex - 2, ey - 2, ex + 2, ey + 2, C_YELLOW);
     gfx_line(ex - 2, ey + 2, ex + 2, ey - 2, C_YELLOW);
+    tx = px >> 3;
+    ty = py >> 3;
+    if (tx < 0 || ty < 0 || tx >= world_w || ty >= world_h)
+        return;                                 /* off the map (solid, but nothing to say) */
     if (hit == 1) {                             /* what's there, and how much is left */
-        tx = px >> 3;
-        ty = py >> 3;
         m = &materials[world[ty][tx].mat];
         if (m->armour == 0)
             sprintf(buf, "%s", m->name);
@@ -338,8 +374,9 @@ void annotate_draw(int camx, int camy)
 {
     placed_count = 0;
     /* The exploded view first, so the labels after it move out of its way. Only the latest
-     * death gets one: several at once is a mess. */
-    if (view_count > 0)
+     * death gets one: several at once is a mess. Switched off for now: in play it was more
+     * distracting than fun (see docs/roadmap.md). */
+    if (exploded_view && view_count > 0)
         draw_view(&views[view_count - 1], camx, camy, 1);
     draw_world_notes(camx, camy);
     draw_tags(camx, camy);

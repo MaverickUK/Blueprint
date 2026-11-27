@@ -14,6 +14,7 @@ const Weapon weapons[WEAPON_COUNT] = {
     {"machine gun",   5, 1,  28, FIX(7) + 128,      0,   6,  95, PROJ_BULLET,  50, 30, 1,  7, 2},
     {"rockets",      55, 1,   0, FIX(3),            0, 160, 520, PROJ_ROCKET, 180,  0, 0,  7, 3},
     {"flamer",        2, 1,  60, FIX(3) + 128,    128,   2,  22, PROJ_FLAME,   26,  0, 0,    6, 2},
+    {"grenades",     40, 1,   4, FIX(5),            0, 130, 300, PROJ_GRENADE,105,  0, 0,    6, 3},
 };
 
 typedef struct {
@@ -115,11 +116,47 @@ static void hit_body(Proj *p, Body *b)
     case PROJ_ROCKET:
         fx_explode(p->x, p->y, 30, p->damage, FIX(5), 40);
         break;
+    case PROJ_GRENADE:
+        fx_explode(p->x, p->y, GRENADE_RADIUS, p->damage, FIX(4), 32);
+        break;
     case PROJ_FLAME:
         b->burn = MAX(b->burn, 2 * TICK_HZ);
         body_hit(b, p->damage, p->x, p->y, p->vx / 16, p->vy / 16, DMG_FIRE);
         break;
     }
+}
+
+/* A grenade: falls, bounces off walls and floors (each axis on its own, like a particle;
+ * it's never faster than 6 px/tick, less than a tile, so it can't pass through one), and
+ * goes off when its fuse runs out or it meets an enemy. Returns 0 when it has gone off. */
+static int update_grenade(Proj *p)
+{
+    int nx, ny;
+    Body *b;
+
+    p->vy = MIN(p->vy + GRENADE_GRAVITY, FIX(6));
+    nx = p->x + p->vx;
+    if (world_solid_px(UNFIX(nx), UNFIX(p->y))) {
+        p->vx = -p->vx * GRENADE_BOUNCE / 256;
+        p->vy = p->vy * 200 / 256;
+    } else {
+        p->x = nx;
+    }
+    ny = p->y + p->vy;
+    if (world_solid_px(UNFIX(p->x), UNFIX(ny))) {
+        p->vy = -p->vy * GRENADE_BOUNCE / 256;
+        p->vx = p->vx * 200 / 256;             /* rolls to a stop on the floor */
+    } else {
+        p->y = ny;
+    }
+    if (rnd(3) == 0)
+        particle_spawn(P_SMOKE, p->x, p->y, rnd_pm(32), -rnd(48), 12 + rnd(12), 0);
+    b = body_at(p->x, p->y, p->team);
+    if (b != 0 || --p->life <= 0) {
+        fx_explode(p->x, p->y, GRENADE_RADIUS, p->damage, FIX(4), 32);
+        return 0;
+    }
+    return 1;
 }
 
 /* Moves one projectile; returns 0 when it's done with. */
@@ -128,6 +165,8 @@ static int update_one(Proj *p)
     int steps, sx, sy, i, px, py;
     Body *b;
 
+    if (p->kind == PROJ_GRENADE)
+        return update_grenade(p);
     if (p->kind == PROJ_ROCKET) {
         if (ABS(p->vx) + ABS(p->vy) < FIX(6)) { /* speeds up as it goes */
             p->vx += p->vx / 20;
@@ -203,6 +242,11 @@ void projs_draw(int camx, int camy, int frame)
             break;
         case PROJ_FLAME:
             gfx_rect(sx, sy, 2, 2, p->life > 16 ? C_YELLOW : p->life > 8 ? C_LRED : C_RED);
+            break;
+        case PROJ_GRENADE:                      /* a shell, its fuse blinking faster as */
+            gfx_box(sx - 1, sy - 1, 3, 3, C_WHITE);     /* it runs down */
+            if ((frame >> (p->life > 35 ? 3 : 1)) & 1)
+                gfx_pixel(sx, sy - 2, C_LRED);
             break;
         }
     }
