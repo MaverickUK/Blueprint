@@ -13,24 +13,24 @@
 /* The look is a blueprint: blue paper, materials told apart by their hatching (the pattern,
  * in colour), outlined (detail) on the sides that face air.
  *
- *  name        sym  colour     detail    hp  armour flags                         hatching */
+ *  name        sym  colour     detail    hp  armour span flags                         hatching */
 const Material materials[M_COUNT] = {
-    {"empty",    '.', C_BLUE,    C_BLUE,     0,  0, 0,                              {0}},
-    {"bedrock",  '#', C_LBLUE,   C_WHITE,    0,  0, MF_SOLID,
+    {"empty",    '.', C_BLUE,    C_BLUE,     0,  0,  0, 0,                              {0}},
+    {"bedrock",  '#', C_LBLUE,   C_WHITE,    0,  0,  0, MF_SOLID,
         {0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55}},      /* dense: solid rock */
-    {"steel",    'S', C_LBLUE,   C_WHITE,   30, 16, MF_SOLID,
+    {"steel",    'S', C_LBLUE,   C_WHITE,   30, 16, 12, MF_SOLID,
         {0x88, 0x55, 0x22, 0x55, 0x88, 0x55, 0x22, 0x55}},      /* cross-hatched */
-    {"stone",    's', C_LBLUE,   C_WHITE,  120,  4, MF_SOLID,
+    {"stone",    's', C_LBLUE,   C_WHITE,  120,  4,  6, MF_SOLID,
         {0x00, 0x20, 0x00, 0x02, 0x00, 0x40, 0x00, 0x04}},      /* stippled */
-    {"brick",    'B', C_LBLUE,   C_WHITE,   40,  2, MF_SOLID,
+    {"brick",    'B', C_LBLUE,   C_WHITE,   40,  2,  4, MF_SOLID,
         {0x88, 0x11, 0x22, 0x44, 0x88, 0x11, 0x22, 0x44}},      /* diagonal */
-    {"wood",     'W', C_LBLUE,   C_WHITE,   24,  1, MF_SOLID | MF_BURNS,
+    {"wood",     'W', C_LBLUE,   C_WHITE,   24,  1,  3, MF_SOLID | MF_BURNS,
         {0xFF, 0x00, 0x08, 0x00, 0xFF, 0x00, 0x40, 0x00}},      /* planks */
-    {"glass",    'G', C_LCYAN,   C_LCYAN,    4,  1, MF_SOLID,
+    {"glass",    'G', C_LCYAN,   C_LCYAN,    4,  1,  1, MF_SOLID,
         {0x80, 0x40, 0x20, 0x10, 0x00, 0x00, 0x00, 0x00}},      /* a glint */
-    {"door",     'D', C_YELLOW,  C_YELLOW,  90,  2, MF_SOLID | MF_DOOR,
+    {"door",     'D', C_YELLOW,  C_YELLOW,  90,  2,  2, MF_SOLID | MF_DOOR,
         {0x00, 0x44, 0x44, 0x44, 0x44, 0x44, 0x44, 0x00}},      /* yellow: shoot it */
-    {"canister", 'C', C_LGREEN,  C_LGREEN,   6,  1, MF_SOLID | MF_GAS | MF_NOEDGE,
+    {"canister", 'C', C_LGREEN,  C_LGREEN,   6,  1,  1, MF_SOLID | MF_GAS | MF_NOEDGE,
         {0x3C, 0x42, 0x81, 0x99, 0x99, 0x81, 0x42, 0x3C}},      /* a round tank */
 };
 
@@ -147,71 +147,167 @@ static void set_edges_around(int tx, int ty)
 
 /* ---- Structural collapse ----
  *
- * A solid tile is supported if a chain of solid tiles joins it to bedrock (or to an anchor:
- * anything that was already floating when the level loaded, like a platform in the air,
- * is treated as hung from something). Whenever a tile is removed, support is checked by a
- * flood fill from the bedrock; tiles it doesn't reach creak for a moment, then fall as
- * blocks that crush what they land on and shatter. */
+ * A solid tile needs support, and only reaches so far from it. Bedrock holds everything
+ * up, and so does an anchor: anything that wasn't joined to bedrock at all when the level
+ * loaded, like a platform in the air, is treated as hung from something.
+ *
+ * Each solid tile has a reach: how many tiles sideways (or hanging down) it is from
+ * something holding it up from below. Resting on a supported tile costs nothing; each step
+ * sideways or down costs one. A tile reached sideways or hanging down stands if its reach
+ * is within its material's span, so a stone ledge can stick out 6 tiles from its wall,
+ * and a wooden one 3; a tile resting on top of a supported one always stands.
+ *
+ * As built, a level stands: a tile whose reach was already longer than its span when the
+ * level loaded (a long bridge, a ceiling on one column) is allowed that much. But such
+ * tiles stand together: as soon as one beside them is broken, or one is reached the long way
+ * round because something it depended on has gone, all the tiles joined to it that were
+ * over their span lose that allowance. Cut a long bridge and the middle falls, not just
+ * the cut.
+ *
+ * When a tile is removed, every reach is worked out again from the bedrock and anchors;
+ * tiles too far from support creak for a moment, then fall as blocks that crush what they
+ * land on and shatter. */
 
-static unsigned char reached[MAX_MAP_H][MAX_MAP_W];
+#define NO_REACH 255
+
+static unsigned char reach[MAX_MAP_H][MAX_MAP_W];      /* as worked out last; NO_REACH: none */
+static unsigned char built[MAX_MAP_H][MAX_MAP_W];      /* the reach when the level loaded */
 static short queue_x[MAX_MAP_W * MAX_MAP_H], queue_y[MAX_MAP_W * MAX_MAP_H];
+static short next_x[MAX_MAP_W * MAX_MAP_H], next_y[MAX_MAP_W * MAX_MAP_H];
 
-static void flood_support(void)
+/* How far tile (x, y) may reach: its span, or its reach as built if that was longer.
+ * unlimited: as far as it likes (to find the level's reach as built). */
+static int allowed(int x, int y, int unlimited)
 {
-    static const int dx[4] = {1, -1, 0, 0}, dy[4] = {0, 0, 1, -1};
-    int x, y, i, nx, ny, head = 0, tail = 0;
+    if (unlimited)
+        return NO_REACH - 1;
+    return MAX(materials[world[y][x].mat].span, built[y][x]);
+}
 
-    memset(reached, 0, sizeof reached);
+/* Works out every solid tile's reach, level by level: first everything at reach 0 (the
+ * bedrock and anchors, and whatever rests on them), then 1, and so on. A step up costs
+ * nothing, so it joins the level it's on; a step sideways or down goes into the next. */
+static void find_reach(int unlimited)
+{
+    static const int dx[4] = {0, 1, -1, 0}, dy[4] = {-1, 0, 0, 1};    /* up first: free */
+    int x, y, i, d, nx, ny, nd, n = 0, n_next, head;
+
+    memset(reach, NO_REACH, sizeof reach);
     for (y = 0; y < world_h; y++)
         for (x = 0; x < world_w; x++)
             if (world[y][x].mat == M_BEDROCK || world[y][x].anchor) {
-                reached[y][x] = 1;
-                queue_x[tail] = (short)x;
-                queue_y[tail] = (short)y;
-                tail++;
+                reach[y][x] = 0;
+                queue_x[n] = (short)x;
+                queue_y[n] = (short)y;
+                n++;
             }
-    while (head < tail) {
-        x = queue_x[head];
-        y = queue_y[head];
-        head++;
-        for (i = 0; i < 4; i++) {
-            nx = x + dx[i];
-            ny = y + dy[i];
-            if (nx < 0 || ny < 0 || nx >= world_w || ny >= world_h || reached[ny][nx])
-                continue;
-            if (materials[world[ny][nx].mat].flags & MF_SOLID) {
-                reached[ny][nx] = 1;
-                queue_x[tail] = (short)nx;
-                queue_y[tail] = (short)ny;
-                tail++;
+    for (d = 0; n > 0 && d < NO_REACH - 1; d++) {
+        n_next = 0;
+        for (head = 0; head < n; head++) {      /* n grows as free steps up are added */
+            x = queue_x[head];
+            y = queue_y[head];
+            if (reach[y][x] != d)
+                continue;                       /* reached more cheaply since */
+            for (i = 0; i < 4; i++) {
+                nx = x + dx[i];
+                ny = y + dy[i];
+                if (nx < 0 || ny < 0 || nx >= world_w || ny >= world_h)
+                    continue;
+                if (!(materials[world[ny][nx].mat].flags & MF_SOLID))
+                    continue;
+                nd = i == 0 ? d : d + 1;        /* resting on top is free, and needs no span */
+                if (nd >= reach[ny][nx] || (i != 0 && nd > allowed(nx, ny, unlimited)))
+                    continue;
+                reach[ny][nx] = (unsigned char)nd;
+                if (nd == d) {
+                    queue_x[n] = (short)nx;
+                    queue_y[n] = (short)ny;
+                    n++;
+                } else {
+                    next_x[n_next] = (short)nx;
+                    next_y[n_next] = (short)ny;
+                    n_next++;
+                }
             }
         }
+        memcpy(queue_x, next_x, n_next * sizeof next_x[0]);
+        memcpy(queue_y, next_y, n_next * sizeof next_y[0]);
+        n = n_next;
     }
 }
 
-/* At load: whatever isn't joined to bedrock becomes an anchor, and stays up. */
-static void anchor_floating(void)
+/* At load: whatever isn't joined to bedrock becomes an anchor, and stays up; then every
+ * tile's reach is noted as built. */
+static void as_built(void)
 {
     int x, y;
 
-    flood_support();
+    find_reach(1);
     for (y = 0; y < world_h; y++)
         for (x = 0; x < world_w; x++)
-            if ((materials[world[y][x].mat].flags & MF_SOLID) && !reached[y][x])
+            if ((materials[world[y][x].mat].flags & MF_SOLID) && reach[y][x] == NO_REACH)
                 world[y][x].anchor = 1;
+    find_reach(1);
+    memcpy(built, reach, sizeof built);
 }
 
-/* After tiles go: whatever has lost its support starts to creak. */
+/* Is tile (x, y) standing on its as-built allowance: further from support than its span?
+ * Not if it only rests on something that is: a canister on a long bridge is the bridge's
+ * problem, not its own. */
+static int over_span(int x, int y)
+{
+    int m = world[y][x].mat;
+
+    if (!(materials[m].flags & MF_SOLID) || built[y][x] <= materials[m].span)
+        return 0;
+    return !(y + 1 < world_h && (materials[world[y + 1][x].mat].flags & MF_SOLID)
+             && built[y + 1][x] == built[y][x]);
+}
+
+/* Takes the as-built allowance away from tile (x, y) and every tile joined to it that's
+ * also over its span. */
+static void lose_allowance(int x, int y)
+{
+    static const int dx[4] = {0, 1, -1, 0}, dy[4] = {-1, 0, 0, 1};
+    int i, nx, ny, n = 0, head;
+
+    built[y][x] = 0;
+    next_x[n] = (short)x;
+    next_y[n] = (short)y;
+    n++;
+    for (head = 0; head < n; head++)
+        for (i = 0; i < 4; i++) {
+            nx = next_x[head] + dx[i];
+            ny = next_y[head] + dy[i];
+            if (nx < 0 || ny < 0 || nx >= world_w || ny >= world_h || !over_span(nx, ny))
+                continue;
+            built[ny][nx] = 0;
+            next_x[n] = (short)nx;
+            next_y[n] = (short)ny;
+            n++;
+        }
+}
+
+/* After tiles go: whatever is now out of reach of support starts to creak. */
 static void check_support(void)
 {
-    int x, y;
+    int x, y, changed;
     Cell *c;
 
-    flood_support();
+    do {                        /* losing an allowance can lengthen other reaches: repeat */
+        find_reach(0);
+        changed = 0;
+        for (y = 0; y < world_h; y++)
+            for (x = 0; x < world_w; x++)
+                if (over_span(x, y) && reach[y][x] != built[y][x]) {
+                    lose_allowance(x, y);
+                    changed = 1;
+                }
+    } while (changed);
     for (y = 0; y < world_h; y++)
         for (x = 0; x < world_w; x++) {
             c = &world[y][x];
-            if ((materials[c->mat].flags & MF_SOLID) && !reached[y][x] && !c->creaking
+            if ((materials[c->mat].flags & MF_SOLID) && reach[y][x] == NO_REACH && !c->creaking
                     && falling_count < MAX_FALLING) {
                 c->creaking = 1;
                 falling[falling_count].tx = (short)x;
@@ -233,6 +329,10 @@ static void remove_tile(int tx, int ty)
     c->anchor = 0;
     set_edges_around(tx, ty);
     structure_changed = 1;
+    /* Breaking into a span (beside tiles standing on their as-built allowance) takes the
+     * allowance away. What was resting on top, or hanging below, doesn't count. */
+    if (tx > 0 && over_span(tx - 1, ty)) lose_allowance(tx - 1, ty);
+    if (tx < world_w - 1 && over_span(tx + 1, ty)) lose_allowance(tx + 1, ty);
 }
 
 /* A creaking tile lets go: it becomes a falling block. */
@@ -375,7 +475,7 @@ void world_reset(void)
     for (y = 0; y < world_h; y++)
         for (x = 0; x < world_w; x++)
             set_edges(x, y);
-    anchor_floating();
+    as_built();
     act_x0 = 1;
     act_x1 = 0;
     structure_changed = 0;

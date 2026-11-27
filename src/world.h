@@ -29,6 +29,7 @@ typedef struct {
     unsigned char colour, detail;   /* the tile's two colours */
     unsigned char hp;               /* hit points of a whole tile */
     unsigned char armour;           /* 0: indestructible; else bullet and blast damage / armour */
+    unsigned char span;             /* how many tiles it reaches out (or hangs down) from support */
     unsigned char flags;
     unsigned char pattern[8];       /* 8x8 bits: 1 is the detail colour */
 } Material;

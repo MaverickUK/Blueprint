@@ -3,7 +3,7 @@
  *  - The aim line: dashed from the gun to whatever it will hit, labelled with what that is
  *    and its hit points, so you can see a wall's weak point before you shoot it.
  *  - The cone a shotgun or flamer covers.
- *  - A dimension line beside you showing how high a jump reaches.
+ *  - Dimensions on the level: ledges' undersides and walls' faces, in the level's units.
  *  - Tags on enemies: what they are and their hit points.
  *  - The gas's density, at its densest; a warning on tiles about to fall.
  *  - The exploded view: for a few seconds after a body dies, its parts are numbered with

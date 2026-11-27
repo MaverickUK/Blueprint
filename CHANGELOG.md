@@ -2,6 +2,18 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.5.0] - 2026-11-27
+
+### Changed
+
+- Structural collapse has spans: each material reaches only so far sideways (or hangs only so far down) from what holds it up: steel 12 tiles, stone 6, brick 4, wood 3, glass and canisters 1, doors 2. Before, anything joined to bedrock by any chain of tiles stayed up, however long, so a structure cut on screen could hang on by something far off screen. Levels stand as built; once damaged, a structure must meet its spans. Cut the wooden bridge near one end and its middle falls; hole the house's roof and only the part near its wall stays up.
+
+- Dimensions are drawn on the level instead of beside you: the undersides of ledges and roofs and the faces of walls are measured, in the level's units (`4.0 M`), up to three at a time. The dimension that showed your jump height is gone.
+
+### Added
+
+- A scripted scene of it: `span` (18), the bridge shot through at one end.
+
 ## [0.4.0] - 2026-11-27
 
 ### Added
@@ -98,6 +110,7 @@ The first playable experiment.
 - Levels as text files; the first level shows everything off.
 - Tools: scripted scenes and screenshots (`/DEMO=n /DUMP=`) from the host and DOSBox-X, a benchmark at 386 and 486 speeds (`/BENCH`), a smoke test of the real game loop, and a script to play it.
 
+[0.5.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.5.0
 [0.4.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.4.0
 [0.3.1]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.3.1
 [0.3.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.3.0

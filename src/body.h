@@ -73,7 +73,6 @@ Body *body_spawn(int kind, int x, int y);       /* x, y the centre, fixed point 
 void  body_hit(Body *b, int dmg, int hx, int hy, int ivx, int ivy, int kind);
 void  bodies_blast(int x, int y, int radius, int damage, int force);
 Body *body_at(int x, int y, int not_team);      /* who's at (x, y) fixed; not_team -1: anyone */
-int   body_jump_height(const Body *b);              /* pixels, as things stand (legs) */
 void  bodies_update(void);
 void  bodies_draw(int camx, int camy, int frame);
 /* Where its gun is held from (the shoulder), fixed point. */

@@ -216,23 +216,177 @@ static void draw_aim(int camx, int camy)
     }
 }
 
-/* ---- How high a jump goes ---- */
+/* ---- Dimensions on the level ----
+ *
+ * As on a drawing, the level's own geometry is measured: the undersides of ledges, roofs
+ * and platforms (solid tiles with air below), and the faces of walls. Up to three are shown,
+ * the longest first, in the level's units (its ruler: see the title block). Only edges
+ * wholly on the screen count, and only structure is measured: not bedrock (the map's
+ * frame), doors, glass or canisters. */
 
-static void draw_jump(int camx, int camy)
+#define MAX_DIMS       3
+#define MIN_DIM        4            /* tiles: anything shorter isn't worth measuring */
+#define MAX_CANDIDATES 48
+
+typedef struct {
+    int tx, ty, len;                /* the first tile, and how many */
+    int edge;                       /* EDGE_DOWN: an underside; EDGE_LEFT or EDGE_RIGHT: a face */
+    int x0, y0, x1, y1;             /* the screen area it takes, with its label */
+} Dim;
+
+static Dim dims[MAX_CANDIDATES];
+static int dim_count;
+
+/* Is tile (tx, ty) part of an edge of this kind: structure (steel, stone, brick or wood:
+ * not bedrock, doors, glass or canisters), with air that side? */
+static int on_edge(int tx, int ty, int edge)
 {
-    char buf[8];
-    int x = UNFIX(player->x) - camx - 9, feet = UNFIX(player->y) + BODY_HH - camy - 1;
-    int h = body_jump_height(player), top = feet - h;
+    const Cell *c;
 
-    if (!player->on_ground)
+    if (tx < 0 || ty < 0 || tx >= world_w || ty >= world_h)
+        return 0;
+    c = &world[ty][tx];
+    return (c->mat == M_STEEL || c->mat == M_STONE || c->mat == M_BRICK || c->mat == M_WOOD)
+        && (c->edges & edge);
+}
+
+/* A length in pixels, in the level's units: "4.0 M". Pixels if the level has no ruler. */
+static void measure(char *buf, int px)
+{
+    int tenths;
+
+    if (level_info.ruler <= 0) {
+        sprintf(buf, "%d", px);
         return;
-    gfx_line(x, feet, x, top, C_LCYAN);
-    gfx_rect(x - 2, feet, 5, 1, C_LCYAN);
-    gfx_rect(x - 2, top, 5, 1, C_LCYAN);
-    arrowhead(x, top + 1, -1, C_LCYAN);
-    arrowhead(x, feet - 1, 1, C_LCYAN);
-    sprintf(buf, "%d", h);
-    label(x - 2 - gfx_text_width(buf), feet - h / 2 - 3, buf, C_LCYAN);
+    }
+    tenths = px * 10 / level_info.ruler;
+    sprintf(buf, "%d.%d %s", tenths / 10, tenths % 10, level_info.unit);
+}
+
+/* Adds an edge found from (tx, ty), len tiles long, if there's room. */
+static void add_dim(int tx, int ty, int len, int edge)
+{
+    if (len < MIN_DIM || dim_count >= MAX_CANDIDATES)
+        return;
+    dims[dim_count].tx = tx;
+    dims[dim_count].ty = ty;
+    dims[dim_count].len = len;
+    dims[dim_count].edge = edge;
+    dim_count++;
+}
+
+/* Every edge wholly inside tiles tx0..tx1, ty0..ty1: runs along rows (undersides) and down
+ * columns (faces). A run that carries on past the window isn't wholly seen: left out. */
+static void find_dims(int tx0, int ty0, int tx1, int ty1)
+{
+    static const int faces[2] = {EDGE_LEFT, EDGE_RIGHT};
+    int tx, ty, start, f;
+
+    dim_count = 0;
+    for (ty = ty0; ty <= ty1; ty++)
+        for (tx = tx0; tx <= tx1; tx++) {
+            if (!on_edge(tx, ty, EDGE_DOWN) || on_edge(tx - 1, ty, EDGE_DOWN))
+                continue;                       /* not the start of an underside */
+            if (tx == tx0 && on_edge(tx0 - 1, ty, EDGE_DOWN))
+                continue;
+            start = tx;
+            while (tx + 1 <= tx1 && on_edge(tx + 1, ty, EDGE_DOWN))
+                tx++;
+            if (!on_edge(tx + 1, ty, EDGE_DOWN))
+                add_dim(start, ty, tx - start + 1, EDGE_DOWN);
+        }
+    for (f = 0; f < 2; f++)
+        for (tx = tx0; tx <= tx1; tx++)
+            for (ty = ty0; ty <= ty1; ty++) {
+                if (!on_edge(tx, ty, faces[f]) || on_edge(tx, ty - 1, faces[f]))
+                    continue;
+                start = ty;
+                while (ty + 1 <= ty1 && on_edge(tx, ty + 1, faces[f]))
+                    ty++;
+                if (!on_edge(tx, ty + 1, faces[f]))
+                    add_dim(tx, start, ty - start + 1, faces[f]);
+            }
+}
+
+static void arrow_side(int x, int y, int dir, int c)   /* dir: -1 points left, 1 right */
+{
+    gfx_pixel(x - dir, y - 1, c);
+    gfx_pixel(x - dir, y + 1, c);
+    gfx_pixel(x - 2 * dir, y - 2, c);
+    gfx_pixel(x - 2 * dir, y + 2, c);
+}
+
+/* Draws dimension d, worked out with camera (camx, camy): extension lines out from the
+ * edge, the dimension line between them with arrowheads, and its length on it. */
+static void draw_dim(const Dim *d, int camx, int camy, const char *text)
+{
+    int a, b, at, w = gfx_text_width(text);
+
+    if (d->edge == EDGE_DOWN) {
+        a = d->tx * TILE - camx;
+        b = (d->tx + d->len) * TILE - camx - 1;
+        at = (d->ty + 1) * TILE - camy + 4;     /* below the underside */
+        gfx_rect(a, at - 3, 1, 6, C_LCYAN);
+        gfx_rect(b, at - 3, 1, 6, C_LCYAN);
+        gfx_rect(a + 1, at, b - a - 1, 1, C_LCYAN);
+        arrow_side(a + 1, at, -1, C_LCYAN);
+        arrow_side(b - 1, at, 1, C_LCYAN);
+        label((a + b - w) / 2 + 1, at - 3, text, C_LCYAN);
+    } else {
+        a = d->ty * TILE - camy;
+        b = (d->ty + d->len) * TILE - camy - 1;
+        at = d->edge == EDGE_LEFT ? d->tx * TILE - camx - 5 : (d->tx + 1) * TILE - camx + 4;
+        gfx_rect(at - 3, a, 6, 1, C_LCYAN);
+        gfx_rect(at - 3, b, 6, 1, C_LCYAN);
+        gfx_rect(at, a + 1, 1, b - a - 1, C_LCYAN);
+        arrowhead(at, a + 1, -1, C_LCYAN);
+        arrowhead(at, b - 1, 1, C_LCYAN);
+        label(at - w / 2, (a + b) / 2 - 3, text, C_LCYAN);
+    }
+}
+
+static void draw_dims(int camx, int camy)
+{
+    char buf[16];
+    int i, j, n = 0, best, w, clash;
+    Dim *d, tmp;
+    Dim *shown[MAX_DIMS];
+
+    /* The tiles wholly on screen, below the HUD. */
+    find_dims((camx + TILE - 1) / TILE, (camy + 9 + TILE - 1) / TILE,
+              (camx + SCREEN_W) / TILE - 1, (camy + SCREEN_H) / TILE - 1);
+    while (n < MAX_DIMS && dim_count > 0) {
+        best = 0;                               /* the longest left: ties to the first found */
+        for (i = 1; i < dim_count; i++)
+            if (dims[i].len > dims[best].len)
+                best = i;
+        tmp = dims[best];
+        dims[best] = dims[--dim_count];
+        dims[dim_count] = tmp;
+        d = &dims[dim_count];                   /* moved past the end: kept, not looked at again */
+        measure(buf, d->len * TILE);
+        w = gfx_text_width(buf);
+        if (d->edge == EDGE_DOWN) {
+            d->x0 = d->tx * TILE - camx;
+            d->x1 = (d->tx + d->len) * TILE - camx;
+            d->y0 = (d->ty + 1) * TILE - camy;
+            d->y1 = d->y0 + 8;
+        } else {
+            d->x0 = (d->edge == EDGE_LEFT ? d->tx * TILE - 5 : (d->tx + 1) * TILE + 4) - camx - w / 2 - 1;
+            d->x1 = d->x0 + w + 2;
+            d->y0 = d->ty * TILE - camy;
+            d->y1 = (d->ty + d->len) * TILE - camy;
+        }
+        clash = 0;
+        for (j = 0; j < n; j++)
+            if (d->x0 < shown[j]->x1 && shown[j]->x0 < d->x1
+                    && d->y0 < shown[j]->y1 && shown[j]->y0 < d->y1)
+                clash = 1;
+        if (clash)
+            continue;
+        shown[n++] = d;
+        draw_dim(d, camx, camy, buf);
+    }
 }
 
 /* ---- Enemies' tags ---- */
@@ -379,9 +533,8 @@ void annotate_draw(int camx, int camy)
     if (exploded_view && view_count > 0)
         draw_view(&views[view_count - 1], camx, camy, 1);
     draw_world_notes(camx, camy);
+    draw_dims(camx, camy);
     draw_tags(camx, camy);
-    if (player->active) {
-        draw_jump(camx, camy);
+    if (player->active)
         draw_aim(camx, camy);
-    }
 }

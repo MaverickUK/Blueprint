@@ -46,7 +46,7 @@ The game is drawn as an engineer's drawing: blue paper with a grid that scrolls 
 
 The annotations ([annotate.c](../src/annotate.c)) are what make it useful in play. All of them come from what the game already knows:
 - **The aim line:** dashed from the gun to whatever it will hit, labelled with the material and its hit points (red with a third left), so you can see a wall's weak point. A shotgun or flamer also shows its cone. For the grenade launcher it's the arc the shell will fly, dotted, worked out tick by tick the way the shell itself will move, to the first thing it hits; if the fuse runs out first, a circle shows what the blast will cover.
-- **A dimension line** beside you, with how high a jump reaches, as things stand (it drops if you lose a leg).
+- **Dimensions on the level:** the undersides of ledges, roofs and platforms, and the faces of walls, measured as on a drawing (extension lines, a dimension line with arrowheads, the length on it) in the level's own units, from the title block's ruler: a 6-tile ledge in the first level reads 4.0 M. Up to three, the longest first, of edges at least 4 tiles long and wholly on the screen, none overlapping. Only structure is measured (steel, stone, brick, wood), not bedrock, doors, glass or canisters. They're found afresh each frame from the tiles on screen, so they follow the structure as it's shot away.
 - **Tags** on enemies: what they are and their hit points.
 - **Gas** as dots, with contour lines where it crosses two densities, and its density labelled where it's thickest. **"Unsupported"** on tiles that are about to fall.
 - **The exploded view** (switched off for now: in play it was more distracting than fun; see the roadmap): for 3 seconds after a body dies, its parts are numbered with balloons on leader lines, in a row above the highest piece (each over its own, pushed apart so none touch), with a parts list in the corner. Only the latest death gets one. `exploded_view` in annotate.c turns it back on.
@@ -59,20 +59,24 @@ Labels move up out of each other's way, and out of the exploded view's, which is
 
 The level is a grid of 8x8 tiles, read from a text file: one character a tile, with comment lines starting `;` and title block lines starting `@` (`@TITLE`, `@NUMBER`, `@SHEET`, `@SCALE`, `@RULER`, `@REV`, `@DATE`, each followed by its value). Each cell has a material, hit points, fire and gas, which of its sides face air (cached, for the outlines), and whether it's creaking.
 
-| | material | hit points | armour | |
-|---|---|---|---|---|
-| `#` | bedrock | | indestructible | |
-| `S` | steel | 30 | 16 | bullets do nothing; about 4 rockets |
-| `s` | stone | 120 | 4 | |
-| `B` | brick | 40 | 2 | a rocket blows a hole |
-| `W` | wood | 24 | 1 | burns |
-| `G` | glass | 4 | 1 | one shot |
-| `D` | door | 90 | 2 | the whole door shares the damage, and bursts into chunks |
-| `C` | canister | 6 | 1 | lets out gas |
+| | material | hit points | armour | span | |
+|---|---|---|---|---|---|
+| `#` | bedrock | | indestructible | | holds everything up |
+| `S` | steel | 30 | 16 | 12 | bullets do nothing; about 4 rockets |
+| `s` | stone | 120 | 4 | 6 | |
+| `B` | brick | 40 | 2 | 4 | a rocket blows a hole |
+| `W` | wood | 24 | 1 | 3 | burns |
+| `G` | glass | 4 | 1 | 1 | one shot |
+| `D` | door | 90 | 2 | 2 | the whole door shares the damage, and bursts into chunks |
+| `C` | canister | 6 | 1 | 1 | lets out gas |
 
 Bullet and blast damage is divided by the armour (rounding down), so a weak weapon against a strong wall does nothing at all. A damaged tile shows cracks at two thirds and a third. A broken tile throws debris (chips of its own colours that bounce, settle and fade) and dust.
 
-**Structural collapse.** A solid tile needs support: a chain of solid tiles joining it to bedrock. When a tile is removed, a flood fill from the bedrock finds anything that has lost its support. Those tiles creak (they shake, outlined in red, with dust trickling) for a third to five sixths of a second, then let go one by one as falling blocks. A falling block crushes any body it lands on (20 damage plus 8 for each px/tick it's falling at, as a blast, so limbs come off) and shatters into chunks where it lands; a canister lets its gas out. Anything already floating when the level loads, like a platform in the air, counts as hung from something and stays up. So level design now has to think about load paths: in the first level, the house's roof hangs from its left wall alone (the right wall stops short of the ground at its doorway), and a rocket through that wall brings the house down.
+**Structural collapse.** A solid tile needs support, and only reaches so far from it. Each solid tile has a *reach*: how many tiles sideways or hanging down it is from something that holds it up from below. Bedrock is reach 0; resting on top of a supported tile costs nothing (so a tower, or a canister on a bridge, needs no span of its own); each step sideways or down costs one. A tile reached sideways or hanging must be within its material's *span*: a stone ledge reaches 6 tiles out from its wall, a wooden one 3. A beam held at both ends reaches from whichever end is nearer, so a wooden bridge can be 7 tiles long.
+
+Levels aren't always built to code: in the first level, a 50-tile stone ceiling hangs from one steel column, and a 17-tile wooden bridge crosses the pit. So a tile further out than its span when the level loads keeps that reach as an *allowance*, and the level stands as built. But such tiles stand together: when a tile beside one breaks, or one of them is reached the long way round because something it relied on has gone, every tile joined to it that's over its span loses the allowance. Cut the bridge near one end and everything more than 3 tiles from the other end falls, not just the cut; put a hole in the house's roof and only the 4 tiles nearest its wall stay up.
+
+When a tile is removed, the reaches are worked out again over the whole map (a breadth-first search, level by level of reach, from the bedrock and anchors), and any solid tile out of reach of support starts to creak. Those tiles creak (they shake, outlined in red, with dust trickling) for a third to five sixths of a second, then let go one by one as falling blocks. A falling block crushes any body it lands on (20 damage plus 8 for each px/tick it's falling at, as a blast, so limbs come off) and shatters into chunks where it lands; a canister lets its gas out. Anything already floating when the level loads, like a platform in the air, counts as hung from something (an *anchor*, reach 0) and stays up. So level design has to think about load paths and spans: in the first level, the house's roof hangs from its left wall alone (the right wall stops short of the ground at its doorway), and a rocket through that wall brings the house down.
 
 **Doors.** All the door tiles that touch share their hit points: hitting any of them damages the whole door. When it breaks, every tile bursts into its four quarters, 4x4 chunks thrown the way the shot was going, which bounce, settle on the floor and fade after about 3 seconds.
 

@@ -19,9 +19,11 @@
 - Until it's fixed, rerun the smoke test when it fails; a pass still means the loop works.
 - Helpful scratch code (not committed): a host fuzzer that plays randomly for thousands of ticks under gcc's undefined-behaviour checker, `-fsanitize=undefined -fno-sanitize=alignment -fsanitize-undefined-trap-on-error`, run under `gdb` for a backtrace. 300,000 ticks ran clean after the fixes above. Worth making a `tools/fuzz.sh`.
 
-**0.4.0 adds** the title block, a sense of weight and the jetpack, from [5](#5-gameplay-ideas).
+**0.4.0 adds** the title block, a sense of weight and the jetpack, from [5](#5-gameplay-ideas). **0.5.0** gives collapse spans: a structure only reaches so far from its support (see design.md, "Structural collapse").
 
 **Open: `make dosshots` doesn't match `make shots`.** Every scene differs, and did in 0.3.0 too, so it isn't new. In the DOS frames, the outlines on the left bedrock wall (the ladder-like edges) and some tile detail are missing; the bodies, annotations and HUD look the same. Suspect the tile path: the 32-bit copies in `gfx_tile`, `make_tile_gfx`, or the planar conversion. Start by diffing the two dumps of scene 0 pixel by pixel to see exactly which pixels differ.
+
+**Seen once: `make bench` stuck for 49 minutes** at 386 speed with nothing written, and its 300-second watchdog (`dosbox_run` in tools/dosbox.sh) didn't stop it. Run again, the same build finished normally, so it's DOSBox-X or the watchdog, not the game. If it happens again, check whether the watchdog's `sleep` loop runs at all.
 
 **Asked for next, after the above:** nothing specific yet; the roadmap below has the candidates.
 
@@ -198,6 +200,10 @@ Ideas from 27 November 2026, not yet in order. Most take a convention of technic
   - when turning round at speed, a short skid (a few ticks of slowing down, with dust) before running the other way;
   - the gun arm lagging a little behind the aim, and the body leaning into a run.
   Keep these mostly in how the player is drawn, from the player's state, so the physics stays easy to tune. A skid does change movement: give it its own numbers (acceleration, deceleration) in `kinds[]`, and keep it to a few ticks.
+- **A shield.** Hold the right mouse button to bring out a shield that blocks enemy fire from the way you're facing (or aiming). It has a strength meter that drops with each hit it takes, by the hit's damage. Two ways to bring it back, to try:
+  - *It recharges,* like Halo's: after a couple of seconds without a hit, it fills again over a few seconds. Simple, and it keeps fights moving.
+  - *It needs repairing* with pickups. That makes it a resource to manage, but needs pickups, which don't exist yet (see "Plotted in" in [4](#4-later)).
+  Questions to settle: can you fire while it's up (probably not, or only the pistol), does it slow you, and does it stop blasts and fire or only bullets. Recoil makes it interesting: a shotgun blast on the shield could push you back. Drawn as a line-drawn plate in front of the body with its strength as a dimension (`SHIELD 60%`), cracking like a tile as it weakens. Its numbers belong in a table like `kinds[]`. Needs: the right button read from INT 33h (it's already in the button bits `plat_input` gets), a `shield` field in `Input`, and a hit test for the shield before the body in `body_hit`.
 - **A rope.** A weapon that fires a hook; where it hits a solid tile, the rope pins there and the player swings. Each tick the player is pulled back to the rope's length if they move past it: a distance constraint, needing an integer square root but no floating point. Let go to fly off with the swing's speed. Later: hook an enemy and pull them in, or hook a loose tile and pull it down; shoot the rope to cut it.
 
 ### Drawing on the drawing

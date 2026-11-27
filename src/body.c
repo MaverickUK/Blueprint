@@ -329,16 +329,6 @@ static void think(Body *b)
 
 /* ---- Movement ---- */
 
-/* Rising at v and slowing by GRAVITY a tick, a jump goes up v * v / (2 * GRAVITY). */
-int body_jump_height(const Body *b)
-{
-    int jump = kinds[b->kind].jump;
-
-    if ((b->parts & PART_LEGS) != PART_LEGS)
-        jump = jump * 2 / 3;                    /* hopping: see move() */
-    return jump * jump / (2 * GRAVITY) / 256;
-}
-
 /* The jetpack's flame: fire, so it lights gas it's flown through, but short-lived, so it
  * doesn't reach the floor and set fire to the wood you stand on. */
 static void exhaust(Body *b)
