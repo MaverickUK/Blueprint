@@ -1,0 +1,5 @@
+# LF everywhere (the shell scripts break with CRLF), whatever core.autocrlf says;
+# the level files are DOS text, which reads either.
+* text=auto eol=lf
+*.png binary
+*.TXT text eol=crlf
