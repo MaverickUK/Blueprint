@@ -49,9 +49,9 @@ The annotations ([annotate.c](../src/annotate.c)) are what make it useful in pla
 - **A dimension line** beside you, with how high a jump reaches, as things stand (it drops if you lose a leg).
 - **Tags** on enemies: what they are and their hit points.
 - **Gas** as dots, with contour lines where it crosses two densities, and its density labelled where it's thickest. **"Unsupported"** on tiles that are about to fall.
-- **The exploded view:** for 3 seconds after a body dies, its parts are numbered with balloons on leader lines, fanned out above the pieces, with a parts list in the corner. Only the latest death gets one: several at once was a mess.
+- **The exploded view:** for 3 seconds after a body dies, its parts are numbered with balloons on leader lines, in a row above the highest piece (each over its own, pushed apart so none touch), with a parts list in the corner. Only the latest death gets one: several at once was a mess.
 
-Labels move up out of each other's way.
+Labels move up out of each other's way, and out of the exploded view's, which is placed first.
 
 ## The world
 
@@ -102,7 +102,7 @@ The player and the enemies are the same thing, a `Body`: a 6x22 box for physics,
 
 A bullet that hits a body hurts it and pushes it. If the body can lose parts (enemies always; the player only at a quarter of their health or less), the part at the height it hit may come off: the chance is 3% a point of damage (2% for the head). A blast can take off every part. A part that comes off becomes a gib with the body's velocity plus the hit's, spinning and bleeding; the gun goes with the front arm. Without a head or both legs a body dies. Losing one leg halves your speed and lowers your jump; losing your gun arm means firing from the hip with the other hand, which is slower and wilder. An enemy that loses its gun arm stops shooting.
 
-A body that dies from a blast flies apart. Otherwise it keels over as one plank, the way it was hit, with its head and gun falling beside it. Gibs vanish after 5 or 6 seconds, flickering for the last half second. Each gib remembers which body it came off and its number, for the exploded view.
+A body that dies bursts apart: every part left on it, and its gun, becomes its own gib, thrown up and out the way it was hit at up to 3 px/tick (4 from a blast). That spreads them across a room, so the exploded view has room to number them. Gibs vanish after 5 or 6 seconds, flickering for the last half second. Each gib remembers which body it came off and its number, for the exploded view.
 
 Enemies patrol, turning at walls and edges, and look for you every 8 ticks along a line of sight (walls and glass block it). Once they see you they wait for their reaction time, then shoot. Brutes come at you; grunts stand. On fire, they run about.
 

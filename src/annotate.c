@@ -12,6 +12,7 @@
 #define VIEW_TICKS (3 * TICK_HZ)   /* how long an exploded view shows */
 #define MAX_VIEWS  4
 #define MAX_BALLOONS 8
+#define BALLOON_GAP  11             /* centre to centre: a balloon is 9 wide */
 
 typedef struct { int serial, ticks; char name[12]; } View;
 
@@ -56,10 +57,22 @@ void annotate_update(void)
     }
 }
 
-/* The labels placed so far this frame, so that a new one can move up out of their way. */
-#define MAX_PLACED 32
-static struct { int x, y, w; } placed[MAX_PLACED];
+/* What's been placed so far this frame (labels, balloons, the parts list), so that a new
+ * label can move up out of the way. */
+#define MAX_PLACED 40
+static struct { int x, y, w, h; } placed[MAX_PLACED];
 static int placed_count;
+
+static void claim(int x, int y, int w, int h)
+{
+    if (placed_count < MAX_PLACED) {
+        placed[placed_count].x = x;
+        placed[placed_count].y = y;
+        placed[placed_count].w = w;
+        placed[placed_count].h = h;
+        placed_count++;
+    }
+}
 
 static int overlaps(int x, int y, int w)
 {
@@ -67,7 +80,7 @@ static int overlaps(int x, int y, int w)
 
     for (i = 0; i < placed_count; i++)
         if (x < placed[i].x + placed[i].w + 2 && placed[i].x < x + w + 2
-                && y < placed[i].y + 7 && placed[i].y < y + 7)
+                && y < placed[i].y + placed[i].h && placed[i].y < y + 7)
             return 1;
     return 0;
 }
@@ -81,12 +94,7 @@ static void label(int x, int y, const char *s, int c)
     y = CLAMP(y, 10, SCREEN_H - 7);
     for (tries = 0; tries < 4 && overlaps(x, y, w) && y > 17; tries++)
         y -= 8;
-    if (placed_count < MAX_PLACED) {
-        placed[placed_count].x = x;
-        placed[placed_count].y = y;
-        placed[placed_count].w = w;
-        placed_count++;
-    }
+    claim(x, y, w, 7);
     gfx_rect(x - 1, y - 1, w + 1, 7, C_BLUE);
     gfx_text(x, y, s, c);
 }
@@ -278,32 +286,42 @@ static void balloon(int x, int y, int num, int c)
 
 static void draw_view(const View *v, int camx, int camy, int with_list)
 {
-    const Gib *list[MAX_BALLOONS];
-    int n = parts_of(v->serial, list, MAX_BALLOONS), i, cx = 0, cy = 0, a, bx, by, gx, gy;
+    const Gib *list[MAX_BALLOONS], *by_x[MAX_BALLOONS], *t;
+    int n = parts_of(v->serial, list, MAX_BALLOONS), i, j, top, bx[MAX_BALLOONS], row;
     int x = SCREEN_W - 70, y = 12, h;
     char buf[24];
 
     if (n == 0)
         return;
+    /* Balloons in a row above the highest piece, as callouts are on a drawing: each over
+     * its own piece, left to right, pushed apart so that none touch. */
+    top = SCREEN_H;
     for (i = 0; i < n; i++) {
-        cx += UNFIX(list[i]->x);
-        cy += UNFIX(list[i]->y);
+        by_x[i] = list[i];
+        top = MIN(top, UNFIX(list[i]->y) - camy);
     }
-    cx = cx / n - camx;
-    cy = cy / n - camy;
-    /* Balloons fanned in an arc above the pieces, so they never sit on each other. */
+    for (i = 1; i < n; i++)                     /* sort by x */
+        for (j = i; j > 0 && by_x[j - 1]->x > by_x[j]->x; j--) {
+            t = by_x[j]; by_x[j] = by_x[j - 1]; by_x[j - 1] = t;
+        }
     for (i = 0; i < n; i++) {
-        a = n > 1 ? 144 + i * 96 / (n - 1) : 192;
-        bx = CLAMP(cx + COS(a) * 36 / 256, 6, SCREEN_W - 6);
-        by = CLAMP(cy + SIN(a) * 30 / 256, 16, SCREEN_H - 6);
-        gx = UNFIX(list[i]->x) - camx;
-        gy = UNFIX(list[i]->y) - camy;
-        gfx_dashed_line(gx, gy, bx, by, C_LCYAN, 1, 1);
-        balloon(bx, by, list[i]->num, C_WHITE);
+        bx[i] = UNFIX(by_x[i]->x) - camx;
+        if (i > 0 && bx[i] < bx[i - 1] + BALLOON_GAP)
+            bx[i] = bx[i - 1] + BALLOON_GAP;
+    }
+    j = MIN(bx[n - 1], SCREEN_W - 6) - bx[n - 1];   /* off the right: shift them all back */
+    row = CLAMP(top - 24, 16, SCREEN_H - 6);
+    for (i = 0; i < n; i++) {
+        bx[i] = MAX(bx[i] + j, 6);
+        gfx_dashed_line(UNFIX(by_x[i]->x) - camx, UNFIX(by_x[i]->y) - camy, bx[i], row + 4,
+                        C_LCYAN, 1, 1);
+        balloon(bx[i], row, by_x[i]->num, C_WHITE);
+        claim(bx[i] - 5, row - 4, 11, 9);       /* so labels drawn after keep off it */
     }
     if (!with_list)
         return;
     h = 10 + n * 7;
+    claim(x, y, 68, h);
     gfx_rect(x, y, 68, h, C_BLUE);
     gfx_box(x, y, 68, h, C_WHITE);
     gfx_rect(x, y + 8, 68, 1, C_WHITE);
@@ -319,13 +337,14 @@ static void draw_view(const View *v, int camx, int camy, int with_list)
 void annotate_draw(int camx, int camy)
 {
     placed_count = 0;
+    /* The exploded view first, so the labels after it move out of its way. Only the latest
+     * death gets one: several at once is a mess. */
+    if (view_count > 0)
+        draw_view(&views[view_count - 1], camx, camy, 1);
     draw_world_notes(camx, camy);
     draw_tags(camx, camy);
     if (player->active) {
         draw_jump(camx, camy);
         draw_aim(camx, camy);
     }
-    /* Only the latest death gets its exploded view: several at once is a mess. */
-    if (view_count > 0)
-        draw_view(&views[view_count - 1], camx, camy, 1);
 }

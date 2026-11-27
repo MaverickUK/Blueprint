@@ -168,30 +168,23 @@ static void detach(Body *b, int part, int ivx, int ivy)
     b->bleed = 3 * TICK_HZ;
 }
 
-/* Dies: what's left of it becomes gibs. A blast throws them everywhere; otherwise the body
- * keels over as a plank, the way it was pushed. */
+/* Dies: everything left of it bursts apart, every part its own gib, thrown up and out the
+ * way it was hit (a blast throws them harder), so the exploded view has parts to number
+ * and room to number them in. */
+#define DEATH_BURST       FIX(3)
+#define DEATH_BURST_BLAST FIX(4)
+
 static void kill(Body *b, int ivx, int ivy, int violent)
 {
-    int part;
+    int part, burst = violent ? DEATH_BURST_BLAST : DEATH_BURST;
     const Kind *k = &kinds[b->kind];
-    Gib *g;
 
     fx_blood(b->x, b->y, ivx / 2, ivy / 2, 14);
-    if (violent) {
-        for (part = 1; part <= PART_LEG_FRONT; part <<= 1)
-            if (b->parts & part)
-                throw_part(b, part, b->vx + ivx + rnd_pm(400), b->vy + ivy - rnd(400), TICK_HZ);
-        throw_part(b, 0, b->vx + ivx, b->vy + ivy - FIX(1), TICK_HZ);
-    } else {
-        if (b->parts & PART_HEAD)
-            throw_part(b, PART_HEAD, b->vx + ivx / 2, b->vy - 128, 0);
-        if (b->parts & PART_ARM_FRONT)
-            throw_part(b, PART_ARM_FRONT, b->vx + ivx / 2, b->vy, 0);
-        /* the torso and legs, upright, falling the way it was hit */
-        g = gib_spawn(b->x, b->y + FIX(2), b->vx + ivx / 2, b->vy, 64,
-                      ivx >= 0 ? 30 : -30, 12, 5, k->ink, 6 * TICK_HZ, TICK_HZ);
-        label(g, b, GIB_TORSO);
-    }
+    for (part = 1; part <= PART_LEG_FRONT; part <<= 1)
+        if (b->parts & part)
+            throw_part(b, part, b->vx + ivx / 2 + rnd_pm(burst),
+                       b->vy + ivy / 2 - burst / 2 - rnd(burst), TICK_HZ);
+    throw_part(b, 0, b->vx + ivx / 2 + rnd_pm(burst / 2), b->vy + ivy / 2 - burst / 2, TICK_HZ);
     b->active = 0;
     b->hp = 0;
     annotate_death(b->serial, b == player ? "you" : k->name);
