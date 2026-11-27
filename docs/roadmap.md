@@ -27,6 +27,7 @@ What's next, roughly in order. How things work now is in [design.md](design.md).
 2. [Redrawing only what changed](#2-redrawing-only-what-changed): the Commander Keen approach, so a 386 runs smoothly.
 3. [The visual style](#3-the-visual-style): chosen (Annotated Blueprint, in 0.2.0), with what's still to come.
 4. [Later](#4-later): fix the exploded view; spawns plotted in, by difficulty; a tutorial with notes as objectives.
+5. [Gameplay ideas](#5-gameplay-ideas): each level a drawing sheet with its own scale, a jetpack, drawing platforms, hidden lines, layers and water, enemy revisions, a sense of weight, a rope.
 
 Measure everything with `make bench` before and after. Today (0.2.0, the blueprint look), in DOSBox-X: a 386DX-33 draws 12–14 frames a second, a 486DX-33 25–29, and a 486DX2-66 49–58. The game logic is 1–10% of that; the rest is drawing pixels (about 46%) and getting them to the EGA (about 48%).
 
@@ -171,3 +172,34 @@ The studies also suggest structural collapse (unsupported tiles fall) and object
 - **Plotted in, by difficulty.** New enemies (and pickups, when there are any) are drawn in stroke by stroke, like a pen plotter, before they become real. That warns you a spawn is coming, and spreads the cost of drawing it over several frames. Tie it to a difficulty setting: slow plotting on easy, quick on hard, perhaps none at all on the hardest. Needs: spawning during play (today enemies only come from the level file), and a difficulty setting.
 - **A tutorial map with notes as objectives.** A real drawing has numbered notes; a level's objectives can be those notes ("NOTE 2: GATE IS STEEL, ROCKETS ONLY"), shown in a title block and struck through in red when done. Needs: objectives in the level file (a new kind of line), checks for each kind (reach a place, break a tile, kill everyone), and the title block.
 - **Other Blueprint studies, kept in mind:** Redline's revision clouds and count (destruction as a score), Free-Body Diagram as a key that slows time and shows forces, Whiteprint as a second sheet colour for some levels.
+
+## 5. Gameplay ideas
+
+Ideas from 27 November 2026, not yet in order. Most take a convention of technical drawing and make it a mechanic, as the studies did.
+
+### The sheet: each level a drawing
+
+- **A title block when a level starts.** Real drawings have one in the bottom-right corner: drawing title, drawing number, sheet ("SHEET 2 OF 6"), scale, revision, drawn by, checked by, date. Show the level's title block as the level starts, then shrink it away or fade it to a corner. It's also where the tutorial's numbered notes ([4](#4-later)) and Redline's revision count would live. Needs: a header in the level file (title, number, scale…) above the tile map, and a few drawing calls; it's all text and lines.
+- **A scale, shown and played with.** A scale bar ("SCALE 1:2", with a ruled bar) tells you how big the world is. Levels can change it: the player inside a gearbox at 10:1, small among the gear teeth, or a giant at 1:500, smashing through a city. The tiles stay 8 pixels, so the physics doesn't change; what changes is what the tiles *are*. A city's materials are buildings and cars (and break by the block), a gearbox's are teeth and shafts. Each scale wants its own materials (or reskins in the style table) and maybe its own gravity and damage numbers, all from tables. Moving gears would need moving tiles, which we don't have yet.
+
+### Enemies
+
+- **Revisions: REV A, REV B, REV C.** An enemy's tag reads "GRUNT REV A 30". Later revisions are better built: more hit points, faster or more accurate fire, better parts. A level can mix revisions as a difficulty curve, and the tag tells you what you're facing before you fight it. Needs: a revision on each enemy in the level file, and per-revision numbers in `kinds[]` (or a multiplier table).
+
+### Moving
+
+- **A jetpack.** Double-tap jump (the second press within a few ticks, in the air) lights it; holding jump keeps thrusting. Thrust is an upward push each tick, capped by `MAX_SPEED`. Its exhaust can be fire particles, so it can light gas: useful and dangerous. A fuel gauge can come later; give the jetpack its numbers in a table from the start, so fuel is a line in it. Key presses are already latched (`key_hit`), so a quick double-tap isn't lost on a slow 386.
+- **A sense of weight.** Small touches, never enough to make control feel sluggish:
+  - a squat of a tick or two on landing, deeper after a long fall, and a stretch on take-off;
+  - when turning round at speed, a short skid (a few ticks of slowing down, with dust) before running the other way;
+  - the gun arm lagging a little behind the aim, and the body leaning into a run.
+  Keep these mostly in how the player is drawn, from the player's state, so the physics stays easy to tune. A skid does change movement: give it its own numbers (acceleration, deceleration) in `kinds[]`, and keep it to a few ticks.
+- **A rope.** A weapon that fires a hook; where it hits a solid tile, the rope pins there and the player swings. Each tick the player is pulled back to the rope's length if they move past it: a distance constraint, needing an integer square root but no floating point. Let go to fly off with the swing's speed. Later: hook an enemy and pull them in, or hook a loose tile and pull it down; shoot the rope to cut it.
+
+### Drawing on the drawing
+
+- **Draw your own platforms.** Drag with the mouse from one point to another and a line is drawn there, tile by tile: a bridge over a gap, a ledge to climb, a lid to trap enemies under. Limited by ink (a meter, or a few lines per level) so it's a puzzle, not a way round every level. A drawn line is its own material in `materials[]`: weak, so it can be shot away, and perhaps exempt from structural collapse, or not (a bridge needs support at both ends). It can't be drawn through a body.
+- **Hidden lines.** On a real drawing, hidden edges are drawn dashed. Dashed platforms and walls aren't solid until something makes them drawn: a switch, shooting a marker, finishing a note, a kill. Then they're inked in (plotted stroke by stroke, like spawns in [4](#4-later)). Needs: a "hidden" flag on tiles, a way to say in the level file what reveals them, and a rule for a tile appearing where a body stands (push it out).
+- **Layers.** CAD drawings keep plumbing, electrics and structure on separate layers. A key shows a layer over the level, and on it you can work what it carries: valves, switches, fuses. Turn lights off to sneak past, power a door or a lift, flood a room. A level's layers are extra tile maps in its file.
+- **Water.** It flows down and sideways and fills spaces, like gas in reverse, as a quantity per tile rather than particles, so it's cheap enough for a 386. It puts out fire (a sprinkler on the plumbing layer, turned on to save you from a fire you started), and could drown or carry things later. It needs a new colour; light cyan is the obvious one, if it can be told apart from the drawing's own lines.
+
