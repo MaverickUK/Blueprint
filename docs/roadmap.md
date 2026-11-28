@@ -2,7 +2,7 @@
 
 ## Where things stand (28 November 2026)
 
-**0.8.1 is the latest.** Since 0.3.0: the title block, a sense of weight and the jetpack (0.4.0); collapse with spans (0.5.0) and spans in danger, which give way under anyone standing on them (0.6.0); glass in panes, a background layer, furniture and level 2, an office block (0.7.0); longer creaking and trailing jetpack legs (0.7.1); clouds, birds, room labels and level markers (0.8.0); and drawing level 2 faster (0.8.1). The changelog has the details.
+**0.9.0 is the latest: the shield.** Since 0.3.0: the title block, a sense of weight and the jetpack (0.4.0); collapse with spans (0.5.0) and spans in danger, which give way under anyone standing on them (0.6.0); glass in panes, a background layer, furniture and level 2, an office block (0.7.0); longer creaking and trailing jetpack legs (0.7.1); clouds, birds, room labels and level markers (0.8.0); drawing level 2 faster (0.8.1); and the shield (0.9.0). The changelog has the details.
 
 **Speed.** `make bench` now times the office block too. On a 386DX-33 in DOSBox-X: level 1 draws 10–14 frames a second, the inside of the office block 10 (8 before 0.8.1). The office costs more because it draws more: every light, picture and piece of furniture is lines. [2](#2-redrawing-only-what-changed) is the real cure.
 
@@ -20,7 +20,7 @@
 
 **Seen once: `make bench` stuck for 49 minutes** at 386 speed with nothing written, and its 300-second watchdog (`dosbox_run` in tools/dosbox.sh) didn't stop it. Run again, the same build finished normally, so it's DOSBox-X or the watchdog, not the game. If it happens again, check whether the watchdog's `sleep` loop runs at all.
 
-**Asked for next:** the shield, on the right mouse button, with a strength bar that doesn't recharge (yet): see [5](#5-gameplay-ideas).
+**Asked for next:** nothing specific yet; the roadmap below has the candidates.
 
 What's next, roughly in order. How things work now is in [design.md](design.md).
 
@@ -212,7 +212,7 @@ Ideas from 27 November 2026, not yet in order. Most take a convention of technic
   - when turning round at speed, a short skid (a few ticks of slowing down, with dust) before running the other way;
   - the gun arm lagging a little behind the aim, and the body leaning into a run.
   Keep these mostly in how the player is drawn, from the player's state, so the physics stays easy to tune. A skid does change movement: give it its own numbers (acceleration, deceleration) in `kinds[]`, and keep it to a few ticks.
-- **A shield.** Hold the right mouse button to bring out a shield that blocks enemy fire from the way you're facing (or aiming). It has a strength meter that drops with each hit it takes, by the hit's damage. Two ways to bring it back, to try:
+- **A shield.** *Done in 0.9.0: the plate, its strength bar, no firing behind it; it doesn't recharge yet, and there are no pickups to repair it.* Hold the right mouse button to bring out a shield that blocks enemy fire from the way you're facing (or aiming). It has a strength meter that drops with each hit it takes, by the hit's damage. Two ways to bring it back, to try:
   - *It recharges,* like Halo's: after a couple of seconds without a hit, it fills again over a few seconds. Simple, and it keeps fights moving.
   - *It needs repairing* with pickups. That makes it a resource to manage, but needs pickups, which don't exist yet (see "Plotted in" in [4](#4-later)).
   Questions to settle: can you fire while it's up (probably not, or only the pistol), does it slow you, and does it stop blasts and fire or only bullets. Recoil makes it interesting: a shotgun blast on the shield could push you back. Drawn as a line-drawn plate in front of the body with its strength as a dimension (`SHIELD 60%`), cracking like a tile as it weakens. Its numbers belong in a table like `kinds[]`. Needs: the right button read from INT 33h (it's already in the button bits `plat_input` gets), a `shield` field in `Input`, and a hit test for the shield before the body in `body_hit`.

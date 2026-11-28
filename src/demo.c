@@ -22,6 +22,7 @@ typedef struct {
     int move, turn_at;      /* walk this way (-1, 1) from the start; from turn_at, the other */
     int jump_from, jump_to, jump2_from, jump2_to;           /* hold jump: twice is a jetpack */
     const char *level;      /* a level to load first; 0: the one already loaded */
+    int shield;             /* 1: hold the shield up throughout */
 } Demo;
 
 static const Demo demos[DEMO_COUNT] = {
@@ -63,6 +64,8 @@ static const Demo demos[DEMO_COUNT] = {
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL2.TXT"},
     {"facade",      92, 13, W_PISTOL,     860, 200,   0,   0,  60,
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL2.TXT"},
+    {"shield",      34, 29, W_PISTOL,     324, 226,   0,   0, 110,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL2.TXT", 1},
 };
 
 const char *demo_name(int n)
@@ -93,6 +96,7 @@ void demo_input(int n, Input *in)
 
     memset(in, 0, sizeof *in);
     in->have_mouse = 1;
+    in->shield = d->shield;
     if (d->move != 0) {
         int way = d->turn_at > 0 && t >= d->turn_at ? -d->move : d->move;
         in->right = way > 0;

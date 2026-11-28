@@ -576,6 +576,6 @@ void annotate_draw(int camx, int camy)
     draw_world_notes(camx, camy);
     draw_dims(camx, camy);
     draw_tags(camx, camy);
-    if (player->active)
+    if (player->active && !player->shielding)  /* behind a shield, there's no shooting */
         draw_aim(camx, camy);
 }

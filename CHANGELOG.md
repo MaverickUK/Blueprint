@@ -2,6 +2,13 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.9.0] - 2026-11-28
+
+### Added
+
+- A shield: hold the right mouse button (or Left Shift) and a plate comes up in front of you. It stops bullets, flames, rockets and grenades from the front, and blasts from that side; behind it you can't fire and you walk at half speed. Its strength (100) is a bar on the right of the HUD, and each hit takes its damage off; at none it breaks for good. It doesn't recharge yet.
+- A scripted scene of it: `shield` (25), in the office block, with a grunt firing at it.
+
 ## [0.8.1] - 2026-11-28
 
 ### Changed
@@ -156,6 +163,7 @@ The first playable experiment.
 - Levels as text files; the first level shows everything off.
 - Tools: scripted scenes and screenshots (`/DEMO=n /DUMP=`) from the host and DOSBox-X, a benchmark at 386 and 486 speeds (`/BENCH`), a smoke test of the real game loop, and a script to play it.
 
+[0.9.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.9.0
 [0.8.1]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.8.1
 [0.8.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.8.0
 [0.7.1]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.7.1

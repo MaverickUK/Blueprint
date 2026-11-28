@@ -26,6 +26,7 @@ typedef struct {
     int skid;                   /* slowing a tick when turning round at a run; 0: no skid */
     int jet;                    /* jetpack thrust, fixed px/tick/tick; 0: no jetpack */
     int jet_rise;               /* the fastest the jetpack climbs, fixed px/tick */
+    int shield;                 /* the shield's strength, new; 0: no shield */
     unsigned char ink;          /* the colour it's drawn in */
     int sight;                  /* pixels it can see */
     int reaction;               /* ticks from seeing you to shooting */
@@ -48,6 +49,9 @@ typedef struct Body {
     int jet;                    /* the jetpack is lit */
     int land;                   /* ticks left squatting from a landing: harder lands, longer */
     int skid;                   /* ticks left of a skid's lean (and dust) */
+    int shield;                 /* what's left of its shield's strength */
+    int shielding;              /* the shield is up: in front, the way it faces */
+    int shield_hit;             /* ticks to flash, hit */
     int facing;                 /* -1 left, 1 right */
     int aim_x, aim_y;           /* unit vector * 256 */
     int weapon, cooldown;
@@ -61,6 +65,7 @@ typedef struct Body {
     /* What it wants to do this tick: set by the player's input or the AI. */
     int want_move, want_jump, want_fire;
     int want_jump_hit;          /* jump newly pressed: in the air, it lights the jetpack */
+    int want_shield;
 } Body;
 
 #define MAX_BODIES 48
@@ -75,6 +80,11 @@ void  bodies_blast(int x, int y, int radius, int damage, int force);
 Body *body_at(int x, int y, int not_team);      /* who's at (x, y) fixed; not_team -1: anyone */
 void  bodies_update(void);
 void  bodies_draw(int camx, int camy, int frame);
+/* A shield up at (x, y), fixed point, facing a projectile of team not_team: its body. */
+Body *body_shield_at(int x, int y, int not_team);
+/* The shield takes a hit of dmg, pushing it (ivx, ivy). */
+void  body_shield_hit(Body *b, int dmg, int ivx, int ivy);
+
 /* Where its gun is held from (the shoulder), fixed point. */
 #define SHOULDER_Y(b) ((b)->y - FIX(4))
 

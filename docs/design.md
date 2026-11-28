@@ -126,11 +126,13 @@ The player and the enemies are the same thing, a `Body`: a 6x22 box for physics,
 
 Each kind's movement is a row of `kinds[]` in [body.c](../src/body.c):
 
-| | speed | jump | skid | jet | jet rise |
-|---|---|---|---|---|---|
-| player | 410 (1.6 px/tick) | 922 | 36 | 100 | 448 (1.75 px/tick) |
-| grunt | 180 | 800 | 0 | 0 | 0 |
-| brute | 140 | 700 | 0 | 0 | 0 |
+| | speed | jump | skid | jet | jet rise | shield |
+|---|---|---|---|---|---|---|
+| player | 410 (1.6 px/tick) | 922 | 36 | 100 | 448 (1.75 px/tick) | 100 |
+| grunt | 180 | 800 | 0 | 0 | 0 | 0 |
+| brute | 140 | 700 | 0 | 0 | 0 | 0 |
+
+**The shield.** Hold the right mouse button (or Left Shift) and it comes up: a plate in front of you, the way you face, from the top of your head to your knees, drawn edge on with the arm that holds it. Behind it you can't fire (the gun's put away, and the aim line goes), and you walk at half speed. It stops whatever reaches it from the front: a bullet or a flame loses its damage from the shield's strength, and pushes you back half as hard as it would have; a rocket or a grenade goes off against it, and a blast from in front is taken by the shield, damage and all. From behind, everything gets through. Its strength is a bar on the right of the HUD; hit, it flashes red, and with a third left it's drawn dashed. At none it breaks, in a burst of pieces, and can't be raised again: it doesn't recharge (yet). For a projectile stepping 3 pixels at a time not to slip through, the plate counts as 5 pixels deep (`body_shield_at`).
 
 **The jetpack.** Press jump again in the air (a double tap, or a single press after walking off a ledge) and it lights; it burns while jump is held, and goes out when you let go or land. It pushes up by *jet* a tick, against gravity's 46, so it climbs at up to *jet rise*; it doesn't slow a faster rise, so lighting it early in a jump keeps the jump's speed. Its flame is short-lived fire particles, so it lights gas you fly through, but doesn't reach the floor to set the wood you stand on alight. There's no fuel yet: it's a column to add to the table. Only a new press of jump lights it: a key held down repeats its press about ten times a second (the keyboard's *typematic* repeat), and the keyboard handler ignores the repeats.
 

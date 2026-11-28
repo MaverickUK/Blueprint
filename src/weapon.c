@@ -127,6 +127,26 @@ static void hit_body(Proj *p, Body *b)
     }
 }
 
+/* A projectile meeting a shield that's up. A rocket goes off there, in front of it, so
+ * the shield takes the blast too. */
+static void hit_shield(Proj *p, Body *b)
+{
+    switch (p->kind) {
+    case PROJ_BULLET:
+        body_shield_hit(b, p->damage, p->vx * p->knock / 256, p->vy * p->knock / 256);
+        break;
+    case PROJ_ROCKET:
+        fx_explode(p->x, p->y, 30, p->damage, FIX(5), 40);
+        break;
+    case PROJ_GRENADE:
+        fx_explode(p->x, p->y, GRENADE_RADIUS, p->damage, FIX(4), 32);
+        break;
+    case PROJ_FLAME:
+        body_shield_hit(b, p->damage, p->vx / 16, p->vy / 16);
+        break;
+    }
+}
+
 /* A projectile reaching furniture n; (sx, sy) is the step it was taking. */
 static void hit_prop(Proj *p, int n, int sx, int sy)
 {
@@ -170,6 +190,8 @@ static int update_grenade(Proj *p)
     if (rnd(3) == 0)
         particle_spawn(P_SMOKE, p->x, p->y, rnd_pm(32), -rnd(48), 12 + rnd(12), 0);
     b = body_at(p->x, p->y, p->team);
+    if (b == 0)
+        b = body_shield_at(p->x, p->y, p->team);    /* goes off against a shield too */
     if (b != 0 || --p->life <= 0) {
         fx_explode(p->x, p->y, GRENADE_RADIUS, p->damage, FIX(4), 32);
         return 0;
@@ -211,6 +233,11 @@ static int update_one(Proj *p)
         py = UNFIX(p->y);
         if (world_solid_px(px, py)) {
             hit_tile(p, px >> 3, py >> 3, sx, sy);
+            return 0;
+        }
+        b = body_shield_at(p->x, p->y, p->team);
+        if (b != 0) {                           /* a shield: it stops there */
+            hit_shield(p, b);
             return 0;
         }
         b = body_at(p->x, p->y, p->team);

@@ -20,6 +20,7 @@ It's a 32-bit protected-mode program (Open Watcom C, the DOS/32A extender) for a
 | jump again in the air | jetpack, while held |
 | mouse | aim |
 | left button or Ctrl | fire |
+| right button or Left Shift | shield, while held |
 | 1 – 6 | pistol, shotgun, machine gun, rockets, flamer, grenades |
 | R | restart the level |
 | F1 | frame rate and particle count |

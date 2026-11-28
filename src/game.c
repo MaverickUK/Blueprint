@@ -111,6 +111,7 @@ static void control_player(const Input *in)
     player->want_move = in->right - in->left;
     player->want_jump = in->jump;
     player->want_jump_hit = in->jump_hit;
+    player->want_shield = in->shield;
     player->want_fire = in->fire;
     if (in->weapon >= 1 && in->weapon <= WEAPON_COUNT)
         player->weapon = in->weapon - 1;
@@ -251,6 +252,15 @@ static void draw_hud(void)
     gfx_box(12, 1, 54, 7, C_WHITE);
     if (hp > 0 && (!critical || (game_ticks & 8)))
         gfx_rect(14, 3, hp / 2, 3, critical ? C_LRED : C_LCYAN);
+    /* The shield's strength, on the right, if there's a shield. */
+    if (kinds[player->kind].shield > 0) {
+        int sh = player->active ? player->shield : 0, max = kinds[player->kind].shield;
+        gfx_text(SCREEN_W - 58, 2, "SH", sh > 0 ? C_WHITE : C_LRED);
+        gfx_box(SCREEN_W - 48, 1, 46, 7, sh > 0 ? C_WHITE : C_LRED);
+        if (sh > 0)
+            gfx_rect(SCREEN_W - 46, 3, sh * 42 / max, 3,
+                     player->shield_hit > 0 ? C_LRED : sh * 3 <= max ? C_LBLUE : C_WHITE);
+    }
     /* The weapons by number, with the name of the one in hand: they don't all fit named. */
     x = 74;
     for (i = 0; i < WEAPON_COUNT; i++) {

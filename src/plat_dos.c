@@ -270,6 +270,7 @@ static int mouse_call(int ax, int cx, int dx, int *bx_out, int *cx_out, int *dx_
 #define K_R      0x13
 #define K_LCTRL  0x1D
 #define K_A      0x1E
+#define K_LSHIFT 0x2A
 #define K_D      0x20
 #define K_SPACE  0x39
 #define K_F1     0x3B
@@ -304,6 +305,7 @@ void plat_input(Input *in)
     in->jump = held(K_W) || held(K_UP) || held(K_SPACE);
     in->jump_hit = pressed(K_W) || pressed(K_UP) || pressed(K_SPACE);
     in->fire = held(K_LCTRL);
+    in->shield = held(K_LSHIFT);
     for (i = 0; i < 9; i++)
         if (pressed(K_1 + i))
             in->weapon = i + 1;
@@ -317,6 +319,8 @@ void plat_input(Input *in)
         in->mouse_y = CLAMP(y, 0, SCREEN_H - 1);
         if (buttons & 1)
             in->fire = 1;
+        if (buttons & 2)                        /* the right button: the shield */
+            in->shield = 1;
     }
 }
 
