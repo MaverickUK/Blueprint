@@ -33,7 +33,7 @@ What's next, roughly in order. How things work now is in [design.md](design.md).
 2. [Redrawing only what changed](#2-redrawing-only-what-changed): the Commander Keen approach, so a 386 runs smoothly.
 3. [The visual style](#3-the-visual-style): chosen (Annotated Blueprint, in 0.2.0), with what's still to come.
 4. [Later](#4-later): fix the exploded view; spawns plotted in, by difficulty; a tutorial with notes as objectives.
-5. [Gameplay ideas](#5-gameplay-ideas): levels at other scales, drawing platforms, hidden lines, layers and water, enemy revisions, a rope, jetpack fuel (the title block, weight and jetpack are in 0.4.0).
+5. [Gameplay ideas](#5-gameplay-ideas): objectives per level, bosses, levels at other scales, drawing platforms, hidden lines, layers and water, enemy revisions, a rope, jetpack fuel (the title block, weight and jetpack are in 0.4.0).
 
 Measure everything with `make bench` before and after. Today (0.2.0, the blueprint look), in DOSBox-X: a 386DX-33 draws 12–14 frames a second, a 486DX-33 25–29, and a 486DX2-66 49–58. The game logic is 1–10% of that; the rest is drawing pixels (about 46%) and getting them to the EGA (about 48%).
 
@@ -188,7 +188,24 @@ Ideas from 27 November 2026, not yet in order. Most take a convention of technic
 - **A title block when a level starts.** *Done in 0.4.0, without the notes or a revision count yet.* Real drawings have one in the bottom-right corner: drawing title, drawing number, sheet ("SHEET 2 OF 6"), scale, revision, drawn by, checked by, date. Show the level's title block as the level starts, then shrink it away or fade it to a corner. It's also where the tutorial's numbered notes ([4](#4-later)) and Redline's revision count would live. Needs: a header in the level file (title, number, scale…) above the tile map, and a few drawing calls; it's all text and lines.
 - **A scale, shown and played with.** *The scale and its bar are in 0.4.0's title block; levels at other scales are still to come.* A scale bar ("SCALE 1:2", with a ruled bar) tells you how big the world is. Levels can change it: the player inside a gearbox at 10:1, small among the gear teeth, or a giant at 1:500, smashing through a city. The tiles stay 8 pixels, so the physics doesn't change; what changes is what the tiles *are*. A city's materials are buildings and cars (and break by the block), a gearbox's are teeth and shafts. Each scale wants its own materials (or reskins in the style table) and maybe its own gravity and damage numbers, all from tables. Moving gears would need moving tiles, which we don't have yet.
 
+### Objectives
+
+- **Each level its own objectives.** Written as the drawing's numbered notes (see the tutorial idea in [4](#4-later)), listed in the title block, and struck through in red as they're done; the level is finished when all are. Kinds to start with:
+  - *Clear the sheet:* destroy every enemy (or every enemy of a revision, or in a room).
+  - *Retrieve:* get an item from a room and bring it out: a briefcase, a set of drawings, a hard drive. A pickup, drawn as a small part with a leader line and its name, carried on your back (it could slow you, or stop the jetpack).
+  - *Reach:* get to a place, such as the roof or out of the building.
+  - *Demolish:* bring a structure down (a marked tower, a bridge), which the span rule makes a puzzle: find its load path and cut it.
+  - *Preserve:* the reverse: get through without bringing down a marked structure, or breaking a marked pane of glass.
+  - *Against the clock:* any of these within a time, the clock drawn in the title block.
+  Needs: `@NOTE` lines in the level file, each a kind and its target (a place in the map, or a letter in the background layer for an item), a check for each kind each tick, pickups (a new pool, like props but carried), and an end-of-level screen. Pickups would also serve health and, later, shield repairs and jetpack fuel.
+
 ### Enemies
+
+- **Bosses.** A boss is a machine drawn as an assembly, with its parts numbered and listed in a parts list in the corner, as the exploded view does for a body. Each part has its own hit points and a tag; some are armoured (only rockets hurt them), some are weak points that show only at moments (a vent that opens before it fires). Destroying a part takes it off: it flies away as a gib with its number, and the boss loses what it did (a gun arm, a leg, its shield generator). It's beaten when its core goes, or all its parts. Ideas:
+  - *A walker* on two or four legs, too big for doors, which breaks through walls; shoot its legs off and it falls, and its weight brings down the floor it lands on.
+  - *A crane or demolition machine* on the roof of a building, swinging a wrecking ball through the level's structure: the span rule does the rest. Cut its counterweight and it topples.
+  - *A prototype:* "REV X", a grunt revision with everything, on the top floor of the office block.
+  Needs: multi-part bodies (a body with a table of parts, each with its own box, hit points and drawing), bigger boxes than a tile for collision, and AI with phases. The exploded view's balloons and parts list (switched off for ordinary deaths) fit a boss well.
 
 - **Revisions: REV A, REV B, REV C.** An enemy's tag reads "GRUNT REV A 30". Later revisions are better built: more hit points, faster or more accurate fire, better parts. A level can mix revisions as a difficulty curve, and the tag tells you what you're facing before you fight it. Needs: a revision on each enemy in the level file, and per-revision numbers in `kinds[]` (or a multiplier table).
 
