@@ -501,6 +501,7 @@ static void draw_one(const Body *b, int sx, int sy, int frame)
     const Kind *k = &kinds[b->kind];
     const Weapon *w = &weapons[b->weapon];
     int f = b->facing, swing, hx, hy, ex, ey, dip, lean, knee, top, back_foot, front_foot;
+    int foot_y, trail;
     int ink = b->hurt > 0 ? C_LRED : k->ink;
 
     dip = b->land > 0 ? (b->land + 3) / 4 : 0;          /* 0..3 pixels */
@@ -515,9 +516,19 @@ static void draw_one(const Body *b, int sx, int sy, int frame)
         swing = b->vy < -FIX(2) ? 0 : 2;                /* rising fast: legs together */
     back_foot = sx - swing;
     front_foot = sx + swing;
+    foot_y = sy + 10;
     if (b->skid > 0) {                                  /* both feet braced, ahead of the slide */
         back_foot = sx - lean;
         front_foot = sx - lean * 4;
+    } else if (b->jet) {
+        /* Flying: the legs trail behind, swept back against the way it's going, more the
+         * faster; rising straight up, they hang together. The feet come up as they swing
+         * out, so the legs keep their length. */
+        trail = -b->vx / 64;
+        trail = CLAMP(trail, -5, 5);
+        back_foot = sx + trail - (trail > 0 ? 1 : trail < 0 ? -1 : 0);
+        front_foot = sx + trail;
+        foot_y = sy + 10 - ABS(trail) / 2;
     }
     knee = dip;                                         /* bent knees stick out forwards */
     top = sy + dip;                                     /* the body's centre, as drawn */
@@ -531,9 +542,9 @@ static void draw_one(const Body *b, int sx, int sy, int frame)
     if (b->parts & PART_ARM_BACK)
         gfx_line(sx + lean, top - 4, sx + lean - f * 2, top + 1, ink);
     if (b->parts & PART_LEG_BACK)
-        draw_leg(sx, top + 3, back_foot, sy + 10, f * knee, ink);
+        draw_leg(sx, top + 3, back_foot, foot_y, f * knee, ink);
     if (b->parts & PART_LEG_FRONT)
-        draw_leg(sx, top + 3, front_foot, sy + 10, f * knee, ink);
+        draw_leg(sx, top + 3, front_foot, foot_y, f * knee, ink);
     gfx_box(sx - 2 + lean, top - 5, 5, 8, ink);
     if (b->parts & PART_HEAD) {
         gfx_box(sx - 2 + lean, top - 10, 5, 5, ink);

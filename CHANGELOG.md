@@ -2,6 +2,13 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.7.1] - 2026-11-28
+
+### Changed
+
+- Unsupported tiles creak for 2.5 to 3.5 seconds before they fall, not a third to five sixths of a second: time to get out from under them. The collapse scenes run longer to match.
+- Flying with the jetpack, your legs trail behind you, swept back against the way you're going.
+
 ## [0.7.0] - 2026-11-28
 
 ### Added
@@ -134,6 +141,7 @@ The first playable experiment.
 - Levels as text files; the first level shows everything off.
 - Tools: scripted scenes and screenshots (`/DEMO=n /DUMP=`) from the host and DOSBox-X, a benchmark at 386 and 486 speeds (`/BENCH`), a smoke test of the real game loop, and a script to play it.
 
+[0.7.1]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.7.1
 [0.7.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.7.0
 [0.6.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.6.0
 [0.5.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.5.0

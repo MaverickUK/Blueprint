@@ -342,7 +342,10 @@ static void lose_allowance(int x, int y)
         }
 }
 
-/* Tile (x, y) starts to creak: it falls in a third to five sixths of a second. */
+/* How long a tile creaks before it falls: long enough to get out from under it. */
+#define CREAK_TICKS (TICK_HZ * 5 / 2)
+
+/* Tile (x, y) starts to creak: it falls in 2.5 to 3.5 seconds. */
 static void start_creak(int x, int y)
 {
     Cell *c = &world[y][x];
@@ -352,7 +355,7 @@ static void start_creak(int x, int y)
     c->creaking = 1;
     falling[falling_count].tx = (short)x;
     falling[falling_count].ty = (short)y;
-    falling[falling_count].ticks = (short)(TICK_HZ / 3 + rnd(TICK_HZ / 2));
+    falling[falling_count].ticks = (short)(CREAK_TICKS + rnd(TICK_HZ));
     falling_count++;
 }
 
