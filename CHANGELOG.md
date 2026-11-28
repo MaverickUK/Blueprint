@@ -2,6 +2,24 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.7.0] - 2026-11-28
+
+### Added
+
+- Glass in three thicknesses: `|` a thin pane, `G` double glazing, `H` thick glass that takes a few shots. It's drawn as panes in the opening, upright in a window and flat in a skylight, and a pane breaks all at once: every glass tile of its kind joined to the one hit shatters.
+- A background layer in the level file, after `@BACK`: the inside of buildings (a back wall), trees and lampposts outside, ceiling lights, pictures, bookcases and plants inside.
+- Furniture: tables, chairs, desks and filing cabinets, in front of the back wall. It stops bullets (cover, both ways), blasts and fire break it, and the lines of its drawing fly apart when it does. The aim line names it.
+- Level 2, an office block: a street with trees and lampposts, four floors of offices with windows of every thickness, glass partitions and a skylight, and a stairwell up the left end. `BLUEPRT /LEVEL=LEVEL2.TXT`, or `tools/run.sh 486dx2 LEVEL2.TXT`.
+- Scripted scenes in it: `office` (19), `office-inside` (20), `window` (21), `furniture` (22), `partition` (23).
+
+### Changed
+
+- Glass bears no load: shooting out a window or a glass partition no longer brings down the floor above. In level 1, the stone over the glass column now stays up when the glass goes.
+
+### Fixed
+
+- The host build drew every tile 16 pixels wide (an `unsigned long` is 64 bits on a 64-bit host), smearing it into the next: the host's screenshots had stray lines that the game never showed. Still scenes from the host and DOSBox now match byte for byte.
+
 ## [0.6.0] - 2026-11-27
 
 ### Added
@@ -116,6 +134,7 @@ The first playable experiment.
 - Levels as text files; the first level shows everything off.
 - Tools: scripted scenes and screenshots (`/DEMO=n /DUMP=`) from the host and DOSBox-X, a benchmark at 386 and 486 speeds (`/BENCH`), a smoke test of the real game loop, and a script to play it.
 
+[0.7.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.7.0
 [0.6.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.6.0
 [0.5.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.5.0
 [0.4.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.4.0

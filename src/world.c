@@ -26,12 +26,16 @@ const Material materials[M_COUNT] = {
         {0x88, 0x11, 0x22, 0x44, 0x88, 0x11, 0x22, 0x44}},      /* diagonal */
     {"wood",     'W', C_LBLUE,   C_WHITE,   24,  1,  3, MF_SOLID | MF_BURNS,
         {0xFF, 0x00, 0x08, 0x00, 0xFF, 0x00, 0x40, 0x00}},      /* planks */
-    {"glass",    'G', C_LCYAN,   C_LCYAN,    4,  1,  1, MF_SOLID,
-        {0x80, 0x40, 0x20, 0x10, 0x00, 0x00, 0x00, 0x00}},      /* a glint */
+    {"glass",    'G', C_LCYAN,   C_LCYAN,    4,  1,  1, MF_SOLID | MF_PANE | MF_NOEDGE,
+        {0x24}},                                                /* double glazed: two panes */
     {"door",     'D', C_YELLOW,  C_YELLOW,  90,  2,  2, MF_SOLID | MF_DOOR,
         {0x00, 0x44, 0x44, 0x44, 0x44, 0x44, 0x44, 0x00}},      /* yellow: shoot it */
     {"canister", 'C', C_LGREEN,  C_LGREEN,   6,  1,  1, MF_SOLID | MF_GAS | MF_NOEDGE,
         {0x3C, 0x42, 0x81, 0x99, 0x99, 0x81, 0x42, 0x3C}},      /* a round tank */
+    {"pane",     '|', C_LCYAN,   C_LCYAN,    1,  1,  1, MF_SOLID | MF_PANE | MF_NOEDGE,
+        {0x10}},                                                /* one thin pane */
+    {"thick glass", 'H', C_LCYAN, C_WHITE,  30,  2,  1, MF_SOLID | MF_PANE | MF_NOEDGE,
+        {0x38}},                                                /* laminated: three thick */
 };
 
 /* Cracks over a damaged tile: past a third gone, then past two thirds. */
@@ -45,6 +49,11 @@ int world_w, world_h;
 Spawn spawns[MAX_SPAWNS];
 int spawn_count;
 LevelInfo level_info;
+unsigned char backdrop[MAX_MAP_H][MAX_MAP_W];
+unsigned world_version;
+static int any_inside;                                  /* the level has back walls at all */
+static unsigned char inside[MAX_MAP_H][MAX_MAP_W];     /* inside a building: its back wall shows */
+static unsigned char inside_gfx[64];                    /* the back wall: paper, finely dotted */
 WorldView world_view;
 
 static Cell original[MAX_MAP_H][MAX_MAP_W];         /* the level as loaded */
@@ -77,17 +86,47 @@ static void activate(int tx, int ty)
     if (ty > act_y1) act_y1 = ty;
 }
 
+/* Glass, as on a section drawing: its panes as fine lines across the opening, with the
+ * paper showing either side. Upright in a window (a wall above and below it); flat in a
+ * skylight (air above and below, walls either side). Damaged, the lines break up. */
+static void make_pane_gfx(int m, int stage, int e, unsigned char *p)
+{
+    const Material *mat = &materials[m];
+    int row, bit, along, across, col;
+    int flat = (e & EDGE_UP) && (e & EDGE_DOWN) && !((e & EDGE_LEFT) && (e & EDGE_RIGHT));
+
+    for (row = 0; row < 8; row++)
+        for (bit = 0; bit < 8; bit++) {
+            across = flat ? row : bit;          /* which line of panes */
+            along = flat ? bit : row;           /* how far along it */
+            col = (row == 0 && bit == 0) ? C_LBLUE : C_BLUE;
+            if ((mat->pattern[0] & (0x80 >> across))
+                    && !(stage == 1 && along % 4 == 3) && !(stage == 2 && along % 2 == 1))
+                col = (across == 3 || across == 4) && mat->detail != mat->colour
+                    ? mat->detail : mat->colour;
+            *p++ = (unsigned char)col;
+        }
+}
+
 static void make_tile_gfx(void)
 {
     int m, stage, e, row, bit, edge, col;
     const Material *mat;
     unsigned char *p, mask;
 
+    for (row = 0; row < 8; row++)               /* the back wall: dots every 4 pixels */
+        for (bit = 0; bit < 8; bit++)
+            inside_gfx[row * 8 + bit] = (unsigned char)(row % 4 == 0 && bit % 4 == 0 ? C_LBLUE : C_BLUE);
+
     for (m = 0; m < M_COUNT; m++) {
         mat = &materials[m];
         for (stage = 0; stage < 3; stage++) {
             for (e = 0; e < 16; e++) {
                 p = tile_gfx[m][stage][e];
+                if (mat->flags & MF_PANE) {
+                    make_pane_gfx(m, stage, e, p);
+                    continue;
+                }
                 for (row = 0; row < 8; row++) {
                     for (bit = 0; bit < 8; bit++) {
                         mask = (unsigned char)(0x80 >> bit);
@@ -175,6 +214,10 @@ static void set_edges_around(int tx, int ty)
 
 #define NO_REACH 255
 
+/* Does material m bear loads? Solid, but not glass: a window holds nothing up, and nothing
+ * holds it up but its frame, so it never falls; it can only be broken. */
+#define BEARS(m) ((materials[m].flags & (MF_SOLID | MF_PANE)) == MF_SOLID)
+
 static unsigned char reach[MAX_MAP_H][MAX_MAP_W];      /* as worked out last; NO_REACH: none */
 static unsigned char built[MAX_MAP_H][MAX_MAP_W];      /* the reach when the level loaded */
 static unsigned char damaged[MAX_MAP_H][MAX_MAP_W];    /* something it relied on has broken */
@@ -221,7 +264,7 @@ static void find_reach(int unlimited)
                 ny = y + dy[i];
                 if (nx < 0 || ny < 0 || nx >= world_w || ny >= world_h)
                     continue;
-                if (!(materials[world[ny][nx].mat].flags & MF_SOLID))
+                if (!BEARS(world[ny][nx].mat))
                     continue;
                 nd = i == 0 ? d : d + 1;        /* resting on top is free, and needs no span */
                 if (nd >= reach[ny][nx] || (i != 0 && nd > allowed(nx, ny, unlimited)))
@@ -253,7 +296,7 @@ static void as_built(void)
     find_reach(1);
     for (y = 0; y < world_h; y++)
         for (x = 0; x < world_w; x++)
-            if ((materials[world[y][x].mat].flags & MF_SOLID) && reach[y][x] == NO_REACH)
+            if (BEARS(world[y][x].mat) && reach[y][x] == NO_REACH)
                 world[y][x].anchor = 1;
     find_reach(1);
     memcpy(built, reach, sizeof built);
@@ -266,9 +309,9 @@ static int over_span(int x, int y)
 {
     int m = world[y][x].mat;
 
-    if (!(materials[m].flags & MF_SOLID) || built[y][x] <= materials[m].span)
+    if (!BEARS(m) || built[y][x] <= materials[m].span)
         return 0;
-    return !(y + 1 < world_h && (materials[world[y + 1][x].mat].flags & MF_SOLID)
+    return !(y + 1 < world_h && BEARS(world[y + 1][x].mat)
              && built[y + 1][x] == built[y][x]);
 }
 
@@ -304,7 +347,7 @@ static void start_creak(int x, int y)
 {
     Cell *c = &world[y][x];
 
-    if (!(materials[c->mat].flags & MF_SOLID) || c->creaking || falling_count >= MAX_FALLING)
+    if (!BEARS(c->mat) || c->creaking || falling_count >= MAX_FALLING)
         return;
     c->creaking = 1;
     falling[falling_count].tx = (short)x;
@@ -319,6 +362,7 @@ static void check_support(void)
     int x, y, changed;
 
     memcpy(before, reach, sizeof before);
+    world_version++;
     do {                        /* losing an allowance can lengthen other reaches: repeat */
         find_reach(0);
         changed = 0;
@@ -331,7 +375,7 @@ static void check_support(void)
     } while (changed);
     for (y = 0; y < world_h; y++)
         for (x = 0; x < world_w; x++) {
-            if (!(materials[world[y][x].mat].flags & MF_SOLID))
+            if (!BEARS(world[y][x].mat))
                 continue;
             if (reach[y][x] == NO_REACH)
                 start_creak(x, y);
@@ -345,7 +389,7 @@ static void check_support(void)
 /* Does solid tile (x, y) only rest on the one below, at the same reach? */
 static int resting(int x, int y)
 {
-    return y + 1 < world_h && (materials[world[y + 1][x].mat].flags & MF_SOLID)
+    return y + 1 < world_h && BEARS(world[y + 1][x].mat)
         && reach[y + 1][x] == reach[y][x];
 }
 
@@ -356,7 +400,7 @@ int world_stressed(int tx, int ty)
     if (tx < 0 || ty < 0 || tx >= world_w || ty >= world_h || !damaged[ty][tx])
         return 0;
     m = world[ty][tx].mat;
-    if (!(materials[m].flags & MF_SOLID) || reach[ty][tx] == 0 || reach[ty][tx] == NO_REACH
+    if (!BEARS(m) || reach[ty][tx] == 0 || reach[ty][tx] == NO_REACH
             || resting(tx, ty))
         return 0;
     return reach[ty][tx] >= MAX(materials[m].span, built[ty][tx]);
@@ -365,7 +409,7 @@ int world_stressed(int tx, int ty)
 /* Holds something up: solid, and supported, but not where the support comes from. */
 static int in_span(int x, int y)
 {
-    return x >= 0 && x < world_w && (materials[world[y][x].mat].flags & MF_SOLID)
+    return x >= 0 && x < world_w && BEARS(world[y][x].mat)
         && reach[y][x] != 0 && reach[y][x] != NO_REACH;
 }
 
@@ -375,7 +419,7 @@ void world_stand(int px, int py)
 
     if (!any_damaged || tx < 0 || ty < 0 || tx >= world_w || ty >= world_h)
         return;
-    if (!(materials[world[ty][tx].mat].flags & MF_SOLID))
+    if (!BEARS(world[ty][tx].mat))
         return;
     while (resting(tx, ty))                     /* down to what bears the weight */
         ty++;
@@ -403,6 +447,7 @@ static void remove_tile(int tx, int ty)
     c->anchor = 0;
     set_edges_around(tx, ty);
     structure_changed = 1;
+    world_version++;
     /* Whatever was beside it is damaged now. */
     if (ty > 0) damaged[ty - 1][tx] = 1;
     if (ty < world_h - 1) damaged[ty + 1][tx] = 1;
@@ -486,11 +531,30 @@ static void read_info(char *line)
     }
 }
 
+/* A row of the background layer: ':' is inside a building (its back wall shows), and any
+ * other character but '.' is something drawn there (see prop.c), which counts as inside
+ * if what's to its left is. */
+static void read_back(const char *line, int y)
+{
+    int x, len = (int)strcspn(line, "\r\n");
+
+    if (y >= MAX_MAP_H)
+        return;
+    for (x = 0; x < len && x < MAX_MAP_W; x++) {
+        if (line[x] == ':')
+            inside[y][x] = any_inside = 1;
+        else if (line[x] != '.' && line[x] != ' ') {
+            backdrop[y][x] = (unsigned char)line[x];
+            inside[y][x] = x > 0 && inside[y][x - 1];
+        }
+    }
+}
+
 int world_load(const char *path)
 {
     FILE *f;
     char line[512];
-    int x, y = 0, len, m;
+    int x, y = 0, len, m, back = -1;
 
     f = fopen(path, "r");
     if (f == 0) {
@@ -498,14 +562,25 @@ int world_load(const char *path)
         return 0;
     }
     memset(original, 0, sizeof original);
+    memset(backdrop, 0, sizeof backdrop);
+    memset(inside, 0, sizeof inside);
+    any_inside = 0;
     world_w = 0;
     spawn_count = 0;
     memset(&level_info, 0, sizeof level_info);
     while (fgets(line, sizeof line, f) != 0 && y < MAX_MAP_H) {
         if (line[0] == ';')                 /* a comment */
             continue;
+        if (strncmp(line, "@BACK", 5) == 0) {   /* from here on, the background layer */
+            back = 0;
+            continue;
+        }
         if (line[0] == '@') {               /* the title block */
             read_info(line + 1);
+            continue;
+        }
+        if (back >= 0) {
+            read_back(line, back++);
             continue;
         }
         len = (int)strcspn(line, "\r\n");
@@ -556,6 +631,7 @@ void world_reset(void)
         for (x = 0; x < world_w; x++)
             set_edges(x, y);
     as_built();
+    world_version++;
     memset(damaged, 0, sizeof damaged);
     any_damaged = 0;
     act_x0 = 1;
@@ -649,12 +725,13 @@ static void release_gas(int tx, int ty)
     world_add_gas(tx, ty + 1, 120);
 }
 
-/* The door tiles touching (tx, ty), found by a flood fill; returns how many. */
+/* The tiles of the same material joined to (tx, ty) (a door, or a pane of glass), found by
+ * a flood fill; returns how many. */
 #define MAX_DOOR 64
-static int door_tiles(int tx, int ty, int *xs, int *ys)
+static int joined_tiles(int tx, int ty, int *xs, int *ys)
 {
     static unsigned char seen[MAX_MAP_H][MAX_MAP_W];
-    int n = 0, head = 0, i, x, y, nx, ny;
+    int n = 0, head = 0, i, x, y, nx, ny, m = world[ty][tx].mat;
     static const int dx[4] = {1, -1, 0, 0}, dy[4] = {0, 0, 1, -1};
 
     xs[n] = tx; ys[n] = ty; n++;
@@ -665,7 +742,7 @@ static int door_tiles(int tx, int ty, int *xs, int *ys)
             nx = x + dx[i]; ny = y + dy[i];
             if (nx < 0 || ny < 0 || nx >= world_w || ny >= world_h || seen[ny][nx])
                 continue;
-            if (materials[world[ny][nx].mat].flags & MF_DOOR) {
+            if (world[ny][nx].mat == m) {
                 seen[ny][nx] = 1;
                 xs[n] = nx; ys[n] = ny; n++;
             }
@@ -696,19 +773,31 @@ static void break_door(int n, const int *xs, const int *ys, int ivx, int ivy)
     }
 }
 
+/* A pane of glass shatters, all of it at once: shards fly the way the hit was going, and
+ * fall glittering. */
+static void shatter_pane(int n, const int *xs, const int *ys, int dvx, int dvy)
+{
+    int i, k;
+
+    for (i = 0; i < n; i++) {
+        for (k = 0; k < 7; k++)
+            particle_spawn(P_SPARK, FIX(xs[i] * TILE + rnd(TILE)), FIX(ys[i] * TILE + rnd(TILE)),
+                           dvx / 3 + rnd_pm(320), dvy / 3 - rnd(200), 25 + rnd(30),
+                           rnd(2) ? C_WHITE : C_LCYAN);
+        for (k = 0; k < 2; k++)
+            particle_spawn(P_DEBRIS, FIX(xs[i] * TILE + rnd(TILE)), FIX(ys[i] * TILE + rnd(TILE)),
+                           dvx / 6 + rnd_pm(256), -rnd(256), 90 + rnd(60), C_LCYAN);
+        remove_tile(xs[i], ys[i]);
+    }
+}
+
 /* (dvx, dvy): which way the pieces go. */
 static void destroy_tile(int tx, int ty, int dvx, int dvy)
 {
     Cell *c = &world[ty][tx];
     int m = c->mat, burning = c->fire, i;
 
-    debris(tx, ty, m == M_GLASS ? 3 : 6, dvx, dvy);
-    if (m == M_GLASS) {                         /* shards */
-        for (i = 0; i < 8; i++)
-            particle_spawn(P_SPARK, FIX(tx * TILE + rnd(TILE)), FIX(ty * TILE + rnd(TILE)),
-                           dvx / 3 + rnd_pm(256), dvy / 3 + rnd_pm(256), 20 + rnd(20),
-                           rnd(2) ? C_WHITE : C_LCYAN);
-    }
+    debris(tx, ty, 6, dvx, dvy);
     for (i = 0; i < 2; i++)
         particle_spawn(P_SMOKE, FIX(tx * TILE + rnd(TILE)), FIX(ty * TILE + rnd(TILE)),
                        rnd_pm(64), -rnd(64), 30 + rnd(30), 0);
@@ -743,9 +832,11 @@ int world_damage(int tx, int ty, int dmg, int kind, int ivx, int ivy)
     dvx = kind == DMG_BULLET ? -ivx : ivx;
     dvy = kind == DMG_BULLET ? -ivy : ivy;
 
-    if (m->flags & MF_DOOR) {                   /* the whole door takes the damage */
-        n = door_tiles(tx, ty, xs, ys);
-        if (eff >= c->hp) {
+    if (m->flags & (MF_DOOR | MF_PANE)) {       /* the whole door, or pane, takes the damage */
+        n = joined_tiles(tx, ty, xs, ys);
+        if (eff >= c->hp && (m->flags & MF_PANE)) {
+            shatter_pane(n, xs, ys, ivx, ivy);   /* shards fly on, the way the hit went */
+        } else if (eff >= c->hp) {
             break_door(n, xs, ys, ivx, ivy);
         } else {
             for (i = 0; i < n; i++)
@@ -1043,13 +1134,26 @@ static void draw_creak(int sx, int sy)
     }
 }
 
+void world_draw_paper(int camx, int camy)
+{
+    int tx, ty, tx0 = camx >> 3, ty0 = camy >> 3;
+    int ox = -(camx & 7), oy = -(camy & 7);
+
+    draw_paper(camx, camy);
+    if (!any_inside)
+        return;
+    for (ty = MAX(ty0, 0); ty <= ty0 + SCREEN_H / TILE && ty < world_h; ty++)
+        for (tx = MAX(tx0, 0); tx <= tx0 + SCREEN_W / TILE && tx < world_w; tx++)
+            if (inside[ty][tx] && world[ty][tx].mat == M_EMPTY)
+                gfx_tile(ox + (tx - tx0) * TILE, oy + (ty - ty0) * TILE, inside_gfx);
+}
+
 void world_draw(int camx, int camy, int frame)
 {
     int tx, ty, tx0 = camx >> 3, ty0 = camy >> 3, sx, sy, stage, k;
     int ox = -(camx & 7), oy = -(camy & 7);
     const Cell *c;
 
-    draw_paper(camx, camy);
     world_view.gas = 0;
     world_view.creaking = 0;
     /* Empty tiles aren't drawn: the paper is already there. */

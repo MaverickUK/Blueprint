@@ -18,7 +18,7 @@ source tools/dosbox.sh
 bench() { # name cputype cycles
     local work
     work=$(mktemp -d)
-    cp build/BLUEPRT.EXE build/DOS32A.EXE levels/LEVEL1.TXT "$work/"
+    cp build/BLUEPRT.EXE build/DOS32A.EXE levels/*.TXT "$work/"
     cat > "$work/bench.conf" <<CONF
 [sdl]
 output=surface

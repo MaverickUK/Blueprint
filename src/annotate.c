@@ -8,6 +8,7 @@
 #include "body.h"
 #include "weapon.h"
 #include "annotate.h"
+#include "prop.h"
 
 static int exploded_view = 0;   /* 1 to show exploded views; off until it's reworked */
 #define VIEW_TICKS (3 * TICK_HZ)   /* how long an exploded view shows */
@@ -117,7 +118,7 @@ static void draw_aim(int camx, int camy)
 {
     const Weapon *w = &weapons[player->weapon];
     int reach = 5 + w->gun_len, mx, my, d, px = 0, py = 0, hit = 0, tx, ty, ex, ey, sp, len;
-    int weak, i, nearby_count = 0;
+    int weak, i, nearby_count = 0, prop = 0;
     const Body *b, *nearby[MAX_NEARBY];
     const Material *m;
     char buf[32];
@@ -192,6 +193,8 @@ static void draw_aim(int camx, int camy)
                     break;
                 }
             }
+            if (!hit && (prop = prop_at(px, py)) != 0)
+                hit = 3;                        /* furniture */
         }
         gfx_dashed_line(mx - camx, my - camy, px - camx, py - camy, C_YELLOW, 2, 2);
         if (!hit)
@@ -205,6 +208,11 @@ static void draw_aim(int camx, int camy)
     ty = py >> 3;
     if (tx < 0 || ty < 0 || tx >= world_w || ty >= world_h)
         return;                                 /* off the map (solid, but nothing to say) */
+    if (hit == 3) {                             /* furniture, and how much is left of it */
+        prop_label(prop - 1, buf);
+        label(ex + 4, ey - 9, buf, prop_weak(prop - 1) ? C_LRED : C_WHITE);
+        return;
+    }
     if (hit == 1) {                             /* what's there, and how much is left */
         m = &materials[world[ty][tx].mat];
         if (m->armour == 0)
@@ -353,17 +361,23 @@ static void draw_dim(const Dim *d, int camx, int camy, const char *text)
     }
 }
 
-static void draw_dims(int camx, int camy)
+/* The dimensions chosen for the tiles on screen, kept until the screen moves onto other
+ * tiles or the structure changes (world_version): finding them is a scan of every tile on
+ * the screen, too dear to do every frame on a 386. Boxes are in world pixels. */
+static Dim chosen[MAX_DIMS];
+static int chosen_count;
+static int chosen_at[4] = {-1, -1, -1, -1};
+static unsigned chosen_version;
+
+static void choose_dims(int tx0, int ty0, int tx1, int ty1)
 {
     char buf[16];
-    int i, j, n = 0, best, w, clash;
+    int i, j, best, w, clash;
     Dim *d, tmp;
-    Dim *shown[MAX_DIMS];
 
-    /* The tiles wholly on screen, below the HUD. */
-    find_dims((camx + TILE - 1) / TILE, (camy + 9 + TILE - 1) / TILE,
-              (camx + SCREEN_W) / TILE - 1, (camy + SCREEN_H) / TILE - 1);
-    while (n < MAX_DIMS && dim_count > 0) {
+    find_dims(tx0, ty0, tx1, ty1);
+    chosen_count = 0;
+    while (chosen_count < MAX_DIMS && dim_count > 0) {
         best = 0;           /* spans in danger first, then the longest: ties to the first found */
         for (i = 1; i < dim_count; i++)
             if (dims[i].danger > dims[best].danger
@@ -371,30 +385,48 @@ static void draw_dims(int camx, int camy)
                 best = i;
         tmp = dims[best];
         dims[best] = dims[--dim_count];
-        dims[dim_count] = tmp;
-        d = &dims[dim_count];                   /* moved past the end: kept, not looked at again */
+        d = &tmp;
         measure(buf, d->len * TILE);
         w = gfx_text_width(buf);
         if (d->edge == EDGE_DOWN) {
-            d->x0 = d->tx * TILE - camx;
-            d->x1 = (d->tx + d->len) * TILE - camx;
-            d->y0 = (d->ty + 1) * TILE - camy;
+            d->x0 = d->tx * TILE;
+            d->x1 = (d->tx + d->len) * TILE;
+            d->y0 = (d->ty + 1) * TILE;
             d->y1 = d->y0 + 8;
         } else {
-            d->x0 = (d->edge == EDGE_LEFT ? d->tx * TILE - 5 : (d->tx + 1) * TILE + 4) - camx - w / 2 - 1;
+            d->x0 = (d->edge == EDGE_LEFT ? d->tx * TILE - 5 : (d->tx + 1) * TILE + 4) - w / 2 - 1;
             d->x1 = d->x0 + w + 2;
-            d->y0 = d->ty * TILE - camy;
-            d->y1 = (d->ty + d->len) * TILE - camy;
+            d->y0 = d->ty * TILE;
+            d->y1 = (d->ty + d->len) * TILE;
         }
         clash = 0;
-        for (j = 0; j < n; j++)
-            if (d->x0 < shown[j]->x1 && shown[j]->x0 < d->x1
-                    && d->y0 < shown[j]->y1 && shown[j]->y0 < d->y1)
+        for (j = 0; j < chosen_count; j++)
+            if (d->x0 < chosen[j].x1 && chosen[j].x0 < d->x1
+                    && d->y0 < chosen[j].y1 && chosen[j].y0 < d->y1)
                 clash = 1;
-        if (clash)
-            continue;
-        shown[n++] = d;
-        draw_dim(d, camx, camy, buf);
+        if (!clash)
+            chosen[chosen_count++] = *d;
+    }
+}
+
+static void draw_dims(int camx, int camy)
+{
+    char buf[16];
+    int i, at[4];
+
+    /* The tiles wholly on screen, below the HUD. */
+    at[0] = (camx + TILE - 1) / TILE;
+    at[1] = (camy + 9 + TILE - 1) / TILE;
+    at[2] = (camx + SCREEN_W) / TILE - 1;
+    at[3] = (camy + SCREEN_H) / TILE - 1;
+    if (memcmp(at, chosen_at, sizeof at) != 0 || chosen_version != world_version) {
+        choose_dims(at[0], at[1], at[2], at[3]);
+        memcpy(chosen_at, at, sizeof at);
+        chosen_version = world_version;
+    }
+    for (i = 0; i < chosen_count; i++) {
+        measure(buf, chosen[i].len * TILE);
+        draw_dim(&chosen[i], camx, camy, buf);
     }
 }
 

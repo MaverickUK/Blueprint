@@ -10,6 +10,7 @@
 #include "body.h"
 #include "weapon.h"
 #include "annotate.h"
+#include "prop.h"
 #include "game.h"
 
 int cam_x, cam_y;
@@ -38,6 +39,7 @@ static void spawn_everyone(void)
     projs_clear();
     fx_clear();
     annotate_clear();
+    props_reset();
     start_tx = 2;
     start_ty = 2;
     for (i = 0; i < spawn_count; i++) {
@@ -148,6 +150,7 @@ void game_tick(const Input *in)
     projs_update();
     particles_update();
     gibs_update();
+    props_update();
     world_update();
     fx_update();
     annotate_update();
@@ -281,7 +284,10 @@ void game_render(void)
         cx += vrnd_pm(fx_shake);
         cy += vrnd_pm(fx_shake);
     }
-    world_draw(cx, cy, (int)game_ticks);         /* the paper first, then the tiles */
+    world_draw_paper(cx, cy);                   /* the paper, the background, the tiles */
+    props_draw(cx, cy, 0, (int)game_ticks);
+    world_draw(cx, cy, (int)game_ticks);
+    props_draw(cx, cy, 1, (int)game_ticks);     /* furniture in front of the walls */
     gibs_draw(cx, cy, (int)game_ticks);
     bodies_draw(cx, cy, (int)game_ticks);
     projs_draw(cx, cy, (int)game_ticks);

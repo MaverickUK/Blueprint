@@ -31,11 +31,11 @@ export INCLUDE := $(WATCOM)/h
 # don't belong in interrupt handlers); -w4: all warnings; -zq: quiet.
 CFLAGS = -bt=dos -mf -3r -ox -s -w4 -zq
 
-SRC = main.c common.c gfx.c world.c particle.c gib.c fx.c body.c weapon.c annotate.c game.c demo.c plat_dos.c
+SRC = main.c common.c gfx.c world.c particle.c gib.c fx.c body.c weapon.c prop.c annotate.c game.c demo.c plat_dos.c
 OBJ = $(patsubst %.c,build/%.obj,$(SRC)) build/planes.obj
 HDR = $(wildcard src/*.h)
 
-all: build/BLUEPRT.EXE build/DOS32A.EXE build/LEVEL1.TXT
+all: build/BLUEPRT.EXE build/DOS32A.EXE build/LEVEL1.TXT build/LEVEL2.TXT
 
 # system dos4g: a DOS/4G-style ("LE") program; DOS/32A runs those and is quicker to start.
 build/BLUEPRT.EXE: $(OBJ)
@@ -51,7 +51,7 @@ build/%.obj: src/%.asm | build
 build/DOS32A.EXE: | build
 	cp $(WATCOM)/binw/dos32a.exe $@
 
-build/LEVEL1.TXT: levels/LEVEL1.TXT | build
+build/%.TXT: levels/%.TXT | build
 	cp $< $@
 
 build:

@@ -6,6 +6,7 @@
 #include "gib.h"
 #include "body.h"
 #include "fx.h"
+#include "prop.h"
 
 #define MAX_FLASHES 12
 typedef struct { int x, y, r, life, max; } Flash;
@@ -66,6 +67,7 @@ void fx_explode(int x, int y, int radius, int damage, int force, int sparks)
         }
     }
     bodies_blast(x, y, radius, damage, force);
+    props_blast(x, y, radius, damage);
     gibs_push(x, y, radius * 2, force);
 
     for (i = 0; i < sparks; i++) {

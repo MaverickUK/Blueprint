@@ -9,6 +9,7 @@ It's a 32-bit protected-mode program (Open Watcom C, the DOS/32A extender) for a
 | ![A grenade lobbed onto a platform: its arc, dotted](docs/img/grenade.png) | ![Two pistol shots cut a balcony loose: it creaks, then falls](docs/img/collapse.png) |
 | ![Gas from a canister, lit with the flamer](docs/img/gas-fire.png) | ![A rocket through the house's wall brings the house down](docs/img/rocket-after.png) |
 | ![The level's title block, as the level starts](docs/img/title.png) | ![Flying with the jetpack](docs/img/jetpack.png) |
+| ![Inside the office block: desks, chairs, lights and pictures](docs/img/office.png) | ![A desk shot to pieces](docs/img/furniture.png) |
 
 ## Playing
 
@@ -26,6 +27,8 @@ It's a 32-bit protected-mode program (Open Watcom C, the DOS/32A extender) for a
 
 Every shot pushes you back, so weapons handle differently: the shotgun fired at the floor lifts you, and a rocket at your feet is a jump (it costs a quarter of the damage it does to anyone else). In the first level: shoot the glass, shoot out the balcony's support and drop it on the grunt below, shoot the house's door until it bursts, let the gas out of a canister and light it, burn the wooden bridge, and blast through the steel wall with rockets (nothing else dents it).
 
+There are two levels: the first (`LEVEL1.TXT`) is a test range, and the second (`LEVEL2.TXT`) an office block, four floors of furniture and windows to shoot to pieces, with a stairwell up the left end: `BLUEPRT /LEVEL=LEVEL2.TXT`, or `tools/run.sh 486dx2 LEVEL2.TXT`.
+
 Levels are text files, one character a tile, with `@` lines at the top for the title block that shows as the level starts (its title, drawing number, scale and so on): see the key at the top of [levels/LEVEL1.TXT](levels/LEVEL1.TXT). `BLUEPRT /LEVEL=MINE.TXT` plays another.
 
 ## Building
@@ -33,11 +36,11 @@ Levels are text files, one character a tile, with `@` lines at the top for the t
 You need [Open Watcom v2](https://github.com/open-watcom/open-watcom-v2) (unpacked in `~/opt/openwatcom`, or say where with `WATCOM=`), GNU make (`mingw32-make` on Windows), and [DOSBox-X](https://dosbox-x.com) to run it.
 
 ```sh
-make                # build/BLUEPRT.EXE, with DOS32A.EXE and LEVEL1.TXT next to it
+make                # build/BLUEPRT.EXE, with DOS32A.EXE and the levels next to it
 tools/run.sh        # play it in DOSBox-X, as a 486DX2-66 (or: tools/run.sh 386)
 ```
 
-On a real PC, copy `BLUEPRT.EXE`, `DOS32A.EXE` and `LEVEL1.TXT` to one directory and run `DOS32A BLUEPRT`. It needs an EGA or VGA, and a mouse driver for aiming (without one, you aim straight ahead).
+On a real PC, copy `BLUEPRT.EXE`, `DOS32A.EXE` and the `LEVEL*.TXT` files to one directory and run `DOS32A BLUEPRT`. It needs an EGA or VGA, and a mouse driver for aiming (without one, you aim straight ahead).
 
 ## Tools
 

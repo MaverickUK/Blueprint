@@ -3,6 +3,7 @@
 #
 #   tools/run.sh             a 486DX2-66
 #   tools/run.sh 386         a 386DX-33      (also: 486 for a 486DX-33, fast for flat out)
+#   tools/run.sh 486dx2 LEVEL2.TXT           another level
 #
 # Click in the window to give it the mouse (Ctrl+F10 to let go). A/D or the arrows walk,
 # W, Up or Space jump, the mouse aims and its left button (or Ctrl) fires, 1-5 change
@@ -22,7 +23,8 @@ case "${1:-486dx2}" in
 esac
 
 work=$(mktemp -d)
-cp build/BLUEPRT.EXE build/DOS32A.EXE levels/LEVEL1.TXT "$work/"
+cp build/BLUEPRT.EXE build/DOS32A.EXE levels/*.TXT "$work/"
+level=${2:-LEVEL1.TXT}
 cat > "$work/run.conf" <<CONF
 [sdl]
 autolock=true
@@ -39,7 +41,7 @@ cycles=$cycles
 [autoexec]
 mount c "$(hostpath "$work")"
 c:
-DOS32A BLUEPRT
+DOS32A BLUEPRT /LEVEL=$level
 exit
 CONF
 "$DOSBOX" -conf "$(hostpath "$work/run.conf")"

@@ -1,4 +1,5 @@
-/* demo.c: the scripted scenes. Tile positions are in levels/LEVEL1.TXT. */
+/* demo.c: the scripted scenes. Tile positions are in levels/LEVEL1.TXT, or LEVEL2.TXT for
+ * the scenes that load it. */
 #include <string.h>
 #include "common.h"
 #include "world.h"
@@ -20,6 +21,7 @@ typedef struct {
     int title;              /* 1: show the title block (the other scenes hide it) */
     int move, turn_at;      /* walk this way (-1, 1) from the start; from turn_at, the other */
     int jump_from, jump_to, jump2_from, jump2_to;           /* hold jump: twice is a jetpack */
+    const char *level;      /* a level to load first; 0: the one already loaded */
 } Demo;
 
 static const Demo demos[DEMO_COUNT] = {
@@ -48,6 +50,17 @@ static const Demo demos[DEMO_COUNT] = {
     {"landing",      7, 30, W_PISTOL,     100, 230,   0,   0,  LANDING_TICKS,
                     0, 0, 0, 0, 0,                  0,  0,  0,   2,  8,  18,  34},
     {"span",        52, 30, W_MACHINEGUN, 452, 245,   5,  40,  95},
+    /* In LEVEL2.TXT, the office block. */
+    {"office",      20, 45, W_PISTOL,     214, 352,   0,   0,  30,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL2.TXT"},
+    {"office-inside", 40, 37, W_PISTOL,   600, 280,   0,   0,  20,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL2.TXT"},
+    {"window",      88, 29, W_PISTOL,     764, 212,   5,   6,  26,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL2.TXT"},
+    {"furniture",   38, 29, W_MACHINEGUN, 372, 228,   5,  75,  80,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL2.TXT"},
+    {"partition",   52, 29, W_ROCKET,     484, 220,   5,   6,  30,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL2.TXT"},
 };
 
 const char *demo_name(int n)
@@ -62,6 +75,8 @@ int demo_start(int n)
     if (n < 0 || n >= DEMO_COUNT)
         return 0;
     d = &demos[n];
+    if (d->level != 0 && !game_init(d->level))
+        return 0;
     rnd_seed(1234);
     game_restart();
     game_put_player(d->tx, d->ty, d->weapon);

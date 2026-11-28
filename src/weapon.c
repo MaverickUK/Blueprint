@@ -6,6 +6,7 @@
 #include "fx.h"
 #include "body.h"
 #include "weapon.h"
+#include "prop.h"
 
 /*  name           cool pel spread speed           var  dmg recoil proj         life knock shells len thick */
 const Weapon weapons[WEAPON_COUNT] = {
@@ -126,6 +127,23 @@ static void hit_body(Proj *p, Body *b)
     }
 }
 
+/* A projectile reaching furniture n; (sx, sy) is the step it was taking. */
+static void hit_prop(Proj *p, int n, int sx, int sy)
+{
+    switch (p->kind) {
+    case PROJ_BULLET:
+        prop_damage(n, p->damage, p->vx, p->vy);
+        fx_sparks(p->x - sx, p->y - sy, -sx / 2, -sy / 2, 2, C_YELLOW);
+        break;
+    case PROJ_ROCKET:
+        fx_explode(p->x - sx, p->y - sy, 30, p->damage, FIX(5), 40);
+        break;
+    case PROJ_FLAME:
+        prop_ignite(n);
+        break;
+    }
+}
+
 /* A grenade: falls, bounces off walls and floors (each axis on its own, like a particle;
  * it's never faster than 6 px/tick, less than a tile, so it can't pass through one), and
  * goes off when its fuse runs out or it meets an enemy. Returns 0 when it has gone off. */
@@ -162,7 +180,7 @@ static int update_grenade(Proj *p)
 /* Moves one projectile; returns 0 when it's done with. */
 static int update_one(Proj *p)
 {
-    int steps, sx, sy, i, px, py;
+    int steps, sx, sy, i, px, py, n;
     Body *b;
 
     if (p->kind == PROJ_GRENADE)
@@ -198,6 +216,11 @@ static int update_one(Proj *p)
         b = body_at(p->x, p->y, p->team);
         if (b != 0) {
             hit_body(p, b);
+            return 0;
+        }
+        n = prop_at(px, py);
+        if (n != 0) {                           /* furniture: it takes the hit */
+            hit_prop(p, n - 1, sx, sy);
             return 0;
         }
         if (p->kind == PROJ_FLAME && world_fire_px(px, py) == 0)

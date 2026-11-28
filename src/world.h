@@ -14,7 +14,7 @@
 
 enum {
     M_EMPTY, M_BEDROCK, M_STEEL, M_STONE, M_BRICK, M_WOOD, M_GLASS, M_DOOR, M_CANISTER,
-    M_COUNT
+    M_PANE, M_THICK_GLASS, M_COUNT
 };
 
 #define MF_SOLID  1
@@ -22,6 +22,7 @@ enum {
 #define MF_DOOR   4     /* all the door tiles that touch share damage, and break as one */
 #define MF_GAS    8     /* lets out gas when broken */
 #define MF_NOEDGE 16    /* drawn without an outline (a canister is round) */
+#define MF_PANE   32    /* glass: drawn as panes, and the whole pane shatters at once */
 
 typedef struct {
     const char *name;
@@ -31,7 +32,8 @@ typedef struct {
     unsigned char armour;           /* 0: indestructible; else bullet and blast damage / armour */
     unsigned char span;             /* how many tiles it reaches out (or hangs down) from support */
     unsigned char flags;
-    unsigned char pattern[8];       /* 8x8 bits: 1 is the detail colour */
+    unsigned char pattern[8];       /* 8x8 bits: 1 is the detail colour; for glass, pattern[0]
+                                     * is which of the 8 columns (or rows) are its panes */
 } Material;
 
 extern const Material materials[M_COUNT];
@@ -106,7 +108,16 @@ void world_stand(int px, int py);
 void world_shatter(int x, int y, int m, int vx);
 
 void world_update(void);            /* collapse, fire and gas: call once a tick */
-void world_draw(int camx, int camy, int frame);
+void world_draw_paper(int camx, int camy);          /* the paper, and back walls indoors */
+void world_draw(int camx, int camy, int frame);     /* the tiles, fire and gas, on top */
+
+/* The level's background layer (after "@BACK" in the level file): a character a tile, 0
+ * where there's nothing. What the characters mean is in prop.c. */
+extern unsigned char backdrop[MAX_MAP_H][MAX_MAP_W];
+
+/* Goes up whenever the structure changes (a tile goes, or support is worked out again), so
+ * what's worked out from it can be kept until then. */
+extern unsigned world_version;
 
 /* What world_draw saw on the screen, for the annotations: the densest gas, and a tile
  * that's creaking. World pixels. */

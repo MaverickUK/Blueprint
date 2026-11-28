@@ -8,6 +8,7 @@ game.c      a level being played: the player's controls, each tick, the camera, 
 world.c     the tile grid: materials, collision, damage, doors, collapse, fire and gas
 body.c      the player and the enemies: movement, AI, damage, dismemberment, drawing
 weapon.c    the weapon profiles, firing, projectiles in flight
+prop.c      the background drawings (trees, lights...) and furniture you can shoot
 particle.c  sparks, blood, debris, smoke, fire, shell cases, chunks
 gib.c       tumbling pieces: limbs, heads, dropped guns, falling blocks
 fx.c        explosions, flashes, screen shake
@@ -46,7 +47,7 @@ The game is drawn as an engineer's drawing: blue paper with a grid that scrolls 
 
 The annotations ([annotate.c](../src/annotate.c)) are what make it useful in play. All of them come from what the game already knows:
 - **The aim line:** dashed from the gun to whatever it will hit, labelled with the material and its hit points (red with a third left), so you can see a wall's weak point. A shotgun or flamer also shows its cone. For the grenade launcher it's the arc the shell will fly, dotted, worked out tick by tick the way the shell itself will move, to the first thing it hits; if the fuse runs out first, a circle shows what the blast will cover.
-- **Dimensions on the level:** the undersides of ledges, roofs and platforms, and the faces of walls, measured as on a drawing (extension lines, a dimension line with arrowheads, the length on it) in the level's own units, from the title block's ruler: a 6-tile ledge in the first level reads 4.0 M. Up to three, the longest first, of edges at least 4 tiles long and wholly on the screen, none overlapping. Only structure is measured (steel, stone, brick, wood), not bedrock, doors, glass or canisters. They're found afresh each frame from the tiles on screen, so they follow the structure as it's shot away. A span in danger of falling (see "Structural collapse") is drawn in yellow, shown first and measured however short: stand on it and it goes.
+- **Dimensions on the level:** the undersides of ledges, roofs and platforms, and the faces of walls, measured as on a drawing (extension lines, a dimension line with arrowheads, the length on it) in the level's own units, from the title block's ruler: a 6-tile ledge in the first level reads 4.0 M. Up to three, the longest first, of edges at least 4 tiles long and wholly on the screen, none overlapping. Only structure is measured (steel, stone, brick, wood), not bedrock, doors, glass or canisters. They're worked out from the tiles on screen, again whenever the screen moves onto other tiles or the structure changes (`world_version`), so they follow the structure as it's shot away; between times they're kept, since scanning the screen every frame cost a 386 a fifth of its frame rate. A span in danger of falling (see "Structural collapse") is drawn in yellow, shown first and measured however short: stand on it and it goes.
 - **Tags** on enemies: what they are and their hit points.
 - **Gas** as dots, with contour lines where it crosses two densities, and its density labelled where it's thickest. **"Unsupported"** on tiles that are about to fall.
 - **The exploded view** (switched off for now: in play it was more distracting than fun; see the roadmap): for 3 seconds after a body dies, its parts are numbered with balloons on leader lines, in a row above the highest piece (each over its own, pushed apart so none touch), with a parts list in the corner. Only the latest death gets one. `exploded_view` in annotate.c turns it back on.
@@ -66,9 +67,17 @@ The level is a grid of 8x8 tiles, read from a text file: one character a tile, w
 | `s` | stone | 120 | 4 | 6 | |
 | `B` | brick | 40 | 2 | 4 | a rocket blows a hole |
 | `W` | wood | 24 | 1 | 3 | burns |
-| `G` | glass | 4 | 1 | 1 | one shot |
+| `\|` | pane | 1 | 1 | | a thin pane of glass: any hit |
+| `G` | glass | 4 | 1 | | double glazed: one shot |
+| `H` | thick glass | 30 | 2 | | laminated: five pistol shots |
 | `D` | door | 90 | 2 | 2 | the whole door shares the damage, and bursts into chunks |
 | `C` | canister | 6 | 1 | 1 | lets out gas |
+
+**Glass** is drawn as it is on a section drawing: its panes as fine lines across the opening, with the paper showing either side, upright in a window (a wall above and below) and flat in a skylight (air above and below). Thin glass is one line, double glazing two, thick glass three with the middle one white. Damaged, the lines break up. Glass breaks a pane at a time: the damage is shared by every glass tile of the same kind joined to the one hit, as a door's is, and when it goes the whole pane shatters into shards that fly on the way the shot went. Glass bears no load: a window in a one-tile wall cuts it right through, so if glass carried the wall above, every window shot out would bring a floor down. It holds nothing up, and nothing but its frame holds it, so it never falls; it can only be broken.
+
+**The background layer.** After a line `@BACK`, a level file can have a second grid the same size: `:` is inside a building, drawn as a finer dotted paper (the back wall), and letters are drawn there ([prop.c](../src/prop.c)): outside, `T` trees and `L` lampposts; inside, `l` ceiling lights (the electrical-plan symbol, hung from the ceiling), `p` pictures, `k` bookcases and `f` plants. These are background, in light blue, and nothing touches them. Each is a few strokes (lines, boxes, circles) from its anchor, in a table.
+
+**Furniture** stands in front of the back wall, in white: `t` tables, `h` chairs, `d` desks, `c` filing cabinets. Bodies walk past it, but bullets, rockets and flames hit it, so it's cover, for both sides, and the aim line names it with what's left ("DESK 18/30"). Blasts hurt it, the wooden pieces burn (a filing cabinet doesn't), and when it breaks, the strokes of its drawing fly apart as pieces, with chips and dust. If the floor under it goes, it falls apart. A table of which tile each piece covers keeps bullets from having to test every piece of furniture at every step.
 
 Bullet and blast damage is divided by the armour (rounding down), so a weak weapon against a strong wall does nothing at all. A damaged tile shows cracks at two thirds and a third. A broken tile throws debris (chips of its own colours that bounce, settle and fade) and dust.
 
@@ -186,6 +195,6 @@ What's planned to make a 386 smooth, including the Keen-style hardware scrolling
 ## Testing
 
 - `make shots`: the scripted scenes from the host build. Look at them after a change to the drawing or the physics.
-- `make dosshots`: the same in DOSBox-X, read back from the EGA's planes. They should be identical to the host's (compare the PNGs): this checks the whole video path, and that the game is deterministic across compilers.
+- `make dosshots`: the same in DOSBox-X, read back from the EGA's planes. They should be identical to the host's (compare the PNGs): this checks the whole video path, and that the game is deterministic across compilers. For now only the still scenes match: see the roadmap.
 - `tools/smoke.sh`: plays the real loop with keys typed into DOSBox-X's keyboard, which the demos don't use, and checks Esc returns to DOS after the right number of seconds.
 - `make bench`: before and after anything meant to be faster.

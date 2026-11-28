@@ -15,11 +15,12 @@ dos=0
 if [ "${1:-}" = --dos ]; then dos=1; shift; fi
 OUT=build/shots
 mkdir -p "$OUT"
-names=(start shotgun rocket rocket-after flamer gas gas-fire door door-after rocket-jump collapse collapse-after grenade grenade-after title jetpack skid landing span)
+names=(start shotgun rocket rocket-after flamer gas gas-fire door door-after rocket-jump collapse collapse-after grenade grenade-after title jetpack skid landing span office office-inside window furniture partition)
 scenes=${1:-$(seq 0 $((${#names[@]} - 1)))}
 
 if [ $dos = 0 ]; then
     tools/host.sh > /dev/null
+    cp levels/*.TXT build/              # scenes in other levels load them from here
     for n in $scenes; do
         out="$OUT/demo$n-${names[$n]}.png"
         (cd build && host/blueprt -LEVEL=../levels/LEVEL1.TXT -DEMO=$n -DUMP=host/frame.bin)
@@ -31,7 +32,7 @@ fi
 
 [ -f build/BLUEPRT.EXE ] || { echo "Build first: make" >&2; exit 1; }
 work=$(mktemp -d)
-cp build/BLUEPRT.EXE build/DOS32A.EXE levels/LEVEL1.TXT "$work/"
+cp build/BLUEPRT.EXE build/DOS32A.EXE levels/*.TXT "$work/"
 {
     echo "@echo off"
     for n in $scenes; do echo "DOS32A BLUEPRT /DEMO=$n /DUMP=D$n.BIN"; done

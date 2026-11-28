@@ -151,11 +151,13 @@ void gfx_tile(int x, int y, const unsigned char *src)
     if (x >= 0 && y >= 0 && x <= SCREEN_W - 8 && y <= SCREEN_H - 8) {
         /* All on screen: each row is two 32-bit copies. This is the commonest drawing in
          * the game (about a thousand tiles a frame), so it avoids memcpy's call. The x86
-         * doesn't mind that p isn't on a 4-byte boundary when the camera isn't. */
+         * doesn't mind that p isn't on a 4-byte boundary when the camera isn't. unsigned
+         * int, not long: int is 32 bits on both builds, but a long is 64 on a 64-bit host,
+         * which copied 16 bytes a row and smeared each tile into the next. */
         p = gfx_fb + y * SCREEN_W + x;
         for (row = 0; row < 8; row++) {
-            ((unsigned long *)p)[0] = ((const unsigned long *)src)[0];
-            ((unsigned long *)p)[1] = ((const unsigned long *)src)[1];
+            ((unsigned int *)p)[0] = ((const unsigned int *)src)[0];
+            ((unsigned int *)p)[1] = ((const unsigned int *)src)[1];
             p += SCREEN_W;
             src += 8;
         }

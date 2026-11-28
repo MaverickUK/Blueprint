@@ -13,7 +13,7 @@ source tools/dosbox.sh
 [ -f build/BLUEPRT.EXE ] || { echo "Build first: make" >&2; exit 1; }
 
 work=$(mktemp -d)
-cp build/BLUEPRT.EXE build/DOS32A.EXE levels/LEVEL1.TXT "$work/"
+cp build/BLUEPRT.EXE build/DOS32A.EXE levels/*.TXT "$work/"
 cat > "$work/smoke.conf" <<CONF
 [sdl]
 output=surface
