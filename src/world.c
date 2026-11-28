@@ -49,6 +49,8 @@ int world_w, world_h;
 Spawn spawns[MAX_SPAWNS];
 int spawn_count;
 LevelInfo level_info;
+Caption captions[MAX_CAPTIONS];
+int caption_count;
 unsigned char backdrop[MAX_MAP_H][MAX_MAP_W];
 unsigned world_version;
 static int any_inside;                                  /* the level has back walls at all */
@@ -526,7 +528,18 @@ static void read_info(char *line)
         copy_field(li->rev, value, sizeof li->rev);
     else if (strcmp(line, "DATE") == 0)
         copy_field(li->date, value, sizeof li->date);
-    else if (strcmp(line, "RULER") == 0) {      /* "12 M": 12 pixels to a metre */
+    else if ((strcmp(line, "LABEL") == 0 || strcmp(line, "DATUM") == 0)
+             && caption_count < MAX_CAPTIONS) {         /* "48 42 RECEPTION" */
+        Caption *c = &captions[caption_count++];
+        c->datum = line[0] == 'D';
+        c->tx = atoi(value);
+        value += strspn(value, "0123456789");
+        value += strspn(value, " \t");
+        c->ty = atoi(value);
+        value += strspn(value, "0123456789");
+        value += strspn(value, " \t");
+        copy_field(c->text, value, sizeof c->text);
+    } else if (strcmp(line, "RULER") == 0) {      /* "12 M": 12 pixels to a metre */
         li->ruler = atoi(value);
         value += strspn(value, "0123456789");
         value += strspn(value, " \t");
@@ -571,6 +584,7 @@ int world_load(const char *path)
     world_w = 0;
     spawn_count = 0;
     memset(&level_info, 0, sizeof level_info);
+    caption_count = 0;
     while (fgets(line, sizeof line, f) != 0 && y < MAX_MAP_H) {
         if (line[0] == ';')                 /* a comment */
             continue;

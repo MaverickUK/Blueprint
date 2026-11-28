@@ -6,16 +6,18 @@
 #include "world.h"
 #include "particle.h"
 #include "gib.h"
+#include "body.h"
 #include "prop.h"
 
 /* A prop is drawn from a little list of strokes, in pixels from its anchor: the middle of
  * the floor it stands on (y up is negative), or of the ceiling it hangs from (y down is
  * positive). Each stroke is an op and four numbers. */
-enum { S_END, S_LINE, S_BOX, S_CIRCLE, S_LAMP };
+enum { S_END, S_LINE, S_BOX, S_CIRCLE, S_LAMP, S_ARC };
 /*  S_LINE   x0 y0 x1 y1
  *  S_BOX    x  y  w  h      an outline
  *  S_CIRCLE x  y  r  -
- *  S_LAMP   x  y  r  -      a circle with a cross in it: a light, as on an electrical plan */
+ *  S_LAMP   x  y  r  -      a circle with a cross in it: a light, as on an electrical plan
+ *  S_ARC    x  y  r  -      the top half of a circle */
 
 static const signed char tree[] = {
     S_LINE, -1, 0, -1, -14,  S_LINE, 1, 0, 1, -14,
@@ -41,6 +43,16 @@ static const signed char plant[] = {
     S_LINE, -3, -5, 3, -5,  S_LINE, -3, -5, -2, 0,  S_LINE, 3, -5, 2, 0,  S_LINE, -2, 0, 2, 0,
     S_LINE, 0, -5, -4, -12,  S_LINE, 0, -5, 0, -14,  S_LINE, 0, -5, 4, -11,  S_END
 };
+/* A cloud, drawn as a drawing's revision cloud: a row of scallops on a flat base. */
+static const signed char cloud[] = {
+    S_LINE, -20, 0, 20, 0,  S_ARC, -16, 0, 4, 0,  S_ARC, -8, 0, 5, 0,  S_ARC, 1, -1, 7, 0,
+    S_ARC, 10, 0, 5, 0,  S_ARC, 17, 0, 3, 0,  S_END
+};
+static const signed char perched_bird[] = {
+    S_LINE, -2, -2, 1, -2,  S_LINE, 2, -3, 2, -3,  S_LINE, -3, -3, -2, -2,
+    S_LINE, -1, -1, -1, 0,  S_END
+};
+
 static const signed char table[] = {
     S_LINE, -9, -9, 9, -9,  S_LINE, -9, -8, 9, -8,  S_LINE, -7, -7, -7, 0,  S_LINE, 7, -7, 7, 0,
     S_END
@@ -65,32 +77,52 @@ typedef struct {
     int hang;               /* 1: hangs from the ceiling above its tile */
     int hp;
     int burns;
+    int moves;              /* MOVE_: how it moves, if it does */
     unsigned char ink;
     const signed char *shape;
 } PropKind;
 
-/*  name             sym front hang  hp burns ink        shape */
-static const PropKind kinds[] = {
-    {"tree",          'T', 0, 0,    0, 0, C_LBLUE,  tree},
-    {"lamppost",      'L', 0, 0,    0, 0, C_LBLUE,  lamppost},
-    {"light",         'l', 0, 1,    0, 0, C_LBLUE,  ceiling_light},
-    {"picture",       'p', 0, 0,    0, 0, C_LBLUE,  picture},
-    {"bookcase",      'k', 0, 0,    0, 0, C_LBLUE,  bookcase},
-    {"plant",         'f', 0, 0,    0, 0, C_LBLUE,  plant},
-    {"table",         't', 1, 0,   20, 1, C_WHITE,  table},
-    {"chair",         'h', 1, 0,   10, 1, C_WHITE,  chair},
-    {"desk",          'd', 1, 0,   30, 1, C_WHITE,  desk},
-    {"cabinet",       'c', 1, 0,   40, 0, C_WHITE,  cabinet},
+enum {
+    MOVE_NONE,
+    MOVE_DRIFT,             /* a cloud: drifts with the wind, round and round the level */
+    MOVE_PERCH,             /* a bird on the ground or a roof: flies off when disturbed */
+    MOVE_CIRCLE             /* a flock of three birds circling */
 };
-#define KIND_COUNT ((int)(sizeof kinds / sizeof kinds[0]))
 
-typedef struct {
+/*  name             sym front hang  hp burns moves        ink        shape */
+static const PropKind prop_kinds[] = {
+    {"tree",          'T', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  tree},
+    {"lamppost",      'L', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  lamppost},
+    {"light",         'l', 0, 1,    0, 0, MOVE_NONE,   C_LBLUE,  ceiling_light},
+    {"picture",       'p', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  picture},
+    {"bookcase",      'k', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  bookcase},
+    {"plant",         'f', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  plant},
+    {"cloud",         'O', 0, 0,    0, 0, MOVE_DRIFT,  C_LBLUE,  cloud},
+    {"bird",          'v', 0, 0,    0, 0, MOVE_PERCH,  C_LCYAN,  perched_bird},
+    {"flock",         'w', 0, 0,    0, 0, MOVE_CIRCLE, C_LBLUE,  0},
+    {"table",         't', 1, 0,   20, 1, MOVE_NONE,   C_WHITE,  table},
+    {"chair",         'h', 1, 0,   10, 1, MOVE_NONE,   C_WHITE,  chair},
+    {"desk",          'd', 1, 0,   30, 1, MOVE_NONE,   C_WHITE,  desk},
+    {"cabinet",       'c', 1, 0,   40, 0, MOVE_NONE,   C_WHITE,  cabinet},
+};
+
+#define DRIFT_TICKS  8      /* a cloud moves a pixel every 8 ticks */
+#define DRIFT_MARGIN 40     /* how far off the level's edges it goes before coming round */
+#define FLOCK_RX     36     /* the flock's circle: half its width and height */
+#define FLOCK_RY     10
+#define SCARE_RANGE  40     /* pixels: a perched bird flies off if you come this close */
+#define PROP_KINDS ((int)(sizeof prop_kinds / sizeof prop_kinds[0]))
+
+typedef struct Prop {
     int kind;
     int alive;
     int x, y;               /* the anchor, world pixels */
     int x0, y0, x1, y1;     /* what it covers, world pixels */
     int hp, burn;
+    int flying, fx, fy, vx, vy;     /* a bird that's flown off: where it is, fixed point */
 } Prop;
+
+static void fly_off(Prop *p, int x);
 
 #define MAX_PROPS 160
 static Prop props[MAX_PROPS];
@@ -107,6 +139,11 @@ static void bounds(const signed char *s, int *x0, int *y0, int *x1, int *y1)
 
     *x0 = *y0 = 127;
     *x1 = *y1 = -127;
+    if (s == 0) {                               /* a flock: its circle */
+        *x0 = -FLOCK_RX - 4; *x1 = FLOCK_RX + 4;
+        *y0 = -FLOCK_RY - 4; *y1 = FLOCK_RY + 4;
+        return;
+    }
     for (; s[0] != S_END; s += 5) {
         a = s[1]; b = s[2]; c = s[3]; d = s[4];
         if (s[0] == S_LINE) {
@@ -144,23 +181,24 @@ void props_reset(void)
         for (tx = 0; tx < world_w; tx++) {
             if (backdrop[ty][tx] == 0)
                 continue;
-            for (k = 0; k < KIND_COUNT && kinds[k].symbol != (char)backdrop[ty][tx]; k++)
+            for (k = 0; k < PROP_KINDS && prop_kinds[k].symbol != (char)backdrop[ty][tx]; k++)
                 ;
-            if (k == KIND_COUNT || prop_count >= MAX_PROPS)
+            if (k == PROP_KINDS || prop_count >= MAX_PROPS)
                 continue;
             p = &props[prop_count];
             p->kind = k;
             p->alive = 1;
             p->x = tx * TILE + TILE / 2;
-            p->y = kinds[k].hang ? ty * TILE : (ty + 1) * TILE;
-            bounds(kinds[k].shape, &x0, &y0, &x1, &y1);
+            p->y = prop_kinds[k].hang ? ty * TILE : (ty + 1) * TILE;
+            bounds(prop_kinds[k].shape, &x0, &y0, &x1, &y1);
             p->x0 = p->x + x0;
             p->y0 = p->y + y0;
             p->x1 = p->x + x1;
             p->y1 = p->y + y1;
-            p->hp = kinds[k].hp;
+            p->hp = prop_kinds[k].hp;
             p->burn = 0;
-            if (kinds[k].front && prop_count < 255)
+            p->flying = 0;
+            if (prop_kinds[k].front && prop_count < 255)
                 mark_cells(prop_count, prop_count + 1);
             prop_count++;
         }
@@ -173,7 +211,7 @@ void props_reset(void)
 static void break_prop(int n, int ivx, int ivy)
 {
     Prop *p = &props[n];
-    const PropKind *k = &kinds[p->kind];
+    const PropKind *k = &prop_kinds[p->kind];
     const signed char *s;
     int gibs = 0, i, side, ax, ay, bx, by, a, b, c, d;
 
@@ -227,25 +265,25 @@ void prop_damage(int n, int dmg, int ivx, int ivy)
         return;
     p->hp -= dmg;
     particle_spawn(P_DEBRIS, FIX(p->x), FIX((p->y0 + p->y1) / 2), -ivx / 6 + rnd_pm(200),
-                   -rnd(300), 60 + rnd(40), kinds[p->kind].ink);
+                   -rnd(300), 60 + rnd(40), prop_kinds[p->kind].ink);
     if (p->hp <= 0)
         break_prop(n, ivx, ivy);
 }
 
 void prop_ignite(int n)
 {
-    if (props[n].alive && kinds[props[n].kind].burns)
+    if (props[n].alive && prop_kinds[props[n].kind].burns)
         props[n].burn = MAX(props[n].burn, 4 * TICK_HZ);
 }
 
 void prop_label(int n, char *buf)
 {
-    sprintf(buf, "%s %d/%d", kinds[props[n].kind].name, props[n].hp, kinds[props[n].kind].hp);
+    sprintf(buf, "%s %d/%d", prop_kinds[props[n].kind].name, props[n].hp, prop_kinds[props[n].kind].hp);
 }
 
 int prop_weak(int n)
 {
-    return props[n].hp * 3 <= kinds[props[n].kind].hp;
+    return props[n].hp * 3 <= prop_kinds[props[n].kind].hp;
 }
 
 void props_blast(int x, int y, int radius, int damage)
@@ -255,7 +293,10 @@ void props_blast(int x, int y, int radius, int damage)
 
     for (i = 0; i < prop_count; i++) {
         p = &props[i];
-        if (!p->alive || !kinds[p->kind].front)
+        if (p->alive && prop_kinds[p->kind].moves == MOVE_PERCH && !p->flying
+                && ABS(p->x - UNFIX(x)) < 120 && ABS(p->y - UNFIX(y)) < 120)
+            fly_off(p, UNFIX(x));               /* a bang scares birds from further off */
+        if (!p->alive || !prop_kinds[p->kind].front)
             continue;
         dx = p->x - UNFIX(x);
         dy = (p->y0 + p->y1) / 2 - UNFIX(y);
@@ -265,7 +306,7 @@ void props_blast(int x, int y, int radius, int damage)
         if (d >= reach)
             continue;
         p->hp -= damage * (reach - d) / reach;
-        if (kinds[p->kind].burns && rnd(2) == 0)
+        if (prop_kinds[p->kind].burns && rnd(2) == 0)
             p->burn = MAX(p->burn, 2 * TICK_HZ);
         if (p->hp <= 0)
             break_prop(i, ux * FIX(4) / 256, uy * FIX(4) / 256 - FIX(1));
@@ -274,6 +315,31 @@ void props_blast(int x, int y, int radius, int damage)
 
 /* ---- Each tick ---- */
 
+/* A perched bird takes off, away from (x, y) in pixels, up and out of the level. */
+static void fly_off(Prop *p, int x)
+{
+    p->flying = 1;
+    p->fx = FIX(p->x);
+    p->fy = FIX(p->y - 2);
+    p->vx = (p->x >= x ? 1 : -1) * (FIX(1) + rnd(128));
+    p->vy = -FIX(1) - rnd(96);
+}
+
+static void update_bird(Prop *p)
+{
+    if (!p->flying) {
+        if (player->active && ABS(UNFIX(player->x) - p->x) < SCARE_RANGE
+                && ABS(UNFIX(player->y) - p->y) < SCARE_RANGE)
+            fly_off(p, UNFIX(player->x));
+        return;
+    }
+    p->fx += p->vx;
+    p->fy += p->vy;
+    p->vy -= 2;                                 /* climbing away */
+    if (p->fy < FIX(-40) || p->fx < FIX(-40) || p->fx > FIX(world_w * TILE + 40))
+        p->alive = 0;
+}
+
 void props_update(void)
 {
     int i;
@@ -281,13 +347,15 @@ void props_update(void)
 
     for (i = 0; i < prop_count; i++) {
         p = &props[i];
-        if (!p->alive || !kinds[p->kind].front)
+        if (p->alive && prop_kinds[p->kind].moves == MOVE_PERCH)
+            update_bird(p);
+        if (!p->alive || !prop_kinds[p->kind].front)
             continue;
         if (!world_solid_px(p->x, p->y)) {      /* the floor under it has gone */
             break_prop(i, 0, 0);
             continue;
         }
-        if (kinds[p->kind].burns && world_fire_px(p->x, p->y - 2))
+        if (prop_kinds[p->kind].burns && world_fire_px(p->x, p->y - 2))
             p->burn = MAX(p->burn, 2 * TICK_HZ);
         if (p->burn > 0) {
             p->burn--;
@@ -302,6 +370,28 @@ void props_update(void)
 }
 
 /* ---- Drawing ---- */
+
+/* The top half of a circle: the points of a circle at and above its middle. */
+static void arc(int cx, int cy, int r, int c)
+{
+    int a, x, y, px = 9999, py = 9999;
+
+    for (a = 128; a <= 256; a += 4) {
+        x = cx + COS(a) * r / 256;
+        y = cy + SIN(a) * r / 256;
+        if (px != 9999)
+            gfx_line(px, py, x, y, c);
+        px = x;
+        py = y;
+    }
+}
+
+/* A bird in flight: two wings, up or down. */
+static void draw_flying_bird(int x, int y, int up, int c)
+{
+    gfx_line(x - 3, y + (up ? -2 : 1), x, y, c);
+    gfx_line(x, y, x + 3, y + (up ? -2 : 1), c);
+}
 
 static void draw_shape(const signed char *s, int ax, int ay, int c)
 {
@@ -318,6 +408,10 @@ static void draw_shape(const signed char *s, int ax, int ay, int c)
         case S_CIRCLE:
             gfx_circle(ax + s[1], ay + s[2], s[3], c);
             break;
+        case S_ARC:
+            r = s[3];
+            arc(ax + s[1], ay + s[2], r, c);
+            break;
         case S_LAMP:
             r = s[3];
             gfx_circle(ax + s[1], ay + s[2], r, c);
@@ -328,23 +422,86 @@ static void draw_shape(const signed char *s, int ax, int ay, int c)
     }
 }
 
+/* Labels and level markers (see Caption in world.h), in the background. */
+static void draw_captions(int camx, int camy)
+{
+    char buf[40];
+    int i, x, y, w, base = -1, tenths;
+    const Caption *c;
+
+    for (i = 0; i < caption_count; i++)         /* heights are from the lowest datum */
+        if (captions[i].datum && captions[i].ty > base)
+            base = captions[i].ty;
+    for (i = 0; i < caption_count; i++) {
+        c = &captions[i];
+        if (!c->datum) {
+            w = gfx_text_width(c->text);
+            x = c->tx * TILE + TILE / 2 - w / 2 - camx;
+            y = c->ty * TILE + 1 - camy;
+            if (x + w >= 0 && x < SCREEN_W && y + 6 >= 0 && y < SCREEN_H) {
+                gfx_rect(x - 2, y - 1, w + 3, 7, C_BLUE);   /* plain paper behind it */
+                gfx_text(x, y, c->text, C_LBLUE);
+            }
+            continue;
+        }
+        tenths = level_info.ruler > 0 ? (base - c->ty) * TILE * 10 / level_info.ruler : 0;
+        sprintf(buf, "%s +%d.%d %s", c->text, tenths / 10, tenths % 10, level_info.unit);
+        w = gfx_text_width(buf);
+        x = c->tx * TILE - camx;
+        y = c->ty * TILE - camy;
+        if (x + w + 12 < 0 || x >= SCREEN_W || y + 2 < 0 || y - 8 >= SCREEN_H)
+            continue;
+        gfx_rect(x, y, w + 12, 1, C_LBLUE);     /* the line, and a triangle on it */
+        gfx_rect(x + 1, y - 3, 7, 1, C_LBLUE);
+        gfx_rect(x + 2, y - 2, 5, 1, C_LBLUE);
+        gfx_rect(x + 3, y - 1, 3, 1, C_LBLUE);
+        gfx_rect(x + 10, y - 7, w + 1, 7, C_BLUE);
+        gfx_text(x + 11, y - 6, buf, C_LBLUE);
+    }
+}
+
 void props_draw(int camx, int camy, int front, int frame)
 {
-    int i, sx, sy, c;
+    int i, sx, sy, c, k, a, wrap;
     const Prop *p;
+    const PropKind *kd;
 
+    if (!front)
+        draw_captions(camx, camy);
     for (i = 0; i < prop_count; i++) {
         p = &props[i];
-        if (!p->alive || kinds[p->kind].front != front)
-            continue;
-        if (p->x1 < camx || p->x0 >= camx + SCREEN_W || p->y1 < camy || p->y0 >= camy + SCREEN_H)
+        kd = &prop_kinds[p->kind];
+        if (!p->alive || kd->front != front)
             continue;
         sx = p->x - camx;
         sy = p->y - camy;
-        c = kinds[p->kind].ink;
-        if (front && p->hp * 3 <= kinds[p->kind].hp)
+        c = kd->ink;
+        switch (kd->moves) {
+        case MOVE_DRIFT:                        /* round and round, with the wind */
+            wrap = world_w * TILE + 2 * DRIFT_MARGIN;
+            sx = (p->x + DRIFT_MARGIN + frame / DRIFT_TICKS) % wrap - DRIFT_MARGIN - camx;
+            if (sx > -24 && sx < SCREEN_W + 24 && sy > -12 && sy < SCREEN_H + 4)
+                draw_shape(kd->shape, sx, sy, c);
+            continue;
+        case MOVE_CIRCLE:                       /* three birds, a third of a circle apart */
+            for (k = 0; k < 3; k++) {
+                a = frame + k * 85;
+                draw_flying_bird(sx + COS(a) * FLOCK_RX / 256, sy + SIN(a) * FLOCK_RY / 256,
+                                 ((frame >> 3) + k) & 1, c);
+            }
+            continue;
+        case MOVE_PERCH:
+            if (p->flying) {
+                draw_flying_bird(UNFIX(p->fx) - camx, UNFIX(p->fy) - camy, (frame >> 2) & 1, c);
+                continue;
+            }
+            break;
+        }
+        if (p->x1 < camx || p->x0 >= camx + SCREEN_W || p->y1 < camy || p->y0 >= camy + SCREEN_H)
+            continue;
+        if (front && p->hp * 3 <= kd->hp)
             c = C_LCYAN;                        /* badly damaged: fainter */
-        draw_shape(kinds[p->kind].shape, sx, sy, c);
+        draw_shape(kd->shape, sx, sy, c);
         if (p->burn > 0)
             gfx_pixel(p->x0 - camx + vrnd(p->x1 - p->x0 + 1), p->y0 - camy + vrnd(p->y1 - p->y0 + 1),
                       (frame & 1) ? C_YELLOW : C_LRED);

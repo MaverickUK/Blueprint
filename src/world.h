@@ -76,6 +76,18 @@ typedef struct {
 } LevelInfo;
 extern LevelInfo level_info;
 
+/* Words drawn on the level, as on a drawing: "@LABEL x y TEXT" names a room, centred on
+ * tile (x, y); "@DATUM x y NAME" is a level marker on the top of floor tile row y, from
+ * tile x, giving that floor's height above the lowest datum ("SECOND +10.6 M"). */
+typedef struct {
+    int tx, ty;
+    int datum;                      /* 1: a level marker; 0: a label */
+    char text[24];
+} Caption;
+#define MAX_CAPTIONS 32
+extern Caption captions[MAX_CAPTIONS];
+extern int caption_count;
+
 int  world_load(const char *path);  /* 0 if it can't; keeps a copy for world_reset */
 void world_reset(void);             /* back to the level as loaded */
 

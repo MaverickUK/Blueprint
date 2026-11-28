@@ -61,6 +61,8 @@ static const Demo demos[DEMO_COUNT] = {
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL2.TXT"},
     {"partition",   52, 29, W_ROCKET,     484, 220,   5,   6,  30,
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL2.TXT"},
+    {"facade",      92, 13, W_PISTOL,     860, 200,   0,   0,  60,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL2.TXT"},
 };
 
 const char *demo_name(int n)

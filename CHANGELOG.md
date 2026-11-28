@@ -2,6 +2,14 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.8.0] - 2026-11-28
+
+### Added
+
+- Clouds, drawn as revision clouds, drifting across the sky; a flock of birds circling; birds perched on roofs and the street that fly off when you come near or something goes bang.
+- Captions on the drawing: `@LABEL x y TEXT` names a room, and `@DATUM x y NAME` is a level marker giving a floor's height above the ground, from the level's ruler.
+- The office block has all of them: clouds and birds over it, every room named and numbered (RECEPTION 0.01, OPEN OFFICE 1.01...), and its floors marked GROUND to ROOF down its right side. A scripted scene of it: `facade` (24), from the roof.
+
 ## [0.7.1] - 2026-11-28
 
 ### Changed
@@ -141,6 +149,7 @@ The first playable experiment.
 - Levels as text files; the first level shows everything off.
 - Tools: scripted scenes and screenshots (`/DEMO=n /DUMP=`) from the host and DOSBox-X, a benchmark at 386 and 486 speeds (`/BENCH`), a smoke test of the real game loop, and a script to play it.
 
+[0.8.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.8.0
 [0.7.1]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.7.1
 [0.7.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.7.0
 [0.6.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.6.0
