@@ -55,7 +55,6 @@ unsigned char backdrop[MAX_MAP_H][MAX_MAP_W];
 unsigned world_version;
 static int any_inside;                                  /* the level has back walls at all */
 static unsigned char inside[MAX_MAP_H][MAX_MAP_W];     /* inside a building: its back wall shows */
-static unsigned char inside_gfx[64];                    /* the back wall: paper, finely dotted */
 WorldView world_view;
 
 static Cell original[MAX_MAP_H][MAX_MAP_W];         /* the level as loaded */
@@ -116,9 +115,6 @@ static void make_tile_gfx(void)
     const Material *mat;
     unsigned char *p, mask;
 
-    for (row = 0; row < 8; row++)               /* the back wall: dots every 4 pixels */
-        for (bit = 0; bit < 8; bit++)
-            inside_gfx[row * 8 + bit] = (unsigned char)(row % 4 == 0 && bit % 4 == 0 ? C_LBLUE : C_BLUE);
 
     for (m = 0; m < M_COUNT; m++) {
         mat = &materials[m];
@@ -1153,16 +1149,31 @@ static void draw_creak(int sx, int sy)
 
 void world_draw_paper(int camx, int camy)
 {
-    int tx, ty, tx0 = camx >> 3, ty0 = camy >> 3;
+    int tx, ty, tx0 = camx >> 3, ty0 = camy >> 3, sx, sy;
     int ox = -(camx & 7), oy = -(camy & 7);
+    unsigned char *p;
 
     draw_paper(camx, camy);
     if (!any_inside)
         return;
-    for (ty = MAX(ty0, 0); ty <= ty0 + SCREEN_H / TILE && ty < world_h; ty++)
-        for (tx = MAX(tx0, 0); tx <= tx0 + SCREEN_W / TILE && tx < world_w; tx++)
-            if (inside[ty][tx] && world[ty][tx].mat == M_EMPTY)
-                gfx_tile(ox + (tx - tx0) * TILE, oy + (ty - ty0) * TILE, inside_gfx);
+    /* The back wall is the paper with a dot every 4 pixels rather than 8: three more dots
+     * a tile, written straight in (a whole tile copied over the paper cost a 386 dearly). */
+    for (ty = MAX(ty0, 0); ty <= ty0 + SCREEN_H / TILE && ty < world_h; ty++) {
+        sy = oy + (ty - ty0) * TILE;
+        for (tx = MAX(tx0, 0); tx <= tx0 + SCREEN_W / TILE && tx < world_w; tx++) {
+            if (!inside[ty][tx] || world[ty][tx].mat != M_EMPTY)
+                continue;
+            sx = ox + (tx - tx0) * TILE;
+            if (sx >= 0 && sy >= 0 && sx + 4 < SCREEN_W && sy + 4 < SCREEN_H) {
+                p = gfx_fb + sy * SCREEN_W + sx;
+                p[4] = p[4 * SCREEN_W] = p[4 * SCREEN_W + 4] = C_LBLUE;
+            } else {
+                gfx_pixel(sx + 4, sy, C_LBLUE);
+                gfx_pixel(sx, sy + 4, C_LBLUE);
+                gfx_pixel(sx + 4, sy + 4, C_LBLUE);
+            }
+        }
+    }
 }
 
 void world_draw(int camx, int camy, int frame)

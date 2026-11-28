@@ -2,6 +2,13 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.8.1] - 2026-11-28
+
+### Changed
+
+- The office block draws faster: on a 386, 10 frames a second inside it, from 8. The back wall is three more dots a tile on the paper, not a tile drawn over it; level markers' words are made once, not every frame; level and upright lines fill as rectangles, and lines wholly on the screen skip the test at every pixel (all lines, bodies too, the same pixels as before); revision clouds' scallops are 8 strokes, not 32.
+- `make bench` times the inside of the office block as well.
+
 ## [0.8.0] - 2026-11-28
 
 ### Added
@@ -149,6 +156,7 @@ The first playable experiment.
 - Levels as text files; the first level shows everything off.
 - Tools: scripted scenes and screenshots (`/DEMO=n /DUMP=`) from the host and DOSBox-X, a benchmark at 386 and 486 speeds (`/BENCH`), a smoke test of the real game loop, and a script to play it.
 
+[0.8.1]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.8.1
 [0.8.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.8.0
 [0.7.1]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.7.1
 [0.7.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.7.0

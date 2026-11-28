@@ -1,31 +1,26 @@
 # Roadmap
 
-## Where things stand (27 November 2026)
+## Where things stand (28 November 2026)
 
-**0.3.0 is committed and pushed**: the grenade launcher with its arc preview, the exploded view switched off, the HUD naming only the weapon in hand. Also in it, found while chasing the problem below:
-- **Fixed: the aim label read outside the map.** When the aim line (or a grenade's arc) ended past the map's edge, it indexed `world[ty][tx]` out of bounds and passed a garbage string to `sprintf`. Now bounds-checked.
-- **Fixed: quick key taps could be missed.** Keys were sampled once a tick; a press and release in between was lost (at a 386's 12 fps, a real risk for weapon keys). The keyboard handler now latches presses in `key_hit`, and `plat_input` takes them with interrupts off.
-- `FIX(n)` multiplies instead of shifting, since shifting a negative number left is undefined C.
-- **`BLUEPRT /TRACE`** writes a line to `TRACE.TXT` at each step of each frame (and each key the game sees), flushed, for hunting hangs.
+**0.8.1 is the latest.** Since 0.3.0: the title block, a sense of weight and the jetpack (0.4.0); collapse with spans (0.5.0) and spans in danger, which give way under anyone standing on them (0.6.0); glass in panes, a background layer, furniture and level 2, an office block (0.7.0); longer creaking and trailing jetpack legs (0.7.1); clouds, birds, room labels and level markers (0.8.0); and drawing level 2 faster (0.8.1). The changelog has the details.
 
-**Open: `tools/smoke.sh` fails about one run in five.** What's known:
-- The game doesn't hang: with `/TRACE` it keeps drawing frames until DOSBox-X is killed. It just stops receiving keys partway through the typed sequence (7, 8 or 9 of the 12 arrive, then none), so it never sees Esc.
-- It happens with Esc alone too, rarely, and with the 0.1.0 build (1 run in 10, against about 3 in 10 now). So it isn't new, but may have got more likely.
+**Speed.** `make bench` now times the office block too. On a 386DX-33 in DOSBox-X: level 1 draws 10–14 frames a second, the inside of the office block 10 (8 before 0.8.1). The office costs more because it draws more: every light, picture and piece of furniture is lines. [2](#2-redrawing-only-what-changed) is the real cure.
+
+**Open: `make dosshots` doesn't match `make shots` in scenes where anything moves.** Two causes were found. The first is fixed in 0.7.0: `gfx_tile` copied a tile's rows as `unsigned long`s, 64 bits on the host, so the host smeared every tile 8 pixels into the next (the "ladders" on bedrock in old host shots); now the still scenes match. The second is the order C evaluates a call's arguments in, which C leaves open: Watcom goes right to left, clang left to right. So `particle_spawn(..., rnd_pm(320), -rnd(400), 120 + rnd(100), ...)` hands the same random numbers to different arguments in the two builds, and from the first particle on, the games drift apart (fire particles light things, so it reaches the game itself). There are about 45 such calls. The fix: never call `rnd()` twice in one expression; give `particle.c` helpers that take ranges and draw the random numbers themselves, in a fixed order (`particle_burst(type, x, y, spread, vx, vy, vspread, life, lspread, colour)`), and use them everywhere.
+
+**Open: `tools/smoke.sh` fails about one run in five.** Rerun it when it fails; a pass still means the loop works. What's known:
+- The game doesn't hang: with `/TRACE` it keeps drawing frames until DOSBox-X is killed. It just stops receiving keys partway through the typed sequence (7, 8 or 9 of the 12 arrive, then none), so it never sees Esc. It happens with the 0.1.0 build too, so it isn't new.
 - Not yet known: whether DOSBox-X's `autotype` stops typing, or keyboard interrupts stop reaching our INT 9 handler. Next steps:
   1. Count IRQ 1s in the handler (a counter, traced) as well as the keys, to see if interrupts stop or only the keys do.
   2. Try chaining to the BIOS's INT 9 handler after ours (or acknowledging the keyboard controller through port 61h, as on an XT), in case DOSBox-X waits for something we don't do.
   3. Check `plat_input`'s INT 33h mouse call each tick: a PS/2 mouse shares the keyboard controller.
   4. Compare with a trivial DOS program reading the keyboard under the same `autotype`.
-- Until it's fixed, rerun the smoke test when it fails; a pass still means the loop works.
-- Helpful scratch code (not committed): a host fuzzer that plays randomly for thousands of ticks under gcc's undefined-behaviour checker, `-fsanitize=undefined -fno-sanitize=alignment -fsanitize-undefined-trap-on-error`, run under `gdb` for a backtrace. 300,000 ticks ran clean after the fixes above. Worth making a `tools/fuzz.sh`.
-
-**0.4.0 adds** the title block, a sense of weight and the jetpack, from [5](#5-gameplay-ideas). **0.5.0** gives collapse spans: a structure only reaches so far from its support (see design.md, "Structural collapse"). **0.6.0** makes them gameplay: a damaged span at its limit shows a yellow dimension, and gives way under anyone standing on it. **0.7.0** adds glass in panes, a background layer, furniture, and level 2, an office block. **0.8.0** adds clouds, birds, room labels and level markers.
-
-**Open: `make dosshots` doesn't match `make shots` in scenes where anything moves.** Two causes were found. The first is fixed in 0.7.0: `gfx_tile` copied a tile's rows as `unsigned long`s, 64 bits on the host, so the host smeared every tile 8 pixels into the next (the "ladders" on bedrock in old host shots); now the still scenes match. The second is the order C evaluates a call's arguments in, which C leaves open: Watcom goes right to left, clang left to right. So `particle_spawn(..., rnd_pm(320), -rnd(400), 120 + rnd(100), ...)` hands the same random numbers to different arguments in the two builds, and from the first particle on, the games drift apart (fire particles light things, so it reaches the game itself). There are about 45 such calls. The fix: never call `rnd()` twice in one expression; give `particle.c` helpers that take ranges and draw the random numbers themselves, in a fixed order (`particle_burst(type, x, y, spread, vx, vy, vspread, life, lspread, colour)`), and use them everywhere.
+- `BLUEPRT /TRACE` writes a line to `TRACE.TXT` at each step of each frame (and each key the game sees), flushed, for hunting hangs.
+- Worth making a `tools/fuzz.sh`: a host build that plays randomly for thousands of ticks under gcc's undefined-behaviour checker (`-fsanitize=undefined -fno-sanitize=alignment -fsanitize-undefined-trap-on-error`), run under `gdb` for a backtrace. 300,000 ticks ran clean in 0.3.0.
 
 **Seen once: `make bench` stuck for 49 minutes** at 386 speed with nothing written, and its 300-second watchdog (`dosbox_run` in tools/dosbox.sh) didn't stop it. Run again, the same build finished normally, so it's DOSBox-X or the watchdog, not the game. If it happens again, check whether the watchdog's `sleep` loop runs at all.
 
-**Asked for next, after the above:** nothing specific yet; the roadmap below has the candidates.
+**Asked for next:** the shield, on the right mouse button, with a strength bar that doesn't recharge (yet): see [5](#5-gameplay-ideas).
 
 What's next, roughly in order. How things work now is in [design.md](design.md).
 
@@ -33,9 +28,9 @@ What's next, roughly in order. How things work now is in [design.md](design.md).
 2. [Redrawing only what changed](#2-redrawing-only-what-changed): the Commander Keen approach, so a 386 runs smoothly.
 3. [The visual style](#3-the-visual-style): chosen (Annotated Blueprint, in 0.2.0), with what's still to come.
 4. [Later](#4-later): fix the exploded view; spawns plotted in, by difficulty; a tutorial with notes as objectives.
-5. [Gameplay ideas](#5-gameplay-ideas): objectives per level, bosses, levels at other scales, drawing platforms, hidden lines, layers and water, enemy revisions, a rope, jetpack fuel (the title block, weight and jetpack are in 0.4.0).
+5. [Gameplay ideas](#5-gameplay-ideas): objectives per level, bosses, enemy revisions, the shield, fall damage, a rope, jetpack fuel, levels at other scales, more for buildings, drawing platforms, hidden lines, layers and water.
 
-Measure everything with `make bench` before and after. Today (0.2.0, the blueprint look), in DOSBox-X: a 386DX-33 draws 12–14 frames a second, a 486DX-33 25–29, and a 486DX2-66 49–58. The game logic is 1–10% of that; the rest is drawing pixels (about 46%) and getting them to the EGA (about 48%).
+Measure everything with `make bench` before and after. In 0.2.0, in DOSBox-X, a 386DX-33 drew 12–14 frames a second, a 486DX-33 25–29, and a 486DX2-66 49–58; level 1 is much the same now (above). The game logic is 1–15% of a frame; the rest is drawing pixels (45–60%) and getting them to the EGA (35–50%).
 
 ## 1. Cheap speed-ups
 
@@ -217,13 +212,16 @@ Ideas from 27 November 2026, not yet in order. Most take a convention of technic
   - when turning round at speed, a short skid (a few ticks of slowing down, with dust) before running the other way;
   - the gun arm lagging a little behind the aim, and the body leaning into a run.
   Keep these mostly in how the player is drawn, from the player's state, so the physics stays easy to tune. A skid does change movement: give it its own numbers (acceleration, deceleration) in `kinds[]`, and keep it to a few ticks.
-- **Glass in panes, backgrounds and furniture** are in 0.7.0, with level 2 to try them. Still to come: lights that go out when shot (and rooms that darken), furniture that falls with its floor rather than just falling apart, and a few more pieces (sofas, monitors on their own, a water cooler that leaks).
 - **A shield.** Hold the right mouse button to bring out a shield that blocks enemy fire from the way you're facing (or aiming). It has a strength meter that drops with each hit it takes, by the hit's damage. Two ways to bring it back, to try:
   - *It recharges,* like Halo's: after a couple of seconds without a hit, it fills again over a few seconds. Simple, and it keeps fights moving.
   - *It needs repairing* with pickups. That makes it a resource to manage, but needs pickups, which don't exist yet (see "Plotted in" in [4](#4-later)).
   Questions to settle: can you fire while it's up (probably not, or only the pistol), does it slow you, and does it stop blasts and fire or only bullets. Recoil makes it interesting: a shotgun blast on the shield could push you back. Drawn as a line-drawn plate in front of the body with its strength as a dimension (`SHIELD 60%`), cracking like a tile as it weakens. Its numbers belong in a table like `kinds[]`. Needs: the right button read from INT 33h (it's already in the button bits `plat_input` gets), a `shield` field in `Input`, and a hit test for the shield before the body in `body_hit`.
 - **Fall damage,** for you and enemies alike. A body landing faster than a safe speed is hurt by how much faster: say a fall of up to 5 tiles is free, and anything more costs, up to a lethal drop from the top of the office block. `move()` in body.c already knows the speed it landed at (the landing squat uses it), so it's a line or two plus numbers in `kinds[]` (a safe speed and damage per px/tick over it; a brute could be tougher). It makes the structure a weapon: shoot out a skylight or a glass roof, or the floor under someone, and they fall to their death, or to a floor below and a fight with whoever's there. Ideas to go with it: a hard landing can take a leg off (as a blast does); landing on another body hurts both, so an enemy can be dropped onto another; falling glass shards cut; the jetpack, lit just before landing, breaks a fall (so it's worth fuel later). The annotations could show it: the drop under you as a dimension, in red when it's more than a safe fall.
 - **A rope.** A weapon that fires a hook; where it hits a solid tile, the rope pins there and the player swings. Each tick the player is pulled back to the rope's length if they move past it: a distance constraint, needing an integer square root but no floating point. Let go to fly off with the swing's speed. Later: hook an enemy and pull them in, or hook a loose tile and pull it down; shoot the rope to cut it.
+
+### Buildings
+
+- **Glass in panes, backgrounds and furniture** are in 0.7.0, and clouds, birds, room labels and level markers in 0.8.0, with level 2 to try them. Still to come: lights that go out when shot (and rooms that darken), furniture that falls with its floor rather than just falling apart, and a few more pieces (sofas, monitors on their own, a water cooler that leaks).
 
 ### Drawing on the drawing
 

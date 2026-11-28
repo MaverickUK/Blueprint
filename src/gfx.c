@@ -79,6 +79,38 @@ static void walk_line(int x0, int y0, int x1, int y1, int thick, int c)
 
 void gfx_line(int x0, int y0, int x1, int y1, int c)
 {
+    int dx, dy, sx, step, err, e2;
+    unsigned char *p;
+
+    /* Most lines in the drawing are level or upright: those are rectangles a pixel wide,
+     * which fill without testing every pixel. */
+    if (y0 == y1) {
+        gfx_rect(MIN(x0, x1), y0, ABS(x1 - x0) + 1, 1, c);
+        return;
+    }
+    if (x0 == x1) {
+        gfx_rect(x0, MIN(y0, y1), 1, ABS(y1 - y0) + 1, c);
+        return;
+    }
+    /* Wholly on screen: walk it with a pointer, no tests. The same pixels walk_line sets. */
+    if ((unsigned)x0 < SCREEN_W && (unsigned)x1 < SCREEN_W
+            && (unsigned)y0 < SCREEN_H && (unsigned)y1 < SCREEN_H) {
+        dx = ABS(x1 - x0);
+        dy = -ABS(y1 - y0);
+        sx = x0 < x1 ? 1 : -1;
+        step = y0 < y1 ? SCREEN_W : -SCREEN_W;
+        err = dx + dy;
+        p = gfx_fb + y0 * SCREEN_W + x0;
+        for (;;) {
+            *p = (unsigned char)c;
+            if (x0 == x1 && y0 == y1)
+                break;
+            e2 = 2 * err;
+            if (e2 >= dy) { err += dy; x0 += sx; p += sx; }
+            if (e2 <= dx) { err += dx; y0 += step > 0 ? 1 : -1; p += step; }
+        }
+        return;
+    }
     walk_line(x0, y0, x1, y1, 1, c);
 }
 

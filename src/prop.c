@@ -123,6 +123,7 @@ typedef struct Prop {
 } Prop;
 
 static void fly_off(Prop *p, int x);
+static void make_captions(void);
 
 #define MAX_PROPS 160
 static Prop props[MAX_PROPS];
@@ -177,6 +178,7 @@ void props_reset(void)
 
     prop_count = 0;
     memset(cell, 0, sizeof cell);
+    make_captions();
     for (ty = 0; ty < world_h; ty++)
         for (tx = 0; tx < world_w; tx++) {
             if (backdrop[ty][tx] == 0)
@@ -376,7 +378,7 @@ static void arc(int cx, int cy, int r, int c)
 {
     int a, x, y, px = 9999, py = 9999;
 
-    for (a = 128; a <= 256; a += 4) {
+    for (a = 128; a <= 256; a += 16) {          /* eight segments: enough at this size */
         x = cx + COS(a) * r / 256;
         y = cy + SIN(a) * r / 256;
         if (px != 9999)
@@ -422,30 +424,49 @@ static void draw_shape(const signed char *s, int ax, int ay, int c)
     }
 }
 
-/* Labels and level markers (see Caption in world.h), in the background. */
-static void draw_captions(int camx, int camy)
+/* Each caption's words as drawn, worked out once when the level starts: a level marker's
+ * name with its height, from the lowest datum. */
+static char caption_text[MAX_CAPTIONS][40];
+
+static void make_captions(void)
 {
-    char buf[40];
-    int i, x, y, w, base = -1, tenths;
+    int i, base = -1, tenths;
     const Caption *c;
 
-    for (i = 0; i < caption_count; i++)         /* heights are from the lowest datum */
+    for (i = 0; i < caption_count; i++)
         if (captions[i].datum && captions[i].ty > base)
             base = captions[i].ty;
     for (i = 0; i < caption_count; i++) {
         c = &captions[i];
         if (!c->datum) {
-            w = gfx_text_width(c->text);
+            strcpy(caption_text[i], c->text);
+            continue;
+        }
+        tenths = level_info.ruler > 0 ? (base - c->ty) * TILE * 10 / level_info.ruler : 0;
+        sprintf(caption_text[i], "%s +%d.%d %s", c->text, tenths / 10, tenths % 10, level_info.unit);
+    }
+}
+
+/* Labels and level markers (see Caption in world.h), in the background. */
+static void draw_captions(int camx, int camy)
+{
+    int i, x, y, w;
+    const Caption *c;
+    const char *buf;
+
+    for (i = 0; i < caption_count; i++) {
+        c = &captions[i];
+        if (!c->datum) {
+            w = gfx_text_width(caption_text[i]);
             x = c->tx * TILE + TILE / 2 - w / 2 - camx;
             y = c->ty * TILE + 1 - camy;
             if (x + w >= 0 && x < SCREEN_W && y + 6 >= 0 && y < SCREEN_H) {
                 gfx_rect(x - 2, y - 1, w + 3, 7, C_BLUE);   /* plain paper behind it */
-                gfx_text(x, y, c->text, C_LBLUE);
+                gfx_text(x, y, caption_text[i], C_LBLUE);
             }
             continue;
         }
-        tenths = level_info.ruler > 0 ? (base - c->ty) * TILE * 10 / level_info.ruler : 0;
-        sprintf(buf, "%s +%d.%d %s", c->text, tenths / 10, tenths % 10, level_info.unit);
+        buf = caption_text[i];
         w = gfx_text_width(buf);
         x = c->tx * TILE - camx;
         y = c->ty * TILE - camy;

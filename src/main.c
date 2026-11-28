@@ -22,6 +22,7 @@
 #include "version.h"
 
 #define MAX_TICKS_A_FRAME 4
+#define BENCH_SCENES 4
 
 static int arg_is(const char *arg, const char *name, const char **value)
 {
@@ -148,8 +149,8 @@ int main(int argc, char **argv)
     const char *level = "LEVEL1.TXT", *dump = 0, *v;
     int i, demo = -1, ticks = 0, bench = 0, ok = 1;
     unsigned long played = 0;
-    Bench results[3];
-    static const int bench_demos[3] = {0, 6, 7};
+    Bench results[BENCH_SCENES];
+    static const int bench_demos[BENCH_SCENES] = {0, 6, 7, 20};  /* the last: the office block */
 
     for (i = 1; i < argc; i++) {
         if (arg_is(argv[i], "LEVEL", &v))
@@ -186,7 +187,7 @@ int main(int argc, char **argv)
     if (demo >= 0)
         ok = run_demo(demo, ticks, dump);
     else if (bench)
-        for (i = 0; i < 3; i++)
+        for (i = 0; i < BENCH_SCENES; i++)
             run_bench(bench_demos[i], &results[i]);
     else
         played = play();
@@ -194,7 +195,7 @@ int main(int argc, char **argv)
     if (played > 0)
         printf("Blueprint: played for %lu seconds.\n", played / TICK_HZ);
     if (bench)
-        for (i = 0; i < 3; i++)
+        for (i = 0; i < BENCH_SCENES; i++)
             print_bench(&results[i]);
     return ok ? 0 : 1;
 }
