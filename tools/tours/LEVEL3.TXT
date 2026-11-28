@@ -1,0 +1,30 @@
+; Level 3, the jumbo jet: ticks keys aim-x aim-y (see src/tour.h)
+105 -    60  -10
+; across the apron, and a rocket up into the rear door
+60  R    80   0
+30  4    90 -70
+12  F    90 -70
+330 -    90 -70
+; up the airstairs with the jetpack
+30  R    80 -10
+10  RJ   80 -10
+6   R    80 -10
+40  RJ   80 -10
+; in, and along the main deck with the machine gun
+; along the main deck with the machine gun, and down the open hatch into the hold
+30  3R   80   0
+150 RAF  80   0
+; back from the crates, and a rocket through them
+50  L   -80   0
+30  4    80   2
+12  F    80   2
+80  -    80   0
+; the hold's floor gives way: down onto the apron, under the fuselage
+150 3RAF 80   0
+; back, and a rocket up into the fuel canisters, shield up
+60  L   -80   0
+30  4    64 -30
+12  F    64 -30
+200 S    64   0
+60  3    80   0
+250 RAF  80   0

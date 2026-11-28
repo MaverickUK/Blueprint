@@ -2,6 +2,13 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.11.0] - 2026-11-28
+
+### Added
+
+- Tours: `BLUEPRT /LEVEL=F /TOUR=T.TXT /RECORD=R.BIN` plays a level from a script of timed inputs (`src/tour.h`), with an aim that can lock on to the nearest enemy in sight, and records every other frame. It prints the player's progress once a second, to help write one.
+- `tools/video.sh`, which turns the tours in `tools/tours/` (one for each level) into MP4s in `build/video/` through ffmpeg (`tools/raw2mp4.py`).
+
 ## [0.10.0] - 2026-11-28
 
 ### Added

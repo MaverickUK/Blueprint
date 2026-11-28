@@ -1,0 +1,26 @@
+; Level 4, the yacht: ticks keys aim-x aim-y (see src/tour.h)
+105 -    60  -10
+; along the quay, up the gangway, and the grunt on the aft deck
+30  3    80   0
+150 RAF  80   0
+80  AF   80   0
+50  RA   80   0
+10  RJ   80   0
+30  R    80   0
+; the salon's windows: a few rounds, and the whole pane goes
+50  F    60  -6
+40  R    80   0
+10  RJ   80   0
+30  R    80   0
+; on, and down the open hatch into the cabins
+150 RA   80   0
+; back from the crates, a rocket through them, and on along the cabins
+40  L   -80   0
+30  4    80   0
+12  F    80   0
+90  -    80   0
+30  3    80   0
+200 RAF  80   0
+150 AF   80   0
+200 RAF  80   0
+150 AF   80   0

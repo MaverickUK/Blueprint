@@ -4,6 +4,8 @@
  *   BLUEPRT /LEVEL=FILE.TXT       play that level (Esc quits)
  *   BLUEPRT /MENU /DUMP=F.BIN     draw the register, and write the screen to F.BIN
  *   BLUEPRT /DEMO=n /DUMP=F.BIN   play scripted scene n, then write the screen to F.BIN
+ *   BLUEPRT /LEVEL=F /TOUR=T.TXT /RECORD=R.BIN   play a scripted tour (tour.h) of level F,
+ *                                 writing every other frame to R.BIN: 35 a second, for a video
  *   BLUEPRT /BENCH                time the logic and the drawing on the busiest scenes
  *   BLUEPRT /BENCH /NOVSYNC       the same without waiting for the screen: the raw speed
  *
@@ -21,6 +23,9 @@
 #include "game.h"
 #include "menu.h"
 #include "demo.h"
+#include "tour.h"
+#include "world.h"
+#include "body.h"
 #include "version.h"
 
 #define MAX_TICKS_A_FRAME 4
@@ -130,6 +135,41 @@ static int run_demo(int n, int ticks, const char *dump)
     return 1;
 }
 
+/* A tour, with every other frame appended to record (320x200 bytes each, a colour a byte).
+ * Once a second it prints where the player is and how many are left, to help write one. */
+static int run_tour(const char *path, const char *record)
+{
+    Input in;
+    FILE *out = 0;
+    int t, i, left;
+
+    if (!tour_load(path)) {
+        printf("Can't read the tour %s\n", path);
+        return 0;
+    }
+    if (record != 0 && (out = fopen(record, "wb")) == 0)
+        return 0;
+    for (t = 0; tour_input(&in); t++) {
+        game_tick(&in);
+        if (t % TICK_HZ == 0) {
+            for (i = 1, left = 0; i < MAX_BODIES; i++)
+                left += bodies[i].active && bodies[i].team != player->team;
+            printf("%3ds  tile %3d,%2d  hp %3d  %s  enemies %d\n", t / TICK_HZ,
+                   UNFIX(player->x) / TILE, UNFIX(player->y) / TILE, player->hp,
+                   player->active ? "     " : "DEAD ", left);
+        }
+        if (t % 2 == 0) {
+            game_render();
+            plat_present(gfx_fb);
+            if (out != 0)
+                fwrite(gfx_fb, SCREEN_W * SCREEN_H, 1, out);
+        }
+    }
+    if (out != 0)
+        fclose(out);
+    return 1;
+}
+
 /* Timing: every tick is drawn, so this is how fast frames can go, split into thirds. */
 typedef struct { const char *name; long frames, logic, draw, show, total; } Bench;
 
@@ -169,7 +209,7 @@ static void print_bench(const Bench *b)
 
 int main(int argc, char **argv)
 {
-    const char *level = 0, *dump = 0, *v;
+    const char *level = 0, *dump = 0, *tour = 0, *record = 0, *v;
     int i, demo = -1, ticks = 0, bench = 0, ok = 1, menu = 0;
     unsigned long played = 0;
     Bench results[BENCH_SCENES];
@@ -184,6 +224,10 @@ int main(int argc, char **argv)
             ticks = atoi(v);
         else if (arg_is(argv[i], "DUMP", &v))
             dump = v;
+        else if (arg_is(argv[i], "TOUR", &v))
+            tour = v;
+        else if (arg_is(argv[i], "RECORD", &v))
+            record = v;
         else if (arg_is(argv[i], "BENCH", 0))
             bench = 1;
         else if (arg_is(argv[i], "NOVSYNC", 0))
@@ -207,7 +251,7 @@ int main(int argc, char **argv)
     }
     /* The scripted scenes and the timing start in level 1, unless told otherwise; play
      * starts at the register, unless given a level. */
-    if ((level != 0 || demo >= 0 || bench) && !game_init(level != 0 ? level : "LEVEL1.TXT"))
+    if ((level != 0 || demo >= 0 || bench || tour != 0) && !game_init(level != 0 ? level : "LEVEL1.TXT"))
         return 1;
     if (!plat_init())
         return 1;
@@ -217,7 +261,9 @@ int main(int argc, char **argv)
         plat_present(gfx_fb);
         if (dump != 0 && !plat_dump(dump, gfx_fb))
             ok = 0;
-    } else if (demo >= 0)
+    } else if (tour != 0)
+        ok = run_tour(tour, record);
+    else if (demo >= 0)
         ok = run_demo(demo, ticks, dump);
     else if (bench)
         for (i = 0; i < BENCH_SCENES; i++)

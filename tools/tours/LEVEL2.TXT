@@ -1,0 +1,35 @@
+; Level 2, the office block: ticks keys aim-x aim-y (see src/tour.h)
+105 -    60  -10
+80  R    80   0
+; the front door, with the machine gun
+30  3    60   4
+190 F    60   4
+; in, and through reception, shooting
+120 RA   80   0
+200 RAF  80   0
+80  AF   80   0
+200 RAF  80   0
+80  AF   80   0
+; a rocket through the end wall, and out, and up the side with the jetpack
+20  L   -80   0
+30  4    60  -6
+12  F    60  -6
+100 -    60   0
+40  3    60   0
+90  RJ   60   0
+; up the outside, past every floor, to the roof
+30  L   -60   0
+10  J   -60   0
+6   -   -60   0
+130 J   -60 -10
+50  JL  -60   0
+40  L   -60   0
+; the grunt on the roof
+150 LAF -60   0
+; the skylight: shoot it out, and drop into the boardroom
+40  -    70  14
+30  F    70  14
+60  -    70  14
+50  R    60  20
+420 F   120  -3
+100 A    60   0

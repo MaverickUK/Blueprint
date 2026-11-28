@@ -64,6 +64,7 @@ On a real PC, copy `BLUEPRT.EXE`, `DOS32A.EXE` and the `LEVEL*.TXT` files to one
 | `make dosshots` | the same through DOSBox-X, read back from the EGA's memory; they should match the host's byte for byte |
 | `make bench` | the frame rate at 386 and 486 speeds, and where the time goes |
 | `tools/smoke.sh` | plays the real loop in DOSBox-X with typed keys, through the register, and checks Esc gets back to DOS |
+| `tools/video.sh [n]` | a video of each level (or level n) being played, from a scripted tour in `tools/tours/`, in `build/video/` (needs ffmpeg) |
 | `tools/check_levels.py` | checks level files for spawns and furniture with nothing under them |
 | `tools/levelgen/` | the scripts that made levels 2 to 5 (they overwrite them: edit the levels by hand after) |
 

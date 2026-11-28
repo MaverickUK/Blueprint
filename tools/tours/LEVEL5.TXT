@@ -1,0 +1,24 @@
+; Level 5, the oil rig: ticks keys aim-x aim-y (see src/tour.h)
+40  -    60  -10
+; the grunt on the helideck
+20  3    80   0
+120 AF   80   0
+; to the helideck's edge, and grenades down onto the main deck's crew
+55  L   -80   0
+20  6   -60  40
+150 F   -50  30
+; and a rocket for the brute
+20  4   -90  60
+12  F   -90  60
+120 -   -80  40
+; down to the main deck with the shield up, and along it
+60  LS  -80   0
+150 3AF -80   0
+150 LAF -80   0
+150 AF  -80   0
+; on to the gap in the deck: grenades down it, onto the gas canisters below; back, shield up
+60  LA  -80   0
+30  6   -50  10
+60  F   -50  10
+60  RS   80   0
+450 S   -80   0
