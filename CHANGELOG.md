@@ -2,6 +2,26 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.10.0] - 2026-11-28
+
+### Added
+
+- The drawing register: `BLUEPRT` starts at a list of the levels, as the sheets of a drawing set (sheet, drawing number, title, scale). Choose with the arrow keys, W and S, or the mouse; open with Enter, Space or a click. Esc in a level comes back to it, and Esc there quits. `/LEVEL=` still plays one level directly.
+- Level 3, a jumbo jet on the apron: airstairs to the rear door, a main deck of seats with lockers, windows and a galley, an upper deck and cockpit in the hump, and a hold of crates and fuel below.
+- Level 4, a yacht at a quay: a gangway to the aft deck, the salon, the bridge (with a thick-glass windscreen), the sun deck, and cabins below the waterline.
+- Level 5, an oil rig: a helideck to land on, then the main deck (accommodation, a crane, the flare boom), the production deck full of gas tanks, and the cellar deck over the sea.
+- Aluminium (`A`), water (`~` in the background), and new drawings: lockers, wings and engines, landing gear, a control tower, a ship's wheel, lifebuoys, a radar mast, a crane, a flare stack, cabin windows, pipework, bracing; and seats, sofas and beds to shoot.
+- `tools/check_levels.py`, which finds spawns and furniture with nothing under them, and `tools/levelgen/`, the scripts that made levels 2 to 5.
+- Scripted scenes in the new levels (26 to 31), and a screenshot of the register.
+
+### Changed
+
+- Esc is taken as a press, not held.
+
+### Fixed
+
+- A level 64 tiles tall (the most there can be) lost its background layer: reading stopped at the 64th row of the map.
+
 ## [0.9.0] - 2026-11-28
 
 ### Added
@@ -163,6 +183,7 @@ The first playable experiment.
 - Levels as text files; the first level shows everything off.
 - Tools: scripted scenes and screenshots (`/DEMO=n /DUMP=`) from the host and DOSBox-X, a benchmark at 386 and 486 speeds (`/BENCH`), a smoke test of the real game loop, and a script to play it.
 
+[0.10.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.10.0
 [0.9.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.9.0
 [0.8.1]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.8.1
 [0.8.0]: https://github.com/MaverickUK/Blueprint/releases/tag/v0.8.0

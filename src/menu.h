@@ -1,0 +1,18 @@
+/* menu.h: the level register, the first thing you see: every level as a drawing in a set,
+ * with its sheet, drawing number, title and scale (from its title block). Choose one with
+ * up and down or the mouse, and open it with Enter, Space or a click.
+ */
+#ifndef MENU_H
+#define MENU_H
+
+#include "plat.h"
+
+#define MENU_QUIT -2
+#define MENU_NONE -1
+
+void menu_start(void);                  /* finds the levels: LEVEL1.TXT to LEVEL9.TXT */
+int  menu_tick(const Input *in);        /* a level's number to open, MENU_NONE or MENU_QUIT */
+const char *menu_file(int n);           /* level n's file */
+void menu_render(int frame);            /* into gfx_fb */
+
+#endif

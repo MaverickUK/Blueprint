@@ -270,6 +270,9 @@ static int mouse_call(int ax, int cx, int dx, int *bx_out, int *cx_out, int *dx_
 #define K_R      0x13
 #define K_LCTRL  0x1D
 #define K_A      0x1E
+#define K_S      0x1F
+#define K_ENTER  0x1C
+#define K_DOWN   0x50
 #define K_LSHIFT 0x2A
 #define K_D      0x20
 #define K_SPACE  0x39
@@ -311,7 +314,10 @@ void plat_input(Input *in)
             in->weapon = i + 1;
     in->restart = pressed(K_R);
     in->debug = pressed(K_F1);
-    in->quit = held(K_ESC);
+    in->quit = pressed(K_ESC);
+    in->up = pressed(K_W) || pressed(K_UP);
+    in->down = pressed(K_S) || pressed(K_DOWN);
+    in->enter = pressed(K_ENTER) || pressed(K_SPACE);
     if (have_mouse) {
         mouse_call(3, 0, 0, &buttons, &x, &y);
         in->have_mouse = 1;

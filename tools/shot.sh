@@ -15,7 +15,8 @@ dos=0
 if [ "${1:-}" = --dos ]; then dos=1; shift; fi
 OUT=build/shots
 mkdir -p "$OUT"
-names=(start shotgun rocket rocket-after flamer gas gas-fire door door-after rocket-jump collapse collapse-after grenade grenade-after title jetpack skid landing span office office-inside window furniture partition facade shield)
+names=(start shotgun rocket rocket-after flamer gas gas-fire door door-after rocket-jump collapse collapse-after grenade grenade-after title jetpack skid landing span office office-inside window furniture partition facade shield
+       jumbo jumbo-cabin yacht yacht-salon rig rig-deck)
 scenes=${1:-$(seq 0 $((${#names[@]} - 1)))}
 
 if [ $dos = 0 ]; then
@@ -27,6 +28,11 @@ if [ $dos = 0 ]; then
         "$PYTHON" tools/dump2png.py build/host/frame.bin "$out"
         echo "$out"
     done
+    if [ -z "${1:-}" ]; then                # and the level register
+        (cd build && host/blueprt -MENU -DUMP=host/frame.bin)
+        "$PYTHON" tools/dump2png.py build/host/frame.bin "$OUT/menu.png"
+        echo "$OUT/menu.png"
+    fi
     exit 0
 fi
 

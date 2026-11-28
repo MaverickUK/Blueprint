@@ -53,6 +53,68 @@ static const signed char perched_bird[] = {
     S_LINE, -1, -1, -1, 0,  S_END
 };
 
+static const signed char locker[] = {         /* an overhead locker, hung from the ceiling */
+    S_BOX, -7, 0, 14, 6,  S_LINE, -6, 4, 6, 4,  S_END
+};
+static const signed char jet_engine[] = {     /* a wing, end on, and an engine hung under it */
+    S_LINE, -34, 0, 34, 0,  S_LINE, -34, 3, 34, 1,  S_LINE, 0, 3, 0, 6,
+    S_BOX, -14, 6, 28, 11,  S_LINE, -14, 8, -17, 8,  S_LINE, -14, 15, -17, 15,
+    S_LINE, -17, 8, -17, 15,  S_LINE, 14, 8, 19, 11,  S_LINE, 14, 15, 19, 12,  S_END
+};
+static const signed char gear[] = {           /* a landing gear's wheels */
+    S_CIRCLE, -5, -4, 4, 0,  S_CIRCLE, 5, -4, 4, 0,  S_LINE, -5, -4, 5, -4,  S_END
+};
+static const signed char tower[] = {          /* an airport's control tower */
+    S_LINE, -4, 0, -4, -60,  S_LINE, 4, 0, 4, -60,  S_LINE, -8, 0, 8, 0,
+    S_BOX, -11, -72, 22, 12,  S_LINE, -11, -66, 11, -66,  S_LINE, -12, -73, 12, -73,
+    S_LINE, 0, -73, 0, -84,  S_LAMP, 0, -86, 2, 0,  S_END
+};
+static const signed char helm[] = {           /* a ship's wheel */
+    S_CIRCLE, 0, -13, 6, 0,  S_LINE, -8, -13, 8, -13,  S_LINE, 0, -21, 0, -5,  S_LINE, 0, -5, 0, 0,
+    S_LINE, -3, 0, 3, 0,  S_END
+};
+static const signed char lifebuoy[] = {
+    S_CIRCLE, 0, -13, 5, 0,  S_CIRCLE, 0, -13, 2, 0,  S_END
+};
+static const signed char mast[] = {           /* a radar mast */
+    S_LINE, 0, 0, 0, -32,  S_LINE, -6, -24, 6, -24,  S_BOX, -9, -31, 18, 3,
+    S_LAMP, 0, -36, 2, 0,  S_END
+};
+static const signed char crane[] = {          /* a lattice crane: tower, jib, hook */
+    S_LINE, -3, 0, -3, -56,  S_LINE, 3, 0, 3, -56,  S_LINE, -3, -14, 3, -28,
+    S_LINE, 3, -28, -3, -42,  S_LINE, -3, -42, 3, -56,  S_LINE, -24, -56, 64, -56,
+    S_LINE, 3, -62, 64, -56,  S_LINE, -3, -62, -24, -56,  S_LINE, -3, -62, 3, -62,
+    S_BOX, -26, -55, 7, 6,  S_LINE, 56, -56, 56, -30,  S_BOX, 54, -30, 5, 4,  S_END
+};
+static const signed char flare[] = {          /* a flare stack: its flame drawn as it burns */
+    S_LINE, -2, 0, -2, -64,  S_LINE, 2, 0, 2, -64,  S_LINE, -2, -16, 2, -32,
+    S_LINE, 2, -32, -2, -48,  S_LINE, -2, -48, 2, -64,  S_LINE, -4, -64, 4, -64,  S_END
+};
+static const signed char cabin_window[] = {  /* seen on the far wall of a cutaway cabin */
+    S_LINE, -2, -12, 2, -12,  S_LINE, -2, -5, 2, -5,  S_LINE, -3, -11, -3, -6,
+    S_LINE, 3, -11, 3, -6,  S_END
+};
+static const signed char pipework[] = {      /* a pipe run on the wall: flanges, a valve */
+    S_LINE, -28, -12, 28, -12,  S_LINE, -28, -9, 28, -9,  S_LINE, -14, -14, -14, -7,
+    S_LINE, 14, -14, 14, -7,  S_LAMP, 0, -10, 3, 0,  S_LINE, 0, -13, 0, -18,
+    S_LINE, -3, -18, 3, -18,  S_END
+};
+static const signed char brace[] = {         /* cross-bracing between a rig's legs */
+    S_LINE, -56, 0, 56, -64,  S_LINE, -56, -64, 56, 0,  S_END
+};
+static const signed char seat[] = {           /* an airliner's seat, facing right */
+    S_LINE, -3, -6, 4, -6,  S_LINE, -3, -6, -5, -16,  S_LINE, -6, -17, -4, -17,
+    S_LINE, 0, -6, 0, -1,  S_LINE, -3, 0, 3, 0,  S_LINE, 2, -9, 4, -9,  S_END
+};
+static const signed char sofa[] = {
+    S_BOX, -11, -8, 22, 8,  S_LINE, -11, -14, 11, -14,  S_LINE, -11, -14, -11, -8,
+    S_LINE, 11, -14, 11, -8,  S_LINE, 0, -8, 0, -4,  S_END
+};
+static const signed char bed[] = {
+    S_BOX, -14, -6, 28, 6,  S_LINE, -14, -14, -14, -6,  S_BOX, -12, -9, 7, 3,
+    S_LINE, -4, -7, 13, -7,  S_END
+};
+
 static const signed char table[] = {
     S_LINE, -9, -9, 9, -9,  S_LINE, -9, -8, 9, -8,  S_LINE, -7, -7, -7, 0,  S_LINE, 7, -7, 7, 0,
     S_END
@@ -86,7 +148,8 @@ enum {
     MOVE_NONE,
     MOVE_DRIFT,             /* a cloud: drifts with the wind, round and round the level */
     MOVE_PERCH,             /* a bird on the ground or a roof: flies off when disturbed */
-    MOVE_CIRCLE             /* a flock of three birds circling */
+    MOVE_CIRCLE,            /* a flock of three birds circling */
+    MOVE_FLARE              /* a flare stack: a flame flickers at its top */
 };
 
 /*  name             sym front hang  hp burns moves        ink        shape */
@@ -100,10 +163,25 @@ static const PropKind prop_kinds[] = {
     {"cloud",         'O', 0, 0,    0, 0, MOVE_DRIFT,  C_LBLUE,  cloud},
     {"bird",          'v', 0, 0,    0, 0, MOVE_PERCH,  C_LCYAN,  perched_bird},
     {"flock",         'w', 0, 0,    0, 0, MOVE_CIRCLE, C_LBLUE,  0},
+    {"locker",        'o', 0, 1,    0, 0, MOVE_NONE,   C_LBLUE,  locker},
+    {"engine",        'J', 0, 1,    0, 0, MOVE_NONE,   C_LBLUE,  jet_engine},
+    {"gear",          'u', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  gear},
+    {"tower",         'R', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  tower},
+    {"helm",          'q', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  helm},
+    {"lifebuoy",      'r', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  lifebuoy},
+    {"mast",          'M', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  mast},
+    {"crane",         'K', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  crane},
+    {"flare",         'X', 0, 0,    0, 0, MOVE_FLARE,  C_LBLUE,  flare},
+    {"window",        'n', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  cabin_window},
+    {"pipework",      'i', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  pipework},
+    {"bracing",       'z', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  brace},
     {"table",         't', 1, 0,   20, 1, MOVE_NONE,   C_WHITE,  table},
     {"chair",         'h', 1, 0,   10, 1, MOVE_NONE,   C_WHITE,  chair},
     {"desk",          'd', 1, 0,   30, 1, MOVE_NONE,   C_WHITE,  desk},
     {"cabinet",       'c', 1, 0,   40, 0, MOVE_NONE,   C_WHITE,  cabinet},
+    {"seat",          'e', 1, 0,   12, 1, MOVE_NONE,   C_WHITE,  seat},
+    {"sofa",          'a', 1, 0,   25, 1, MOVE_NONE,   C_WHITE,  sofa},
+    {"bed",           'b', 1, 0,   25, 1, MOVE_NONE,   C_WHITE,  bed},
 };
 
 #define DRIFT_TICKS  8      /* a cloud moves a pixel every 8 ticks */
@@ -509,6 +587,14 @@ void props_draw(int camx, int camy, int front, int frame)
                 a = frame + k * 85;
                 draw_flying_bird(sx + COS(a) * FLOCK_RX / 256, sy + SIN(a) * FLOCK_RY / 256,
                                  ((frame >> 3) + k) & 1, c);
+            }
+            continue;
+        case MOVE_FLARE:                        /* the stack, then its flame, flickering */
+            draw_shape(kd->shape, sx, sy, c);
+            for (k = 0; k < 5; k++) {
+                a = 3 + vrnd(8);
+                gfx_line(sx + vrnd_pm(3), sy - 65, sx + vrnd_pm(4), sy - 65 - a,
+                         vrnd(2) ? C_YELLOW : C_LRED);
             }
             continue;
         case MOVE_PERCH:

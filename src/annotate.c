@@ -247,7 +247,7 @@ typedef struct {
 static Dim dims[MAX_CANDIDATES];
 static int dim_count;
 
-/* Is tile (tx, ty) part of an edge of this kind: structure (steel, stone, brick or wood:
+/* Is tile (tx, ty) part of an edge of this kind: structure (steel, stone, brick, wood or aluminium:
  * not bedrock, doors, glass or canisters), with air that side? */
 static int on_edge(int tx, int ty, int edge)
 {
@@ -256,7 +256,8 @@ static int on_edge(int tx, int ty, int edge)
     if (tx < 0 || ty < 0 || tx >= world_w || ty >= world_h)
         return 0;
     c = &world[ty][tx];
-    return (c->mat == M_STEEL || c->mat == M_STONE || c->mat == M_BRICK || c->mat == M_WOOD)
+    return (c->mat == M_STEEL || c->mat == M_STONE || c->mat == M_BRICK || c->mat == M_WOOD
+            || c->mat == M_ALUMINIUM)
         && (c->edges & edge);
 }
 

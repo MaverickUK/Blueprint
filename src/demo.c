@@ -66,6 +66,19 @@ static const Demo demos[DEMO_COUNT] = {
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL2.TXT"},
     {"shield",      34, 29, W_PISTOL,     324, 226,   0,   0, 110,
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL2.TXT", 1},
+    /* Levels 3 to 5: the jumbo jet, the yacht, the oil rig. */
+    {"jumbo",       20, 43, W_PISTOL,     300, 290,   0,   0,  20,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL3.TXT"},
+    {"jumbo-cabin", 56, 32, W_PISTOL,     640, 250,   0,   0,  20,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL3.TXT"},
+    {"yacht",       20, 33, W_PISTOL,     400, 240,   0,   0,  20,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL4.TXT"},
+    {"yacht-salon", 58, 31, W_PISTOL,     700, 236,   0,   0,  20,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL4.TXT"},
+    {"rig",        126, 13, W_PISTOL,     900, 140,   0,   0,  20,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL5.TXT"},
+    {"rig-deck",    56, 31, W_PISTOL,     620, 236,   0,   0,  20,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL5.TXT"},
 };
 
 const char *demo_name(int n)

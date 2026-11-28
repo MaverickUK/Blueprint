@@ -1,7 +1,8 @@
 /* main.c: the command line and the main loop.
  *
- *   BLUEPRT                       play LEVEL1.TXT
- *   BLUEPRT /LEVEL=FILE.TXT       play another level
+ *   BLUEPRT                       the level register: choose a level, Esc to come back
+ *   BLUEPRT /LEVEL=FILE.TXT       play that level (Esc quits)
+ *   BLUEPRT /MENU /DUMP=F.BIN     draw the register, and write the screen to F.BIN
  *   BLUEPRT /DEMO=n /DUMP=F.BIN   play scripted scene n, then write the screen to F.BIN
  *   BLUEPRT /BENCH                time the logic and the drawing on the busiest scenes
  *   BLUEPRT /BENCH /NOVSYNC       the same without waiting for the screen: the raw speed
@@ -18,6 +19,7 @@
 #include "gfx.h"
 #include "plat.h"
 #include "game.h"
+#include "menu.h"
 #include "demo.h"
 #include "version.h"
 
@@ -57,13 +59,18 @@ static void trace_step(const char *step)
     TRACE(step);
 }
 
-static unsigned long play(void)
+/* Plays until Esc. With the register (from_menu), Esc in a level goes back to it, and Esc
+ * there quits; without it, the level's already loaded and Esc quits. */
+static unsigned long play(int from_menu)
 {
     Input in;
     unsigned long first = plat_ticks(), last = first, now, n, i;
+    int in_menu = from_menu, choice;
 
     if (trace)
         plat_trace = trace_step;
+    if (from_menu)
+        menu_start();
 
     for (;;) {
         now = plat_ticks();
@@ -77,13 +84,29 @@ static unsigned long play(void)
         for (i = 0; i < n; i++) {
             TRACE("input");
             plat_input(&in);
-            if (in.quit)
-                return now - first;
+            if (in_menu) {
+                choice = menu_tick(&in);
+                if (choice == MENU_QUIT)
+                    return now - first;
+                if (choice >= 0 && game_init(menu_file(choice)))
+                    in_menu = 0;
+                continue;
+            }
+            if (in.quit) {
+                if (!from_menu)
+                    return now - first;
+                in_menu = 1;                    /* back to the register */
+                menu_start();
+                continue;
+            }
             TRACE("tick");
             game_tick(&in);
         }
         TRACE("render");
-        game_render();
+        if (in_menu)
+            menu_render((int)frames);
+        else
+            game_render();
         TRACE("present");
         plat_present(gfx_fb);
     }
@@ -146,8 +169,8 @@ static void print_bench(const Bench *b)
 
 int main(int argc, char **argv)
 {
-    const char *level = "LEVEL1.TXT", *dump = 0, *v;
-    int i, demo = -1, ticks = 0, bench = 0, ok = 1;
+    const char *level = 0, *dump = 0, *v;
+    int i, demo = -1, ticks = 0, bench = 0, ok = 1, menu = 0;
     unsigned long played = 0;
     Bench results[BENCH_SCENES];
     static const int bench_demos[BENCH_SCENES] = {0, 6, 7, 20};  /* the last: the office block */
@@ -165,12 +188,14 @@ int main(int argc, char **argv)
             bench = 1;
         else if (arg_is(argv[i], "NOVSYNC", 0))
             plat_vsync = 0;
+        else if (arg_is(argv[i], "MENU", 0))
+            menu = 1;
         else if (arg_is(argv[i], "TRACE", 0))
             trace = fopen("TRACE.TXT", "w");
         else {
             printf("Blueprint " BLUEPRINT_VERSION "\n\n"
-                   "  BLUEPRT                      play\n"
-                   "  BLUEPRT /LEVEL=FILE.TXT      play another level\n"
+                   "  BLUEPRT                      choose a level, and play\n"
+                   "  BLUEPRT /LEVEL=FILE.TXT      play that level\n"
                    "  BLUEPRT /DEMO=n /DUMP=F.BIN  play scripted scene n (0-%d), write the screen\n"
                    "  BLUEPRT /BENCH [/NOVSYNC]    time the busiest scenes\n", DEMO_COUNT - 1);
             return 1;
@@ -180,17 +205,25 @@ int main(int argc, char **argv)
         printf("There are demos 0 to %d\n", DEMO_COUNT - 1);
         return 1;
     }
-    if (!game_init(level))
+    /* The scripted scenes and the timing start in level 1, unless told otherwise; play
+     * starts at the register, unless given a level. */
+    if ((level != 0 || demo >= 0 || bench) && !game_init(level != 0 ? level : "LEVEL1.TXT"))
         return 1;
     if (!plat_init())
         return 1;
-    if (demo >= 0)
+    if (menu) {
+        menu_start();
+        menu_render(0);
+        plat_present(gfx_fb);
+        if (dump != 0 && !plat_dump(dump, gfx_fb))
+            ok = 0;
+    } else if (demo >= 0)
         ok = run_demo(demo, ticks, dump);
     else if (bench)
         for (i = 0; i < BENCH_SCENES; i++)
             run_bench(bench_demos[i], &results[i]);
     else
-        played = play();
+        played = play(level == 0);
     plat_shutdown();
     if (played > 0)
         printf("Blueprint: played for %lu seconds.\n", played / TICK_HZ);

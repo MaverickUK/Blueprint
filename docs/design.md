@@ -15,6 +15,7 @@ fx.c        explosions, flashes, screen shake
 annotate.c  the blueprint's annotations: aim line, tags, dimensions, exploded views
 gfx.c       drawing into the frame buffer (320x200, a byte a pixel), and a 3x5 font
 demo.c      scripted scenes, for screenshots and timing
+menu.c      the level register: choose a level
 plat_dos.c  the hardware: EGA, keyboard, timer, mouse            (DOS build only)
 plat_host.c no hardware: for the scripted scenes on a modern PC  (host build only)
 ```
@@ -70,6 +71,7 @@ The level is a grid of 8x8 tiles, read from a text file: one character a tile, w
 | `\|` | pane | 1 | 1 | | a thin pane of glass: any hit |
 | `G` | glass | 4 | 1 | | double glazed: one shot |
 | `H` | thick glass | 30 | 2 | | laminated: five pistol shots |
+| `A` | aluminium | 30 | 2 | 8 | riveted plate: an airliner's skin, a yacht's upper decks |
 | `D` | door | 90 | 2 | 2 | the whole door shares the damage, and bursts into chunks |
 | `C` | canister | 6 | 1 | 1 | lets out gas |
 
@@ -81,6 +83,8 @@ The level is a grid of 8x8 tiles, read from a text file: one character a tile, w
 - `v` a *perched bird* flies off, away and up out of the level, when you come within 40 pixels or anything explodes within 120.
 
 Clouds and the flock are worked out from the tick count when they're drawn; a perched bird's flight is game logic, so a scene plays the same however many frames are drawn.
+
+More background, for the later levels: `~` is water (little waves, like `:` a fill rather than a drawing), and the drawings `o` overhead locker and `J` wing and engine (both hung), `u` landing gear, `R` control tower, `q` ship's wheel, `r` lifebuoy, `M` radar mast, `K` crane, `X` flare stack (its flame flickers), `n` cabin window, `i` pipework and `z` cross-bracing; and furniture: `e` an airliner's seat, `a` a sofa, `b` a bed.
 
 **Captions.** `@LABEL x y TEXT` names a room, centred on tile (x, y), and `@DATUM x y NAME` is an architectural level marker on the top of floor row y, from tile x: a line with a triangle on it and the floor's name and height above the lowest datum, from the level's ruler (`SECOND +10.6 M`). Both are drawn in the background, on a patch of plain paper so the back wall's dots don't hide them.
 
@@ -103,6 +107,10 @@ When a tile is removed, the reaches are worked out again over the whole map (a b
 - A burning wooden tile throws flames and smoke, loses a hit point now and then (about 4 seconds to burn through), and lights the wood next to it: upwards most readily, down least. Burnt through, it leaves flames in the air for a moment.
 - Gas spreads into the air around it, upwards a little faster, and slowly thins away. Fire particles, flames, the flamer and explosions light it. Burning gas flashes through the cloud cell by cell; where it was dense (40 or more) it explodes, damaging walls and throwing bodies, up to 3 blasts a sweep.
 - Bodies standing in or against fire catch fire: they burn for a while, take damage, and (enemies) run about.
+
+## The level register
+
+`BLUEPRT` on its own starts at the register ([menu.c](../src/menu.c)): the levels listed as the sheets of a drawing set, with their sheet, drawing number, title and scale, read from each level's title block (`world_peek` reads just the `@` lines). It looks for `LEVEL1.TXT` to `LEVEL9.TXT`, so a new level is a new file. Up and down (or W and S, or the mouse over a row) choose, and Enter, Space or a click opens; Esc in a level comes back to the register, and Esc there quits. `BLUEPRT /LEVEL=FILE.TXT` skips the register (Esc then quits), which the scripts use; `BLUEPRT /MENU /DUMP=F.BIN` draws the register for a screenshot. Esc and the register's keys are taken as presses, not held, so one press doesn't go back and then quit.
 
 ## Particles
 

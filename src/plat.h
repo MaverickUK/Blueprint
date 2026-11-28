@@ -15,6 +15,7 @@ typedef struct {
     int mouse_x, mouse_y;          /* screen pixels: 0..319, 0..199 */
     int have_mouse;
     int restart, debug, quit;      /* pressed this tick */
+    int up, down, enter;           /* pressed this tick: for the level register */
 } Input;
 
 int  plat_init(void);                          /* 0 on failure, having printed why */

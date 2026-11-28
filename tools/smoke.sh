@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Plays the real game loop for a few seconds in DOSBox-X, typing keys into the emulated
-# keyboard (walk right, jump, change weapon, the debug line, restart, then Esc), and checks
-# that Esc brought it back to DOS after some seconds of play: the keyboard and timer
+# keyboard (Enter on the level register for level 1, then walk right, jump, change weapon,
+# the debug line, restart, Esc back to the register and Esc again), and checks that it
+# came back to DOS after some seconds of play: the keyboard and timer
 # interrupts, which the scripted demos don't use. (If Esc didn't work, it times out.)
 #
 # The game runs once first, briefly: on Windows, the first run of a freshly built EXE can
@@ -29,7 +30,7 @@ mount c "$(hostpath "$work")"
 c:
 echo started > LOG.TXT
 DOS32A BLUEPRT /DEMO=0 /TICKS=1 > NUL
-autotype -w 3 -p 0.3 d d d d w 2 3 f1 r a a esc
+autotype -w 3 -p 0.3 enter d d d d w 2 3 f1 r a a esc esc
 DOS32A BLUEPRT >> LOG.TXT
 echo back in DOS >> LOG.TXT
 exit

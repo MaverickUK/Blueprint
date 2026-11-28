@@ -14,7 +14,7 @@
 
 enum {
     M_EMPTY, M_BEDROCK, M_STEEL, M_STONE, M_BRICK, M_WOOD, M_GLASS, M_DOOR, M_CANISTER,
-    M_PANE, M_THICK_GLASS, M_COUNT
+    M_PANE, M_THICK_GLASS, M_ALUMINIUM, M_COUNT
 };
 
 #define MF_SOLID  1
@@ -88,7 +88,9 @@ typedef struct {
 extern Caption captions[MAX_CAPTIONS];
 extern int caption_count;
 
-int  world_load(const char *path);  /* 0 if it can't; keeps a copy for world_reset */
+int  world_load(const char *path);
+/* Just the title block of the level in path, for the level register. 0 if there's no file. */
+int  world_peek(const char *path, LevelInfo *li);  /* 0 if it can't; keeps a copy for world_reset */
 void world_reset(void);             /* back to the level as loaded */
 
 int  world_solid(int tx, int ty);                   /* outside the map counts as solid */

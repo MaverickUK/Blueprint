@@ -36,6 +36,8 @@ const Material materials[M_COUNT] = {
         {0x10}},                                                /* one thin pane */
     {"thick glass", 'H', C_LCYAN, C_WHITE,  30,  2,  1, MF_SOLID | MF_PANE | MF_NOEDGE,
         {0x38}},                                                /* laminated: three thick */
+    {"aluminium", 'A', C_LBLUE,   C_WHITE,   30,  2,  8, MF_SOLID,
+        {0xFF, 0x00, 0x00, 0x22, 0x00, 0x00, 0x00, 0x00}},      /* riveted plate: a seam, rivets */
 };
 
 /* Cracks over a damaged tile: past a third gone, then past two thirds. */
@@ -54,7 +56,9 @@ int caption_count;
 unsigned char backdrop[MAX_MAP_H][MAX_MAP_W];
 unsigned world_version;
 static int any_inside;                                  /* the level has back walls at all */
-static unsigned char inside[MAX_MAP_H][MAX_MAP_W];     /* inside a building: its back wall shows */
+static unsigned char inside[MAX_MAP_H][MAX_MAP_W];     /* 1: inside a building (its back wall
+                                                         * shows); WATER: in water */
+#define WATER 2
 WorldView world_view;
 
 static Cell original[MAX_MAP_H][MAX_MAP_W];         /* the level as loaded */
@@ -502,11 +506,11 @@ static void copy_field(char *dst, const char *src, int n)
     dst[n - 1] = 0;
 }
 
-/* A header line, without its @: a key and a value, such as "SCALE 1:100". */
-static void read_info(char *line)
+/* A header line, without its @: a key and a value, such as "SCALE 1:100", into li; and
+ * captions, if with_captions. */
+static void read_info(char *line, LevelInfo *li, int with_captions)
 {
     char *value = line + strcspn(line, " \t");
-    LevelInfo *li = &level_info;
 
     if (*value != 0)
         *value++ = 0;
@@ -525,7 +529,7 @@ static void read_info(char *line)
     else if (strcmp(line, "DATE") == 0)
         copy_field(li->date, value, sizeof li->date);
     else if ((strcmp(line, "LABEL") == 0 || strcmp(line, "DATUM") == 0)
-             && caption_count < MAX_CAPTIONS) {         /* "48 42 RECEPTION" */
+             && with_captions && caption_count < MAX_CAPTIONS) {         /* "48 42 RECEPTION" */
         Caption *c = &captions[caption_count++];
         c->datum = line[0] == 'D';
         c->tx = atoi(value);
@@ -543,9 +547,9 @@ static void read_info(char *line)
     }
 }
 
-/* A row of the background layer: ':' is inside a building (its back wall shows), and any
- * other character but '.' is something drawn there (see prop.c), which counts as inside
- * if what's to its left is. */
+/* A row of the background layer: ':' is inside a building (its back wall shows), '~' is
+ * water (waves), and any other character but '.' is something drawn there (see prop.c),
+ * which counts as inside (or in water) if what's to its left is. */
 static void read_back(const char *line, int y)
 {
     int x, len = (int)strcspn(line, "\r\n");
@@ -555,11 +559,32 @@ static void read_back(const char *line, int y)
     for (x = 0; x < len && x < MAX_MAP_W; x++) {
         if (line[x] == ':')
             inside[y][x] = any_inside = 1;
+        else if (line[x] == '~')
+            inside[y][x] = any_inside = WATER;
         else if (line[x] != '.' && line[x] != ' ') {
             backdrop[y][x] = (unsigned char)line[x];
             inside[y][x] = x > 0 && inside[y][x - 1];
         }
     }
+}
+
+int world_peek(const char *path, LevelInfo *li)
+{
+    FILE *f = fopen(path, "r");
+    char line[512];
+
+    if (f == 0)
+        return 0;
+    memset(li, 0, sizeof *li);
+    while (fgets(line, sizeof line, f) != 0) {
+        if (line[0] == ';')
+            continue;
+        if (line[0] != '@' || strncmp(line, "@BACK", 5) == 0)
+            break;                              /* the map: the title block's above it */
+        read_info(line + 1, li, 0);
+    }
+    fclose(f);
+    return 1;
 }
 
 int world_load(const char *path)
@@ -581,7 +606,7 @@ int world_load(const char *path)
     spawn_count = 0;
     memset(&level_info, 0, sizeof level_info);
     caption_count = 0;
-    while (fgets(line, sizeof line, f) != 0 && y < MAX_MAP_H) {
+    while (fgets(line, sizeof line, f) != 0) {
         if (line[0] == ';')                 /* a comment */
             continue;
         if (strncmp(line, "@BACK", 5) == 0) {   /* from here on, the background layer */
@@ -589,13 +614,15 @@ int world_load(const char *path)
             continue;
         }
         if (line[0] == '@') {               /* the title block */
-            read_info(line + 1);
+            read_info(line + 1, &level_info, 1);
             continue;
         }
         if (back >= 0) {
             read_back(line, back++);
             continue;
         }
+        if (y >= MAX_MAP_H)                 /* too tall: the rest of the map is ignored */
+            continue;
         len = (int)strcspn(line, "\r\n");
         if (len > MAX_MAP_W)
             len = MAX_MAP_W;
@@ -1164,6 +1191,15 @@ void world_draw_paper(int camx, int camy)
             if (!inside[ty][tx] || world[ty][tx].mat != M_EMPTY)
                 continue;
             sx = ox + (tx - tx0) * TILE;
+            if (inside[ty][tx] == WATER) {          /* a little wave, every other one along */
+                sx += (ty & 1) * 4 - 2;
+                gfx_pixel(sx + 1, sy + 4, C_LBLUE);
+                gfx_pixel(sx + 2, sy + 3, C_LBLUE);
+                gfx_pixel(sx + 3, sy + 3, C_LBLUE);
+                gfx_pixel(sx + 4, sy + 4, C_LBLUE);
+                gfx_pixel(sx + 5, sy + 5, C_LBLUE);
+                continue;
+            }
             if (sx >= 0 && sy >= 0 && sx + 4 < SCREEN_W && sy + 4 < SCREEN_H) {
                 p = gfx_fb + sy * SCREEN_W + sx;
                 p[4] = p[4 * SCREEN_W] = p[4 * SCREEN_W + 4] = C_LBLUE;

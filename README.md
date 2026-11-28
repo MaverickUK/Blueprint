@@ -10,6 +10,8 @@ It's a 32-bit protected-mode program (Open Watcom C, the DOS/32A extender) for a
 | ![Gas from a canister, lit with the flamer](docs/img/gas-fire.png) | ![A rocket through the house's wall brings the house down](docs/img/rocket-after.png) |
 | ![The level's title block, as the level starts](docs/img/title.png) | ![Flying with the jetpack](docs/img/jetpack.png) |
 | ![Inside the office block: desks, chairs, lights and pictures](docs/img/office.png) | ![A desk shot to pieces](docs/img/furniture.png) |
+| ![The drawing register: choose a level](docs/img/register.png) | ![Inside the jumbo jet: seats, lockers, the galley, the hold below](docs/img/jumbo.png) |
+| ![The yacht at its quay](docs/img/yacht.png) | ![The oil rig's decks and gas tanks](docs/img/rig.png) |
 
 ## Playing
 
@@ -24,11 +26,21 @@ It's a 32-bit protected-mode program (Open Watcom C, the DOS/32A extender) for a
 | 1 – 6 | pistol, shotgun, machine gun, rockets, flamer, grenades |
 | R | restart the level |
 | F1 | frame rate and particle count |
-| Esc | quit |
+| Esc | back to the level register; there, quit |
 
 Every shot pushes you back, so weapons handle differently: the shotgun fired at the floor lifts you, and a rocket at your feet is a jump (it costs a quarter of the damage it does to anyone else). In the first level: shoot the glass, shoot out the balcony's support and drop it on the grunt below, shoot the house's door until it bursts, let the gas out of a canister and light it, burn the wooden bridge, and blast through the steel wall with rockets (nothing else dents it).
 
-There are two levels: the first (`LEVEL1.TXT`) is a test range, and the second (`LEVEL2.TXT`) an office block, four floors of furniture and windows to shoot to pieces, with a stairwell up the left end: `BLUEPRT /LEVEL=LEVEL2.TXT`, or `tools/run.sh 486dx2 LEVEL2.TXT`.
+It starts at the drawing register, a list of the levels as sheets of a drawing set: choose one with the arrow keys (or W and S) or the mouse, and open it with Enter, Space or a click. Esc goes back to the register. There are five levels:
+
+| | |
+|---|---|
+| 1 Test range | everything to try: glass, a door, gas, a wooden bridge, a house to bring down |
+| 2 Office block | four floors of offices, furniture and windows, a stairwell up the left end |
+| 3 Jumbo jet | an airliner on the apron: up the steps, along two decks, down into the hold |
+| 4 Yacht | moored at a quay: aft deck, salon, bridge, sun deck, and the cabins below |
+| 5 Oil rig | steel decks over the sea, gas tanks everywhere, a crane and a flare stack |
+
+`BLUEPRT /LEVEL=LEVEL3.TXT` plays one level straight away (and Esc quits), as does `tools/run.sh 486dx2 LEVEL3.TXT`.
 
 Levels are text files, one character a tile, with `@` lines at the top for the title block that shows as the level starts (its title, drawing number, scale and so on): see the key at the top of [levels/LEVEL1.TXT](levels/LEVEL1.TXT). `BLUEPRT /LEVEL=MINE.TXT` plays another.
 
@@ -51,6 +63,8 @@ On a real PC, copy `BLUEPRT.EXE`, `DOS32A.EXE` and the `LEVEL*.TXT` files to one
 | `make shots` | screenshots of the scripted scenes (`BLUEPRT /DEMO=n`), from the host build, in `build/shots/` |
 | `make dosshots` | the same through DOSBox-X, read back from the EGA's memory; they should match the host's byte for byte |
 | `make bench` | the frame rate at 386 and 486 speeds, and where the time goes |
-| `tools/smoke.sh` | plays the real loop in DOSBox-X with typed keys, and checks Esc gets back to DOS |
+| `tools/smoke.sh` | plays the real loop in DOSBox-X with typed keys, through the register, and checks Esc gets back to DOS |
+| `tools/check_levels.py` | checks level files for spawns and furniture with nothing under them |
+| `tools/levelgen/` | the scripts that made levels 2 to 5 (they overwrite them: edit the levels by hand after) |
 
 How it works: [docs/design.md](docs/design.md). What's next: [docs/roadmap.md](docs/roadmap.md).
