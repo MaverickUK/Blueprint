@@ -95,6 +95,11 @@ unsigned long plat_ticks(void)
     return (unsigned long)((double)clock() * TICK_HZ / CLOCKS_PER_SEC);
 }
 
+unsigned long plat_clock(void)
+{
+    return (unsigned long)((double)clock() * PLAT_CLOCK_HZ / CLOCKS_PER_SEC);
+}
+
 void plat_input(Input *in)
 {
     memset(in, 0, sizeof *in);
@@ -104,6 +109,7 @@ void plat_input(Input *in)
 void plat_present(const unsigned char *fb)
 {
     (void)fb;
+    prof_mark(PROF_SEND);
 }
 
 int plat_dump(const char *path, const unsigned char *fb)

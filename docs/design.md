@@ -353,6 +353,32 @@ With two pages (a 64 KB EGA) the page to draw was shown until the last flip, and
 
 These are with every setting full (see below). The 486DX2 now draws faster than the screen refreshes, so some of its frames wait for a retrace. The game's logic is 3–24% of a frame, drawing half to three quarters, and getting it to the EGA a fifth to a half. Gas burning gains least, because its cost is the physics and the particles, not the background.
 
+**Where a frame goes.** Since 0.17.3 the benchmark times each part of a frame with the PIT itself (`plat_clock`, 1,193,182 counts a second, where the game's ticks are 14 ms apart), and prints milliseconds a frame for each. The parts are the `PROF_` sections in plat.h, marked with `prof_mark`, which does nothing outside `/BENCH`:
+
+| | |
+|---|---|
+| logic | `game_tick`: physics, AI, everything that happens |
+| sheet | the frame begun as a copy of the sheet, changed tiles redrawn |
+| world | fire, gas, creaking, props, machines, the boss |
+| actors | gibs, bodies, projectiles, particles, flashes, pickups |
+| notes | annotations, the mission's notes, the title block, the HUD |
+| compare | finding the strips that changed (`find_runs`) |
+| convert | turning them into the four planes (`to_planes`) |
+| wait | waiting for a retrace, when the page might still be on the screen |
+| send | copying to video memory, and the flip |
+
+In DOSBox-X at 386DX-33 speed, level 1's start takes 33 ms: logic 2, sheet 3.8, world 4.5, actors 2.3, notes 9, compare 4, convert 5.6, send 1.4. The annotations are the biggest part of the drawing, and with the walker's parts list, 17.5 ms.
+
+**Against 86Box and a real 386** (29 November 2026, 0.17.0, level 1's start; the 386 is the owner's):
+
+| | still camera | sending every frame whole (`/FULL`) |
+|---|---|---|
+| DOSBox-X, 386DX-33 | 33 ms: drawing 19, to the screen 11 | 56 ms: to the screen 35 |
+| 86Box, 386DX-33 (ASUS ISA-386C), IBM EGA | 34 ms: drawing 16, to the screen 16 | 71 ms: to the screen 52 |
+| a real 386 | 139 ms: drawing 60, to the screen 75 | |
+
+86Box charges the EGA on the ISA bus for its writes, so sending a whole frame costs half as much again as DOSBox says. The real 386 is about four times slower than 86Box's DX-33 at drawing too, which touches no hardware, so it's a slower 386 than that.
+
 **The bench's cameras are mostly still,** and a still camera is where the strips save most. To see the other case, a build that sent every frame as if the camera had moved drew 17–18 frames a second on a 386DX-33 (55 ms a frame, against about 33 ms still), 14 with the walker. Scrolling is now the slow case, and what [2 in the roadmap](roadmap.md#2-redrawing-only-what-changed) is for. `BLUEPRT /BENCH=n` times one scripted scene.
 
 **Small things that count on a 386:**

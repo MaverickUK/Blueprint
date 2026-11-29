@@ -60,7 +60,7 @@ int first_diff(const unsigned long *a, const unsigned long *b, int n);
  * back_page; the others are on the screen, or waiting to be. */
 static int pages = 2;
 static int back_page = 1;
-static unsigned long flip_clock[2]; /* pit_clock() at the last flip [0], and the one before [1] */
+static unsigned long flip_clock[2]; /* plat_clock() at the last flip [0], and the one before [1] */
 
 /* EGA mode 0Dh is drawn 60 times a second (59.92 on a real EGA; 70 on a VGA): if this long
  * has passed since the last flip, a vertical retrace has certainly come and gone. A quarter
@@ -127,7 +127,7 @@ static void set_pit(int mode, unsigned divisor)
 
 /* A finer clock than ticks: PIT input clocks (1,193,182 a second) since we started,
  * from the ticks so far and how far the PIT has counted down towards the next one. */
-static unsigned long pit_clock(void)
+unsigned long plat_clock(void)
 {
     unsigned long t;
     unsigned count;
@@ -277,9 +277,11 @@ void plat_present(const unsigned char *fb)
     /* gfx only ever writes colours 0..15, so the pairs can't run off the table */
     STEP("planes");
     find_runs(fb);
+    prof_mark(PROF_COMPARE);
     for (i = 0; i < run_count; i++)
         to_planes(fb + runs[i].start * STRIP, &planes[0][runs[i].start * (STRIP / 8)], pairs,
                   runs[i].count * STRIP);
+    prof_mark(PROF_CONVERT);
     STEP("clock");
 
     /* The page we're about to write may still be on the screen: a flip takes effect only
@@ -291,7 +293,7 @@ void plat_present(const unsigned char *fb)
      * takes a little longer than a retrace never waits. (With two, the check comes before
      * the copy to video memory, so a frame just over a retrace looked shorter than one,
      * waited for a retrace it had already had, and ran at half the rate.) */
-    if (plat_vsync && pit_clock() - flip_clock[pages - 2] < FRAME_CLOCKS) {
+    if (plat_vsync && plat_clock() - flip_clock[pages - 2] < FRAME_CLOCKS) {
         STEP("retrace end");
         while (inp(STATUS) & 8)
             ;
@@ -299,6 +301,7 @@ void plat_present(const unsigned char *fb)
         while (!(inp(STATUS) & 8))
             ;
     }
+    prof_mark(PROF_WAIT);
     STEP("copy");
     for (plane = 0; plane < 4; plane++) {
         outp(SC_INDEX, 2);
@@ -312,7 +315,8 @@ void plat_present(const unsigned char *fb)
     STEP("flip");
     set_start(back_page * PAGE_STEP);       /* shown from the next retrace */
     flip_clock[1] = flip_clock[0];
-    flip_clock[0] = pit_clock();
+    flip_clock[0] = plat_clock();
+    prof_mark(PROF_SEND);
     STEP("done");
 
     /* This page now shows fb. The next frame is drawn into a buffer no page shows. */

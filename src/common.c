@@ -1,5 +1,6 @@
 /* common.c: the sine table, integer square root and random numbers. */
 #include "common.h"
+#include "plat.h"
 
 /* sin(i * 2pi / 256) * 256, made by a few lines of Python. */
 const int sin_tab[256] = {
@@ -111,4 +112,27 @@ int angle_of(int dx, int dy)
     if (dy < 0)
         a = 256 - a;
     return a & 255;
+}
+
+/* ---- Timing for /BENCH (plat.h) ---- */
+
+unsigned long prof[PROF_COUNT];
+int prof_on;
+static unsigned long prof_last;
+
+void prof_start(void)
+{
+    if (prof_on)
+        prof_last = plat_clock();
+}
+
+void prof_mark(int section)
+{
+    unsigned long now;
+
+    if (!prof_on)
+        return;
+    now = plat_clock();
+    prof[section] += now - prof_last;
+    prof_last = now;
 }

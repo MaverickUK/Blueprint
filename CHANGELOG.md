@@ -2,6 +2,16 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.17.3] - 2026-11-29
+
+### Changed
+
+- `BLUEPRT /BENCH` says where each frame's time goes, in milliseconds a frame, timed with the PIT (`plat_clock`) rather than the 70 Hz ticks: logic; drawing as sheet, world, actors and notes; and sending to the EGA as compare, convert, wait and send. Two lines a scene, under 80 columns. The sections are `PROF_` in `src/plat.h`, marked with `prof_mark`, which does nothing outside the benchmark.
+
+### Added
+
+- docs/design.md, Speed: the first measurements in 86Box (a 386DX-33 with an IBM EGA) and on a real 386, against DOSBox-X.
+
 ## [0.17.2] - 2026-11-29
 
 ### Fixed

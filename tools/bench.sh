@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The frame rate (BLUEPRT /BENCH) in DOSBox-X with no window, at the speeds of a few real CPUs.
+# The frame rate (BLUEPRT /BENCH) in DOSBox-X with no window, at the speeds of a few real CPUs,
+# and the milliseconds a frame each part of it takes (the PROF_ sections in src/plat.h).
 # Every tick is drawn, so the fps is the most the machine can draw; the game itself always
 # runs at 70 ticks a second. Run it before and after a change meant to make things faster.
 #

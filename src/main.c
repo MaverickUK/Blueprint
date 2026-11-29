@@ -209,41 +209,67 @@ static int run_tour(const char *path, const char *record)
     return 1;
 }
 
-/* Timing: every tick is drawn, so this is how fast frames can go, split into thirds. */
-typedef struct { const char *name; long frames, logic, draw, show, total; } Bench;
+/* Timing: every tick is drawn, so this is how fast frames can go, and where the time
+ * goes, by the sections in plat.h, timed with the PIT (plat_clock). */
+typedef struct {
+    const char *name;
+    long frames;
+    unsigned long total, part[PROF_COUNT];     /* plat_clock counts, over all the frames */
+} Bench;
 
 static void run_bench(int n, Bench *b)
 {
     Input in;
-    int t, length = demo_start(n);
-    unsigned long t0, t1, t2, t3, start = plat_ticks();
+    int t, i, length = demo_start(n);
+    unsigned long start;
 
     memset(b, 0, sizeof *b);
     b->name = demo_name(n);
+    memset(prof, 0, sizeof prof);
+    prof_on = 1;
+    start = plat_clock();
     for (t = 0; t < length + 140; t++) {
-        t0 = plat_ticks();
+        prof_start();
         demo_input(n, &in);
         game_tick(&in);
-        t1 = plat_ticks();
-        game_render();
-        t2 = plat_ticks();
-        plat_present(gfx_fb);
-        t3 = plat_ticks();
-        b->logic += (long)(t1 - t0);
-        b->draw += (long)(t2 - t1);
-        b->show += (long)(t3 - t2);
+        prof_mark(PROF_LOGIC);
+        game_render();                          /* marks SHEET, WORLD, ACTORS, NOTES */
+        plat_present(gfx_fb);                   /* marks COMPARE, CONVERT, WAIT, SEND */
         b->frames++;
     }
-    b->total = (long)(plat_ticks() - start);
+    b->total = plat_clock() - start;
+    prof_on = 0;
+    for (i = 0; i < PROF_COUNT; i++)
+        b->part[i] = prof[i];
+}
+
+/* Tenths of a millisecond a frame. A tenth of a millisecond is 119.3 PIT clocks; the
+ * clocks a frame are under 1.2 million, so times 100 stays inside 32 bits. */
+static long tenths(const Bench *b, unsigned long clocks)
+{
+    unsigned long a_frame = clocks / (unsigned long)(b->frames > 0 ? b->frames : 1);
+
+    return (long)(a_frame * 100 / (PLAT_CLOCK_HZ / 100));
 }
 
 static void print_bench(const Bench *b)
 {
-    long total = b->total > 0 ? b->total : 1;
+    static const char *const names[PROF_COUNT] = {
+        "logic", "sheet", "world", "actors", "notes", "compare", "convert", "wait", "send"
+    };
+    long frame = tenths(b, b->total), t;
+    int i;
 
-    printf("%-12s %4ld frames in %5ld ms: %3ld fps.  logic %3ld%%  drawing %3ld%%  to the screen %3ld%%\n",
-           b->name, b->frames, total * 1000 / TICK_HZ, b->frames * TICK_HZ / total,
-           b->logic * 100 / total, b->draw * 100 / total, b->show * 100 / total);
+    printf("%-13s %4ld frames, %4ld.%ld ms a frame, %2ld fps\n", b->name, b->frames,
+           frame / 10, frame % 10, frame > 0 ? 10000 / frame : 0);
+    /* Two lines under 80 columns: drawing, then sending it to the EGA. */
+    for (i = 0; i < PROF_COUNT; i++) {
+        if (i == PROF_COMPARE)
+            printf("\n");
+        t = tenths(b, b->part[i]);
+        printf("  %-7s%4ld.%ld", names[i], t / 10, t % 10);
+    }
+    printf("\n");
 }
 
 int main(int argc, char **argv)

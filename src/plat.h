@@ -22,6 +22,28 @@ typedef struct {
 int  plat_init(void);                          /* 0 on failure, having printed why */
 void plat_shutdown(void);
 unsigned long plat_ticks(void);                /* counts TICK_HZ a second */
+unsigned long plat_clock(void);                /* counts PLAT_CLOCK_HZ a second: for timing */
+#define PLAT_CLOCK_HZ 1193182L                 /* the PIT's input clock */
+
+/* Where a frame's time goes, for /BENCH: each prof_mark(section) adds the time since the
+ * last mark (or prof_start) to that section, in plat_clock counts. Marks do nothing unless
+ * prof_on is set, so play never pays for them. */
+enum {
+    PROF_LOGIC,                 /* game_tick: physics, AI, everything that happens */
+    PROF_SHEET,                 /* the frame begun as a copy of the sheet, changed tiles redrawn */
+    PROF_WORLD,                 /* fire, gas, creaking, props, machines, the boss */
+    PROF_ACTORS,                /* gibs, bodies, projectiles, particles, flashes, pickups */
+    PROF_NOTES,                 /* annotations, notes, title block, HUD */
+    PROF_COMPARE,               /* plat_present: finding the strips that changed */
+    PROF_CONVERT,               /* ... turning them into the EGA's four planes */
+    PROF_WAIT,                  /* ... waiting for a retrace, if the page might still show */
+    PROF_SEND,                  /* ... copying them to video memory, and the flip */
+    PROF_COUNT
+};
+extern unsigned long prof[PROF_COUNT];
+extern int prof_on;
+void prof_start(void);
+void prof_mark(int section);
 void plat_input(Input *in);
 void plat_present(const unsigned char *fb);    /* show a finished frame */
 extern int plat_vsync;                         /* 1: plat_present waits for the frame to be on the screen */

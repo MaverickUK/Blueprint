@@ -416,20 +416,24 @@ void game_render(void)
     gfx_view_bottom = settings.letterbox ? SCREEN_H - LETTERBOX_BAND : SCREEN_H;
     sheet_refresh();                            /* tiles that have changed, drawn again */
     sheet_draw(cx, cy);                         /* the paper, the background, the tiles */
+    prof_mark(PROF_SHEET);
     props_draw(cx, cy, PROPS_MOVING, (int)game_ticks);  /* clouds and birds */
     world_draw_overlay(cx, cy, (int)game_ticks);        /* creaking, fire, gas, belts */
     props_draw(cx, cy, PROPS_FRONT, (int)game_ticks);   /* furniture in front of the walls */
     boss_draw(cx, cy, (int)game_ticks);
     machines_draw(cx, cy, (int)game_ticks);
+    prof_mark(PROF_WORLD);
     gibs_draw(cx, cy, (int)game_ticks);
     bodies_draw(cx, cy, (int)game_ticks);
     projs_draw(cx, cy, (int)game_ticks);
     particles_draw(cx, cy, (int)game_ticks);
     fx_draw(cx, cy, (int)game_ticks);
     pickups_draw(cx, cy, (int)game_ticks);
+    prof_mark(PROF_ACTORS);
     if (mission_state() != MISSION_PLAYING && mission_end_ticks() >= GAME_END_SETTLE) {
         mission_draw_end();                     /* over: the sheet, and nothing else */
         draw_hud();
+        prof_mark(PROF_NOTES);
         return;
     }
     annotate_draw(cx, cy);
@@ -439,4 +443,5 @@ void game_render(void)
     if (settings.letterbox)
         draw_bands();
     draw_hud();
+    prof_mark(PROF_NOTES);
 }
