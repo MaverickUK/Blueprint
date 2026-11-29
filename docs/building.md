@@ -10,7 +10,7 @@
 - **For the scripted scenes and videos:** a C compiler for the machine you're on (gcc or clang), Python 3, and ffmpeg.
 
 ```sh
-make                # build/BLUEPRT.EXE, with DOS32A.EXE and the levels next to it
+make                # build/BLUEPRT.EXE (DOS/32A bound in), with the levels next to it
 tools/run.sh        # play it in DOSBox-X, as a 486DX2-66 (or: tools/run.sh 386)
 ```
 
@@ -18,7 +18,7 @@ It's a 32-bit protected-mode program: Open Watcom C, running under the DOS/32A e
 
 ## On a real PC
 
-Copy `BLUEPRT.EXE`, `DOS32A.EXE`, `SOUNDS.DAT` and the `LEVEL*.TXT` files to one directory and run `DOS32A BLUEPRT`. It needs an EGA or VGA card, and a mouse driver for aiming; without one, you aim straight ahead. For a Sound Blaster (2.0 or later), DOS's `BLASTER` setting has to say where it is, as its install sets it: `SET BLASTER=A220 I5 D1`. Each [release](https://github.com/MaverickUK/Blueprint/releases) has these files zipped, ready to run.
+Copy `BLUEPRT.EXE`, `SOUNDS.DAT` and the `LEVEL*.TXT` files to one directory and run `BLUEPRT`. The DOS/32A extender is bound into the EXE, so nothing else is needed. It needs an EGA or VGA card, and a mouse driver for aiming; without one, you aim straight ahead. For a Sound Blaster (2.0 or later), DOS's `BLASTER` setting has to say where it is, as its install sets it: `SET BLASTER=A220 I5 D1`. Each [release](https://github.com/MaverickUK/Blueprint/releases) has these files zipped, ready to run.
 
 ## Tools
 

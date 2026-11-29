@@ -41,10 +41,10 @@ fi
 
 [ -f build/BLUEPRT.EXE ] || { echo "Build first: make" >&2; exit 1; }
 work=$(mktemp -d)
-cp build/BLUEPRT.EXE build/DOS32A.EXE levels/*.TXT "$work/"
+cp build/BLUEPRT.EXE levels/*.TXT "$work/"
 {
     echo "@echo off"
-    for n in $scenes; do echo "DOS32A BLUEPRT /DEMO=$n /DUMP=D$n.BIN ${SHOT_ARGS:-}"; done
+    for n in $scenes; do echo "BLUEPRT /DEMO=$n /DUMP=D$n.BIN ${SHOT_ARGS:-}"; done
 } > "$work/SHOTS.BAT"
 cat > "$work/shot.conf" <<CONF
 [sdl]

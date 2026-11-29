@@ -19,7 +19,7 @@ source tools/dosbox.sh
 bench() { # name cputype cycles
     local work
     work=$(mktemp -d)
-    cp build/BLUEPRT.EXE build/DOS32A.EXE levels/*.TXT "$work/"
+    cp build/BLUEPRT.EXE levels/*.TXT "$work/"
     cat > "$work/bench.conf" <<CONF
 [sdl]
 output=surface
@@ -34,7 +34,7 @@ cycles=fixed $3
 [autoexec]
 mount c "$(hostpath "$work")"
 c:
-DOS32A BLUEPRT /BENCH ${BENCH_ARGS:-} > BENCH.TXT
+BLUEPRT /BENCH ${BENCH_ARGS:-} > BENCH.TXT
 exit
 CONF
     dosbox_run "$work/bench.conf" 300

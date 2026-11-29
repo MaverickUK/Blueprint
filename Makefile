@@ -1,5 +1,5 @@
 # Builds build/BLUEPRT.EXE with Open Watcom v2: a 32-bit protected-mode DOS program for a 386
-# or later with an EGA or VGA, run by the DOS/32A extender (build/DOS32A.EXE).
+# or later with an EGA or VGA, with the DOS/32A extender bound in.
 #
 #   make            the program (on Windows: mingw32-make)
 #   make host       the same game built for this machine, for scripted screenshots
@@ -35,11 +35,13 @@ SRC = main.c common.c gfx.c world.c particle.c gib.c fx.c body.c weapon.c prop.c
 OBJ = $(patsubst %.c,build/%.obj,$(SRC)) build/planes.obj
 HDR = $(wildcard src/*.h)
 
-all: build/BLUEPRT.EXE build/DOS32A.EXE $(patsubst levels/%,build/%,$(wildcard levels/LEVEL*.TXT)) build/SOUNDS.DAT
+all: build/BLUEPRT.EXE $(patsubst levels/%,build/%,$(wildcard levels/LEVEL*.TXT)) build/SOUNDS.DAT
 
-# system dos4g: a DOS/4G-style ("LE") program; DOS/32A runs those and is quicker to start.
+# system dos32a: a DOS/4G-style ("LE") program with the DOS/32A extender bound in as its
+# stub, so BLUEPRT.EXE runs by itself. (With system dos4g the stub looks for DOS4GW.EXE,
+# and stops with "Can't run DOS/4G(W)" on a machine without it.)
 build/BLUEPRT.EXE: $(OBJ)
-	$(OWBIN)/wlink option quiet option stack=32k option map=build/BLUEPRT.MAP system dos4g name $@ file { $(OBJ) }
+	$(OWBIN)/wlink option quiet option stack=32k option map=build/BLUEPRT.MAP system dos32a option stub=$(WATCOM)/binw/dos32a.exe name $@ file { $(OBJ) }
 
 build/%.obj: src/%.c $(HDR) | build
 	$(OWBIN)/wcc386 $(CFLAGS) -fo=$@ $<
@@ -47,9 +49,6 @@ build/%.obj: src/%.c $(HDR) | build
 # Assembly, with Watcom's own assembler (MASM syntax): -q quiet.
 build/%.obj: src/%.asm | build
 	$(OWBIN)/wasm -q -fo=$@ $<
-
-build/DOS32A.EXE: | build
-	cp $(WATCOM)/binw/dos32a.exe $@
 
 build/%.TXT: levels/%.TXT | build
 	cp $< $@

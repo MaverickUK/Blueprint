@@ -2,6 +2,12 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.17.1] - 2026-11-29
+
+### Fixed
+
+- `BLUEPRT.EXE` runs by itself. The DOS/32A extender is now bound into it (`system dos32a`), where before its stub looked for DOS/4GW and stopped with "Can't run DOS/4G(W)" unless started as `DOS32A BLUEPRT`. `DOS32A.EXE` is no longer copied next to it, and the tools run `BLUEPRT` directly.
+
 ## [0.17.0] - 2026-11-29
 
 The jetpack runs on fuel now, and you have to find it.

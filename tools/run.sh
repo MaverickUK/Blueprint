@@ -23,7 +23,7 @@ case "${1:-486dx2}" in
 esac
 
 work=$(mktemp -d)
-cp build/BLUEPRT.EXE build/DOS32A.EXE build/SOUNDS.DAT levels/*.TXT "$work/"
+cp build/BLUEPRT.EXE build/SOUNDS.DAT levels/*.TXT "$work/"
 level=${2:+/LEVEL=$2}
 cat > "$work/run.conf" <<CONF
 [sdl]
@@ -49,7 +49,7 @@ pcspeaker=true
 [autoexec]
 mount c "$(hostpath "$work")"
 c:
-DOS32A BLUEPRT $level
+BLUEPRT $level
 exit
 CONF
 "$DOSBOX" -conf "$(hostpath "$work/run.conf")"
