@@ -2,7 +2,7 @@
 
 ## Where things stand (28 November 2026)
 
-**0.16.0 is the latest: level 7, an abandoned factory, with presses, conveyors, gas leaks and a furnace. 0.15.0 brought ducking (for the grunts too) and choking gas; 0.14.0, sound effects, on the PC speaker or a Sound Blaster. 0.13.0 made damage local, and added frames, so shooting the jumbo's door no longer brings the aircraft down. 0.12.0 brought missions with pickups and an approved sheet, and the first boss, the walker.** Since 0.3.0: the title block, a sense of weight and the jetpack (0.4.0); collapse with spans (0.5.0) and spans in danger, which give way under anyone standing on them (0.6.0); glass in panes, a background layer, furniture and level 2, an office block (0.7.0); longer creaking and trailing jetpack legs (0.7.1); clouds, birds, room labels and level markers (0.8.0); drawing level 2 faster (0.8.1); the shield (0.9.0); the register with levels 3 to 5 (0.10.0); tours and videos (0.11.0); and the walker (0.12.0). The changelog has the details.
+**0.17.0 is the latest: jetpack fuel, found as pickups (free play's never runs out). 0.16.0 brought level 7, an abandoned factory, with presses, conveyors, gas leaks and a furnace. 0.15.0 brought ducking (for the grunts too) and choking gas; 0.14.0, sound effects, on the PC speaker or a Sound Blaster. 0.13.0 made damage local, and added frames, so shooting the jumbo's door no longer brings the aircraft down. 0.12.0 brought missions with pickups and an approved sheet, and the first boss, the walker.** Since 0.3.0: the title block, a sense of weight and the jetpack (0.4.0); collapse with spans (0.5.0) and spans in danger, which give way under anyone standing on them (0.6.0); glass in panes, a background layer, furniture and level 2, an office block (0.7.0); longer creaking and trailing jetpack legs (0.7.1); clouds, birds, room labels and level markers (0.8.0); drawing level 2 faster (0.8.1); the shield (0.9.0); the register with levels 3 to 5 (0.10.0); tours and videos (0.11.0); and the walker (0.12.0). The changelog has the details.
 
 **Speed.** 0.16.0 draws the level's unchanging layer once, into a *sheet*, and sends the EGA only the parts of a frame that changed (see [1](#1-cheap-speed-ups)). With the camera still, a 386DX-33 in DOSBox-X now draws 28–31 frames a second in every level but the walker's (20) and gas fires (15); it drew 9–14. A 486DX-33 draws 55–62. Scrolling, a 386 draws 17–18: [2](#2-redrawing-only-what-changed) is the cure for that.
 
@@ -28,7 +28,7 @@ What's next, roughly in order. How things work now is in [design.md](design.md).
 2. [Redrawing only what changed](#2-redrawing-only-what-changed): the Commander Keen approach, so a 386 runs smoothly.
 3. [The visual style](#3-the-visual-style): chosen (Annotated Blueprint, in 0.2.0), with what's still to come.
 4. [Later](#4-later): fix the exploded view; spawns plotted in, by difficulty; a tutorial with notes as objectives.
-5. [Gameplay ideas](#5-gameplay-ideas): objectives per level, bosses, enemy revisions, the shield, fall damage, a rope, jetpack fuel, levels at other scales, more for buildings, drawing platforms, hidden lines, layers and water.
+5. [Gameplay ideas](#5-gameplay-ideas): objectives per level, bosses, enemy revisions, the shield, fall damage, a rope, levels at other scales, more for buildings, drawing platforms, hidden lines, layers and water.
 6. [Sound](#6-sound): effects on the PC speaker or a Sound Blaster, the player's choice, and AdLib music.
 7. [A level editor](#7-a-level-editor): in the browser, hosted on GitHub Pages, for anyone to make levels.
 
@@ -304,7 +304,7 @@ Ideas from 27 November 2026, not yet in order. Most take a convention of technic
 
 ### Moving
 
-- **A jetpack.** *Done in 0.4.0, without fuel.* Double-tap jump (the second press within a few ticks, in the air) lights it; holding jump keeps thrusting. Thrust is an upward push each tick, capped by `MAX_SPEED`. Its exhaust can be fire particles, so it can light gas: useful and dangerous. A fuel gauge can come later; give the jetpack its numbers in a table from the start, so fuel is a line in it. Key presses are already latched (`key_hit`), so a quick double-tap isn't lost on a slow 386.
+- **A jetpack.** *Done in 0.4.0; fuel, with pickups and a gauge, in 0.17.0.* Double-tap jump (the second press within a few ticks, in the air) lights it; holding jump keeps thrusting. Thrust is an upward push each tick, capped by `MAX_SPEED`. Its exhaust can be fire particles, so it can light gas: useful and dangerous. A fuel gauge can come later; give the jetpack its numbers in a table from the start, so fuel is a line in it. Key presses are already latched (`key_hit`), so a quick double-tap isn't lost on a slow 386.
 - **A sense of weight.** *Done in 0.4.0: the squat, the stretch, the skid and the lean; the gun arm doesn't lag yet.* Small touches, never enough to make control feel sluggish:
   - a squat of a tick or two on landing, deeper after a long fall, and a stretch on take-off;
   - when turning round at speed, a short skid (a few ticks of slowing down, with dust) before running the other way;

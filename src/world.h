@@ -73,7 +73,7 @@ enum { DMG_BULLET, DMG_BLAST, DMG_FIRE };
 #define GAS_KILL        200
 
 typedef struct { char kind; int tx, ty; } Spawn;    /* 'P' player, 'g' grunt, 'b' brute, 'T' the walker, TW-1,
-                                                     * '2'-'6' a weapon, '+' health, '=' shield (pickup.h) */
+                                                     * '2'-'6' a weapon, '+' health, '=' shield, 'j' fuel (pickup.h) */
 #define MAX_SPAWNS 64
 extern Spawn spawns[MAX_SPAWNS];
 extern int spawn_count;

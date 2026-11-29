@@ -92,6 +92,7 @@ void game_restart(void)
 
         for (i = 0; i < WEAPON_COUNT; i++)   /* free play: everything, for ever */
             player_ammo[i] = i == W_PISTOL || mission_mode() == MISSION_FREE ? AMMO_INFINITE : 0;
+        player_fuel = mission_mode() == MISSION_FREE ? FUEL_INFINITE : 0;   /* else: find it */
     }
     next_wanted = 0;
     world_reset();
@@ -328,18 +329,31 @@ static void draw_hud(void)
             gfx_rect(SCREEN_W - 46, 3, sh * 42 / max, 3,
                      player->shield_hit > 0 ? C_LRED : sh * 3 <= max ? C_LBLUE : C_WHITE);
     }
-    /* The weapons by number, with the name of the one in hand: they don't all fit named. */
+    /* The jetpack's fuel, left of the shield, when it can run out (not in free play). */
+    if (kinds[player->kind].fuel > 0 && player_fuel != FUEL_INFINITE) {
+        int max = kinds[player->kind].fuel, lit = player->active && player->jet;
+        gfx_text(SCREEN_W - 104, 2, "JET", player_fuel > 0 ? C_WHITE : C_LRED);
+        gfx_box(SCREEN_W - 90, 1, 28, 7, player_fuel > 0 ? C_WHITE : C_LRED);
+        if (player_fuel > 0)
+            gfx_rect(SCREEN_W - 88, 3, (player_fuel * 24 + max - 1) / max, 3,
+                     lit ? C_YELLOW : player_fuel * 4 <= max ? C_LBLUE : C_LCYAN);
+    }
+    /* The weapons by number, with the name of the one in hand: they don't all fit named.
+     * The one in hand is yellow, its shots left white. */
     x = 74;
     for (i = 0; i < WEAPON_COUNT; i++) {
         if (player_ammo[i] == 0)
             continue;                           /* not found yet, or used up */
-        if (i == player->weapon && player_ammo[i] > 0)
-            sprintf(buf, "%d %s %d", i + 1, weapons[i].name, player_ammo[i]);
-        else if (i == player->weapon)
+        if (i == player->weapon)
             sprintf(buf, "%d %s", i + 1, weapons[i].name);
         else
             sprintf(buf, "%d", i + 1);
-        x += gfx_text(x, 2, buf, i == player->weapon ? C_YELLOW : C_LBLUE) + 6;
+        x += gfx_text(x, 2, buf, i == player->weapon ? C_YELLOW : C_LBLUE);
+        if (i == player->weapon && player_ammo[i] > 0) {
+            sprintf(buf, " %d", player_ammo[i]);
+            x += gfx_text(x, 2, buf, C_WHITE);
+        }
+        x += 6;
     }
     if (debug) {
         fps_frames++;

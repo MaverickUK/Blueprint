@@ -53,7 +53,7 @@
 #......................sss....DD................BB................................SS..........................BBBBB....#
 #...................W...G.....DD..................................................SS....ss...............+ss..BBBBB....#
 #..................WW...G.....DD...........................CC..g..C..g............SS....ss..............ssss..BBBBB....#
-#...P.....2.....3..WW...G=.g..DD......g.....4.....+...WWWWWWWWWWWWWWWWWWW...6.....SS....ss=g..b.....5.s.ssss..BBBBB..g.#
+#...P..j..2.....3..WW...G=.g..DD......g..j..4.....+...WWWWWWWWWWWWWWWWWWWj..6.....SS....ss=g..b..j..5.s.ssss..BBBBB..g.#
 #ssssssssssssssssssssssssssssssssssssssssssssssssssssss.................sssssssssssssssssssssssssssssssssssssssssssssss#
 #ssssssssssssssssssssssssssssssssssssssssssssssssssssss.................sssssssssssssssssssssssssssssssssssssssssssssss#
 #######################################################.................################################################

@@ -2,6 +2,22 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.17.0] - 2026-11-29
+
+The jetpack runs on fuel now, and you have to find it.
+
+### Added
+
+- Jetpack fuel. The tank holds 9 seconds of thrust, the new *fuel* column of `kinds[]`. The jetpack goes out when it runs dry.
+- Fuel pickups (`j` in a level file): a jerrycan called out as JET FUEL, giving 3 seconds of thrust (`FUEL_PICKUP`). Every level has 4 to 7 of them, near the other pickups. `tools/check_levels.py` checks they have a floor under them.
+- A fuel gauge on the HUD, left of the shield. It's yellow while the jetpack burns, light blue when a quarter or less is left, and red when empty.
+
+### Changed
+
+- Outside free play you start with no fuel. Like your shots, what you have stays yours when you die. In free play the fuel never runs out, there are no fuel pickups, and there's no gauge, so the scripted scenes and tours play as before.
+- On the HUD, the shots left of the weapon in hand are white, apart from its yellow number and name.
+- The register's notes for free play and clear the sheet mention fuel.
+
 ## [0.16.0] - 2026-11-29
 
 An abandoned factory, drawing twice as fast or more with the camera still, and settings to trade looks for speed.

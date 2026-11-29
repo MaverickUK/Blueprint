@@ -12,7 +12,7 @@
 #include "pickup.h"
 #include "sound.h"
 
-enum { PK_WEAPON, PK_HEALTH, PK_SHIELD, PK_ITEM };
+enum { PK_WEAPON, PK_HEALTH, PK_SHIELD, PK_FUEL, PK_ITEM };
 
 typedef struct {
     int kind, weapon;
@@ -79,6 +79,8 @@ void pickups_reset(void)
             add(PK_HEALTH, 0, s->tx, s->ty);
         else if (s->kind == '=')
             add(PK_SHIELD, 0, s->tx, s->ty);
+        else if (s->kind == 'j' && mode != MISSION_FREE)   /* free play's fuel never runs out */
+            add(PK_FUEL, 0, s->tx, s->ty);
     }
     if (mode != MISSION_FREE && n > 0) {
         /* The level's weapon spots hold this game's weapons: each of them once, in spots
@@ -136,6 +138,9 @@ void pickups_update(void)
             continue;                           /* leave it for later */
         if (p->kind == PK_SHIELD && player->shield >= kinds[player->kind].shield)
             continue;
+        if (p->kind == PK_FUEL && (player_fuel == FUEL_INFINITE
+                                   || player_fuel >= kinds[player->kind].fuel))
+            continue;
         p->taken = 1;
         switch (p->kind) {
         case PK_WEAPON:
@@ -147,6 +152,11 @@ void pickups_update(void)
             player->shield = MIN(kinds[player->kind].shield, player->shield + SHIELD_PICKUP);
             sound_play(SND_PICKUP_SHIELD, -1, -1);
             sparkle(p->x, p->y, C_LCYAN);
+            break;
+        case PK_FUEL:
+            player_fuel = MIN(kinds[player->kind].fuel, player_fuel + FUEL_PICKUP);
+            sound_play(SND_PICKUP_SHIELD, -1, -1);
+            sparkle(p->x, p->y, C_YELLOW);
             break;
         case PK_HEALTH:
             player->hp = MIN(player->maxhp, player->hp + HEALTH_PICKUP);
@@ -207,6 +217,13 @@ void pickups_draw(int camx, int camy, int frame)
             gfx_line(x + 2, y - 6, x + 3, y - 6, C_LCYAN);
             gfx_line(x + 3, y - 6, x + 3, y - 4, C_LCYAN);
             callout(x, y - 9, "+50 SHIELD", C_WHITE);
+            break;
+        case PK_FUEL:                           /* a jerrycan, with its spout */
+            gfx_box(x - 3, y - 9, 7, 9, C_WHITE);
+            gfx_line(x - 2, y - 7, x + 2, y - 3, C_LCYAN);
+            gfx_line(x + 2, y - 7, x - 2, y - 3, C_LCYAN);
+            gfx_line(x + 2, y - 11, x + 3, y - 10, C_WHITE);
+            callout(x, y - 8, "JET FUEL", C_WHITE);
             break;
         case PK_HEALTH:                         /* a first-aid box */
             gfx_box(x - 4, y - 7, 9, 7, C_WHITE);

@@ -137,8 +137,8 @@ A mission is chosen on the register, with left and right (or a click on the miss
 
 | | objective | weapons |
 |---|---|---|
-| free play | none | all six, and they never run out |
-| clear the sheet | destroy every enemy, and the boss | the pistol, and the shots you find |
+| free play | none | all six, and they never run out; endless jetpack fuel |
+| clear the sheet | destroy every enemy, and the boss | the pistol, and the shots and fuel you find |
 | against the clock | the same, within the level's `@CLOCK` seconds (240 if none) | the same |
 | reach | get within 12 px of the level's `@REACH x y NAME` | the same |
 | retrieve | pick up the level's `@ITEM x y NAME`, and bring it back to where you started | the same |
@@ -149,8 +149,9 @@ A level without a place to reach or an item falls back to clearing the sheet. Th
 
 **Pickups** ([pickup.c](../src/pickup.c)) are taken by walking into them. Each is drawn as a part on a leader line with its name.
 - *Weapons:* '2' to '6' in a level file is a spot for a weapon (outside free play). Each game, three of the five are chosen at random, at least one of them rockets or grenades (for steel, and the walker). Each of the three is put in a spot of its own, chosen at random, and each spot left over holds one of them, or nothing, at even odds. The generator is seeded from the clock when a level is opened from the register, so every game differs; the scripted scenes and tours keep their fixed seed.
-- *Ammo:* a weapon pickup gives its *pickup* shots, a column of the weapon table; picking up more of one you have adds to it, up to three pickups' worth. A shot is a pull of the trigger, so a shotgun shell is all its pellets. The pistol never runs out. When a weapon runs dry the pistol goes back in your hands, and the weapon leaves the HUD, which shows the shots left of the one you hold. A new weapon goes straight into your hands, and the number keys only choose weapons you have shots for. What you have stays yours when you die.
+- *Ammo:* a weapon pickup gives its *pickup* shots, a column of the weapon table; picking up more of one you have adds to it, up to three pickups' worth. A shot is a pull of the trigger, so a shotgun shell is all its pellets. The pistol never runs out. When a weapon runs dry the pistol goes back in your hands, and the weapon leaves the HUD, which shows the shots left of the one you hold (in white, after its number and name in yellow). A new weapon goes straight into your hands, and the number keys only choose weapons you have shots for. What you have stays yours when you die.
 - *Health and shield:* '+' gives back 35 HP, and '=' 50 of the shield's strength, mending it if it was broken. Each is left alone while you're full.
+- *Fuel:* 'j' is a jerrycan of jetpack fuel, 3 seconds of thrust (`FUEL_PICKUP`), up to the tank's *fuel*. You start with none, and it stays yours when you die. It's left alone while the tank is full. Free play has none in the level, as its fuel never runs out.
 - *The item:* it rides on your back once taken, and goes back where it was if you die.
 
 **The end.** When every note is done, the game runs on for 1.5 seconds (so the last explosion finishes), then stops under a sheet: the level's title, the notes struck through, and how it went: time, kills, shots fired, accuracy (hits by your bullets and rockets on enemies, against shots fired, at most 100%), tiles destroyed and deaths, all counted as they happen in `stats`. A half second later it's stamped APPROVED, in red. Enter (or a click) goes on to the next sheet in the register, R plays it again, Esc goes back to the register. Against the clock, running out of time stamps it REJECTED instead, and Enter plays it again.
@@ -225,11 +226,11 @@ The player and the enemies are the same thing, a `Body`: a 6x22 box for physics,
 
 Each kind's movement is a row of `kinds[]` in [body.c](../src/body.c):
 
-| | speed | jump | skid | jet | jet rise | shield | crouch | cover down, up |
-|---|---|---|---|---|---|---|---|---|
-| player | 410 (1.6 px/tick) | 922 | 36 | 100 | 448 (1.75 px/tick) | 100 | 160 (0.6 px/tick) | |
-| grunt | 180 | 800 | 0 | 0 | 0 | 0 | 100 | 80, 50 ticks |
-| brute | 140 | 700 | 0 | 0 | 0 | 0 | 0 | 0, 0 |
+| | speed | jump | skid | jet | jet rise | fuel | shield | crouch | cover down, up |
+|---|---|---|---|---|---|---|---|---|---|
+| player | 410 (1.6 px/tick) | 922 | 36 | 100 | 448 (1.75 px/tick) | 630 (9 s) | 100 | 160 (0.6 px/tick) | |
+| grunt | 180 | 800 | 0 | 0 | 0 | 0 | 0 | 100 | 80, 50 ticks |
+| brute | 140 | 700 | 0 | 0 | 0 | 0 | 0 | 0 | 0, 0 |
 
 **The shield.** Hold the right mouse button (or Left Shift) and it comes up: a plate in front of you, the way you face, from the top of your head to your knees, drawn edge on with the arm that holds it. Behind it you can't fire (the gun's put away, and the aim line goes), and you walk at half speed. It stops whatever reaches it from the front: a bullet or a flame loses its damage from the shield's strength, and pushes you back half as hard as it would have; a rocket or a grenade goes off against it, and a blast from in front is taken by the shield, damage and all. From behind, everything gets through. Its strength is a bar on the right of the HUD; hit, it flashes red, and with a third left it's drawn dashed. At none it breaks, in a burst of pieces, and can't be raised again: it doesn't recharge (yet). For a projectile stepping 3 pixels at a time not to slip through, the plate counts as 5 pixels deep (`body_shield_at`).
 
@@ -239,7 +240,7 @@ Each kind's movement is a row of `kinds[]` in [body.c](../src/body.c):
 
 It's drawn as a deep squat, the knees up by the hips, the body shortened. Brutes (*crouch* 0) don't duck; grunts duck behind cover (below).
 
-**The jetpack.** Press jump again in the air (a double tap, or a single press after walking off a ledge) and it lights; it burns while jump is held, and goes out when you let go or land. It pushes up by *jet* a tick, against gravity's 46, so it climbs at up to *jet rise*; it doesn't slow a faster rise, so lighting it early in a jump keeps the jump's speed. Its flame is short-lived fire particles, so it lights gas you fly through, but doesn't reach the floor to set the wood you stand on alight. There's no fuel yet: it's a column to add to the table. Only a new press of jump lights it: a key held down repeats its press about ten times a second (the keyboard's *typematic* repeat), and the keyboard handler ignores the repeats.
+**The jetpack.** Press jump again in the air (a double tap, or a single press after walking off a ledge) and it lights; it burns while jump is held, and goes out when you let go or land. It pushes up by *jet* a tick, against gravity's 46, so it climbs at up to *jet rise*; it doesn't slow a faster rise, so lighting it early in a jump keeps the jump's speed. Its flame is short-lived fire particles, so it lights gas you fly through, but doesn't reach the floor to set the wood you stand on alight. It burns a tick of *fuel* a tick, and goes out when the tank is dry. Outside free play you start with none, and find it as pickups (above, Missions and pickups); the HUD shows what's left, left of the shield. In free play it never runs out. Only a new press of jump lights it: a key held down repeats its press about ten times a second (the keyboard's *typematic* repeat), and the keyboard handler ignores the repeats.
 
 **A sense of weight,** kept small so the controls stay sharp:
 - *Turning round at a run* (faster than half speed, on the ground) slows by *skid* a tick instead of the usual 64, until it's down to half speed, so stopping takes about 9 ticks (an eighth of a second) instead of 6 before it runs the other way. The body leans back with its feet braced ahead, and kicks up dust. Enemies (*skid* 0) turn on the spot, as before.

@@ -3,16 +3,16 @@
  * The mission is chosen on the level register. Its objectives are the drawing's numbered
  * notes, listed in the bottom left and struck through as they're done:
  *
- *   FREE PLAY          every weapon, no objective: the level to play with (and the
- *                      mission the scripted scenes and tours use)
+ *   FREE PLAY          every weapon and endless jetpack fuel, no objective: the level
+ *                      to play with (and the mission the scripted scenes and tours use)
  *   CLEAR THE SHEET    destroy every enemy, the boss too
  *   AGAINST THE CLOCK  the same, within the level's @CLOCK seconds
  *   REACH              get to the level's @REACH place
  *   RETRIEVE           find the level's @ITEM and bring it back to where you started
  *
- * Outside free play you start with only the pistol, and pick up the rest (pickup.h). When
- * every note is done the drawing is APPROVED: a sheet of how it went, stamped. Out of time,
- * it's REJECTED.
+ * Outside free play you start with only the pistol and no jetpack fuel, and pick up the
+ * rest (pickup.h). When every note is done the drawing is APPROVED: a sheet of how it
+ * went, stamped. Out of time, it's REJECTED.
  */
 #ifndef MISSION_H
 #define MISSION_H

@@ -26,6 +26,7 @@ typedef struct {
     int skid;                   /* slowing a tick when turning round at a run; 0: no skid */
     int jet;                    /* jetpack thrust, fixed px/tick/tick; 0: no jetpack */
     int jet_rise;               /* the fastest the jetpack climbs, fixed px/tick */
+    int fuel;                   /* the jetpack's tank, full: ticks of thrust */
     int shield;                 /* the shield's strength, new; 0: no shield */
     unsigned char ink;          /* the colour it's drawn in */
     int sight;                  /* pixels it can see */
@@ -36,6 +37,12 @@ typedef struct {
 } Kind;
 
 extern const Kind kinds[KIND_COUNT];
+
+/* The player's jetpack fuel: ticks of thrust left. FUEL_INFINITE in free play; else none
+ * to start with, and what you pick up (pickup.h), up to the tank (kinds[].fuel). Like the
+ * ammo, it stays yours when you die. */
+#define FUEL_INFINITE -1
+extern int player_fuel;
 
 #define BODY_HW 3               /* the box: 6 by 22 pixels */
 #define BODY_HH 11

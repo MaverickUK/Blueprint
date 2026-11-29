@@ -48,11 +48,11 @@
 #...........FGG...............................................F...................................................B.....F.......F.....B.GGF..........#
 #...........FGG...............................................F.........................................................F.......F.....B.GGF..........#
 #...........FGG...............................................F.........................................................F.......F.....B.GGF..........#
-#...........FGG...............................................F......................................................g..F...+...F.g...B.GGF..........#
+#...........FGG...............................................F......................................................g..Fj..+...F.g...B.GGF..........#
 #...........FBB...............................................F...................................................SSSSSSSSSSSSSSSSSSSSS.BBF..........#
 #...........FBB...............................................F.................................................=.......F.......F.......BBF..........#
 #...........FBB...............................................F................................................SSS......F.......F.......BBF..........#
-#...........FBB.....................+...g.....=.............g.F....6................................g...................F.......F.......BBF..........#
+#...........FBB..................j..+...g.....=.............g.F.j..6................................g...................F.......F.......BBF..........#
 #...........FBB..........WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWBBSSSSSSSSSSSSSSSSSBBSSSSSSSSSSSSSSSSBB.........F.......F.......BBF..........#
 #...........FBB............F.....F.......F.......F......F.....FF.....F.FBB................FBB...............FBB.........F.......F.......BBF..........#
 #...........FBB........ss..F.....F.......F.......F......F.....FF.....F.FBB................FBB...............FBB.........F.......F.......BBF..........#
@@ -65,8 +65,8 @@
 #...........FBB....ssssss..F.....F.......F.......F......F.....FF.....F.FBB..SSSS....SSSS..FBB.....BBBBBB....FBB.........F.......F.......BBF..........#
 #...........FDD....ssssss..F.....F.......F.......F......F.....FF.....F.FDD..SSSS....SSSS..FDD.....BBBBBB....F...........F.......F.......DDF..........#
 #...........FDD..ssssssss..F.....F.......F.......F......F.....FF.....F.FDD..SSSS....SSSS..FDD.....BB..BB....F...........F.......F.......DDF..........#
-#...........FDD..ssssssss..F.....F.......F.......F......F.....FF.....F.FDD..SSSS....SSSS..FDD.....BB..BB....F........WW.F.5.....F.......DDF..........#
-#...P....2..FDD..ssssssss..F.....F.......F.......F.....ssg4.s.FFb.ssgF.FDD..SSSS.C..SSSS.CFDD..+b.BBBBBB..g.F.......WWWWWWWW..b.F..g....DDF..........#
+#...........FDD..ssssssss..F.....F.......F.......F......F.....FF.....F.FDD..SSSS....SSSS..FDD.....BB..BB....F........WWjF.5.....F.......DDF..........#
+#j..P....2..FDD..ssssssss..F.....F.......F.......F.....ssg4.s.FFb.ssgF.FDD..SSSS.C..SSSS.CFDD..+b.BBBBBB..g.F.......WWWWWWWW..b.F..g....DDF..........#
 #ssssssssssssssssssssssss>>>>>>>>>>>>>>>>>>>>>>>>>>>>ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss#
 #ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss#
 #ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss#

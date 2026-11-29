@@ -11,12 +11,14 @@
 #include "sound.h"
 #include "annotate.h"
 
-/*  name      hp  weapon       speed  jump skid  jet rise shield ink        sight react error */
+/*  name      hp  weapon       speed  jump skid  jet rise fuel shield ink        sight react error */
 const Kind kinds[KIND_COUNT] = {
-    {"player", 100, W_PISTOL,    410,  922,  36, 100, 448, 100, C_WHITE,        0,   0,  0, 160,  0,  0},
-    {"grunt",   30, W_PISTOL,    180,  800,   0,   0,   0,   0, C_LCYAN,      150,  35, 30, 100, 80, 50},
-    {"brute",   80, W_SHOTGUN,   140,  700,   0,   0,   0,   0, C_LMAGENTA,   120,  50, 20,   0,  0,  0},
+    {"player", 100, W_PISTOL,    410,  922,  36, 100, 448, 630, 100, C_WHITE,        0,   0,  0, 160,  0,  0},
+    {"grunt",   30, W_PISTOL,    180,  800,   0,   0,   0,   0,   0, C_LCYAN,      150,  35, 30, 100, 80, 50},
+    {"brute",   80, W_SHOTGUN,   140,  700,   0,   0,   0,   0,   0, C_LMAGENTA,   120,  50, 20,   0,  0,  0},
 };
+
+int player_fuel = FUEL_INFINITE;
 
 static int next_serial;         /* every body spawned gets its own number */
 
@@ -510,10 +512,10 @@ static void move(Body *b)
     if (b->vy >= 0)
         b->jumping = 0;
     /* The jetpack: jump pressed again in the air (double-tap jump) lights it, and it
-     * burns while jump is held. */
+     * burns while jump is held, and while there's fuel. Only the player has one. */
     if (k->jet > 0 && b->want_jump_hit && !b->on_ground && b->coyote == 0)
         b->jet = 1;
-    if (!b->want_jump)
+    if (!b->want_jump || (b == player && player_fuel == 0))
         b->jet = 0;
     b->vy += GRAVITY;
     if (b->jet) {
@@ -521,6 +523,8 @@ static void move(Body *b)
             b->vy = MAX(b->vy - k->jet, -k->jet_rise);
         b->jumping = 0;
         exhaust(b);
+        if (b == player && player_fuel > 0)
+            player_fuel--;
     } else if (b->jumping && !b->want_jump && b->vy < -FIX(1)) {
         b->vy += GRAVITY;                       /* let go of jump early: a lower jump */
     }

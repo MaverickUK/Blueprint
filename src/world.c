@@ -709,7 +709,7 @@ int world_load(const char *path)
             world_w = len;
         for (x = 0; x < len; x++) {
             char ch = line[x];
-            if ((strchr("PgbT23456+=", ch) != 0) && spawn_count < MAX_SPAWNS) {
+            if ((strchr("PgbT23456+=j", ch) != 0) && spawn_count < MAX_SPAWNS) {
                 spawns[spawn_count].kind = ch;
                 spawns[spawn_count].tx = x;
                 spawns[spawn_count].ty = y;
