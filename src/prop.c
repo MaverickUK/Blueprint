@@ -8,6 +8,7 @@
 #include "gib.h"
 #include "body.h"
 #include "prop.h"
+#include "sheet.h"
 
 /* A prop is drawn from a little list of strokes, in pixels from its anchor: the middle of
  * the floor it stands on (y up is negative), or of the ceiling it hangs from (y down is
@@ -102,6 +103,16 @@ static const signed char pipework[] = {      /* a pipe run on the wall: flanges,
 static const signed char brace[] = {         /* cross-bracing between a rig's legs */
     S_LINE, -56, 0, 56, -64,  S_LINE, -56, -64, 56, 0,  S_END
 };
+static const signed char cog[] = {           /* a big cog on the wall: teeth, a hub */
+    S_CIRCLE, 0, -14, 9, 0,  S_LAMP, 0, -14, 3, 0,
+    S_LINE, 9, -14, 12, -14,  S_LINE, 6, -8, 8, -6,  S_LINE, 0, -5, 0, -2,  S_LINE, -6, -8, -8, -6,
+    S_LINE, -9, -14, -12, -14,  S_LINE, -6, -20, -8, -22,  S_LINE, 0, -23, 0, -26,  S_LINE, 6, -20, 8, -22,  S_END
+};
+static const signed char hook[] = {          /* a chain hung from the roof, and its hook */
+    S_LINE, 0, 0, 0, 30,  S_LINE, -1, 6, 1, 8,  S_LINE, -1, 14, 1, 16,  S_LINE, -1, 22, 1, 24,
+    S_LINE, 0, 30, 0, 37,  S_LINE, 0, 37, 2, 39,  S_LINE, 2, 39, 5, 39,  S_LINE, 5, 39, 6, 37,
+    S_LINE, 6, 37, 6, 35,  S_END
+};
 static const signed char seat[] = {           /* an airliner's seat, facing right */
     S_LINE, -3, -6, 4, -6,  S_LINE, -3, -6, -5, -16,  S_LINE, -6, -17, -4, -17,
     S_LINE, 0, -6, 0, -1,  S_LINE, -3, 0, 3, 0,  S_LINE, 2, -9, 4, -9,  S_END
@@ -175,6 +186,8 @@ static const PropKind prop_kinds[] = {
     {"window",        'n', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  cabin_window},
     {"pipework",      'i', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  pipework},
     {"bracing",       'z', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  brace},
+    {"cog",           'Q', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  cog},
+    {"hook",          'Y', 0, 1,    0, 0, MOVE_NONE,   C_LBLUE,  hook},
     {"table",         't', 1, 0,   20, 1, MOVE_NONE,   C_WHITE,  table},
     {"chair",         'h', 1, 0,   10, 1, MOVE_NONE,   C_WHITE,  chair},
     {"desk",          'd', 1, 0,   30, 1, MOVE_NONE,   C_WHITE,  desk},
@@ -559,19 +572,29 @@ static void draw_captions(int camx, int camy)
     }
 }
 
-void props_draw(int camx, int camy, int front, int frame)
+void props_draw(int camx, int camy, int which, int frame)
 {
-    int i, sx, sy, c, k, a, wrap;
+    int i, sx, sy, c, k, a, wrap, front = which == PROPS_FRONT, moving;
     const Prop *p;
     const PropKind *kd;
 
-    if (!front)
+    if (which == PROPS_STATIC)
         draw_captions(camx, camy);
     for (i = 0; i < prop_count; i++) {
         p = &props[i];
         kd = &prop_kinds[p->kind];
         if (!p->alive || kd->front != front)
             continue;
+        /* A flare stack is still, its flame moves; a perched bird may fly. */
+        moving = kd->moves != MOVE_NONE && kd->moves != MOVE_FLARE;
+        if (which == PROPS_STATIC && moving)
+            continue;
+        if (which == PROPS_MOVING && !moving && kd->moves != MOVE_FLARE)
+            continue;
+        if (which == PROPS_STATIC && kd->moves == MOVE_FLARE) {
+            draw_shape(kd->shape, p->x - camx, p->y - camy, kd->ink);
+            continue;
+        }
         sx = p->x - camx;
         sy = p->y - camy;
         c = kd->ink;
@@ -579,8 +602,10 @@ void props_draw(int camx, int camy, int front, int frame)
         case MOVE_DRIFT:                        /* round and round, with the wind */
             wrap = world_w * TILE + 2 * DRIFT_MARGIN;
             sx = (p->x + DRIFT_MARGIN + frame / DRIFT_TICKS) % wrap - DRIFT_MARGIN - camx;
-            if (sx > -24 && sx < SCREEN_W + 24 && sy > -12 && sy < SCREEN_H + 4)
+            if (sx > -24 && sx < SCREEN_W + 24 && sy > -12 && sy < SCREEN_H + 4) {
                 draw_shape(kd->shape, sx, sy, c);
+                sheet_restore(sx - 26 + camx, sy - 14 + camy, sx + 26 + camx, sy + 4 + camy, camx, camy);
+            }
             continue;
         case MOVE_CIRCLE:                       /* three birds, a third of a circle apart */
             for (k = 0; k < 3; k++) {
@@ -588,9 +613,10 @@ void props_draw(int camx, int camy, int front, int frame)
                 draw_flying_bird(sx + COS(a) * FLOCK_RX / 256, sy + SIN(a) * FLOCK_RY / 256,
                                  ((frame >> 3) + k) & 1, c);
             }
+            sheet_restore(p->x - FLOCK_RX - 8, p->y - FLOCK_RY - 8, p->x + FLOCK_RX + 8,
+                          p->y + FLOCK_RY + 8, camx, camy);
             continue;
-        case MOVE_FLARE:                        /* the stack, then its flame, flickering */
-            draw_shape(kd->shape, sx, sy, c);
+        case MOVE_FLARE:                        /* its flame, flickering, over the stack */
             for (k = 0; k < 5; k++) {
                 a = 3 + vrnd(8);
                 gfx_line(sx + vrnd_pm(3), sy - 65, sx + vrnd_pm(4), sy - 65 - a,
@@ -600,6 +626,8 @@ void props_draw(int camx, int camy, int front, int frame)
         case MOVE_PERCH:
             if (p->flying) {
                 draw_flying_bird(UNFIX(p->fx) - camx, UNFIX(p->fy) - camy, (frame >> 2) & 1, c);
+                sheet_restore(UNFIX(p->fx) - 8, UNFIX(p->fy) - 8, UNFIX(p->fx) + 8,
+                              UNFIX(p->fy) + 8, camx, camy);
                 continue;
             }
             break;
@@ -609,6 +637,8 @@ void props_draw(int camx, int camy, int front, int frame)
         if (front && p->hp * 3 <= kd->hp)
             c = C_LCYAN;                        /* badly damaged: fainter */
         draw_shape(kd->shape, sx, sy, c);
+        if (which == PROPS_MOVING)              /* a perched bird: behind the roof's edge */
+            sheet_restore(p->x0, p->y0, p->x1, p->y1, camx, camy);
         if (p->burn > 0)
             gfx_pixel(p->x0 - camx + vrnd(p->x1 - p->x0 + 1), p->y0 - camy + vrnd(p->y1 - p->y0 + 1),
                       (frame & 1) ? C_YELLOW : C_LRED);

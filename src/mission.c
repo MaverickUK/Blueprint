@@ -203,7 +203,7 @@ static void draw_mark(int x, int y, int num, const char *label)
 /* Off the screen: an arrow at its edge, pointing the way. */
 static void draw_pointer(int sx, int sy, int num)
 {
-    int cx = CLAMP(sx, 10, SCREEN_W - 11), cy = CLAMP(sy, 18, SCREEN_H - 40), ux, uy;
+    int cx = CLAMP(sx, 10, SCREEN_W - 11), cy = CLAMP(sy, gfx_view_top + 9, gfx_view_bottom - 40), ux, uy;
     char buf[4];
 
     if (cx == sx && cy == sy)
@@ -239,7 +239,7 @@ void mission_draw(int camx, int camy)
         w = MAX(w, gfx_text_width(n[i].text) + gfx_text_width(n[i].value) + 24);
     h = 11 + count * 7;
     x = 4;
-    y = SCREEN_H - 4 - h;
+    y = gfx_view_bottom - 4 - h;
     gfx_rect(x, y, w, h, C_BLUE);
     gfx_box(x, y, w, h, C_WHITE);
     gfx_text(x + 3, y + 2, "NOTES", C_LBLUE);

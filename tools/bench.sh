@@ -5,6 +5,7 @@
 #
 #   tools/bench.sh               386DX-33, 486DX-33 and 486DX2-66
 #   tools/bench.sh 386           one of them: 386, 486 or 486dx2
+#   BENCH_ARGS=/FULL tools/bench.sh   with more arguments: /FULL sends every frame whole
 #
 # The cycles are DOSBox-X's own "emulate CPU speed" settings. DOSBox doesn't slow down video
 # memory the way a real 8- or 16-bit EGA card on the ISA bus would, so real hardware will
@@ -33,9 +34,7 @@ cycles=fixed $3
 [autoexec]
 mount c "$(hostpath "$work")"
 c:
-DOS32A BLUEPRT /BENCH > BENCH.TXT
-echo -- without waiting for the retrace: >> BENCH.TXT
-DOS32A BLUEPRT /BENCH /NOVSYNC >> BENCH.TXT
+DOS32A BLUEPRT /BENCH ${BENCH_ARGS:-} > BENCH.TXT
 exit
 CONF
     dosbox_run "$work/bench.conf" 300

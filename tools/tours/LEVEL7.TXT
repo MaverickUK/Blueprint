@@ -1,0 +1,33 @@
+; Level 7, the factory: ticks keys aim-x aim-y (see src/tour.h)
+40  -    80   0
+; the door, with the machine gun from a step back
+10  3L   80   0
+200 F    80   0
+; in, and up the steps onto the catwalk over the presses
+60  R    80 -30
+6   RJ   80 -30
+20  R    80 -30
+6   RJ   80 -30
+20  R    80 -30
+6   RJ   80 -30
+20  R    80 -30
+6   RJ   80 -30
+20  R    80 -30
+6   RJ   80 -30
+20  R    80 -30
+6   RJ   80 -30
+30  R    80   0
+; the grunts on the catwalk
+300 RAF  80   0
+; across the boiler room's roof, and up the step into the control room
+200 RAF  80   0
+6   RJ   80 -20
+30  RA   80 -20
+6   RJ   80 -20
+30  RA   80 -20
+6   RJ   80 -20
+30  RA   80 -20
+6   RJ   80 -20
+30  RA   80 -20
+; the control room
+300 RAF  80   0

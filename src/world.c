@@ -9,6 +9,9 @@
 #include "mission.h"
 #include "sound.h"
 #include "body.h"
+#include "sheet.h"
+
+static int stage_of(const Cell *c);
 #include "particle.h"
 #include "gib.h"
 #include "fx.h"
@@ -43,6 +46,10 @@ const Material materials[M_COUNT] = {
         {0xFF, 0x00, 0x00, 0x22, 0x00, 0x00, 0x00, 0x00}},      /* riveted plate: a seam, rivets */
     {"frame",    'F', C_BLUE,    C_LBLUE,   30,  4,  8, MF_FRAME | MF_NOEDGE,
         {0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24}},      /* a pillar: two lines */
+    {"conveyor", '<', C_LBLUE,   C_WHITE,   30,  8, 12, MF_SOLID,
+        {0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF}},      /* a belt: its chevrons move */
+    {"conveyor", '>', C_LBLUE,   C_WHITE,   30,  8, 12, MF_SOLID,
+        {0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF}},
 };
 
 /* Cracks over a damaged tile: past a third gone, then past two thirds. */
@@ -54,6 +61,8 @@ static const unsigned char cracks[2][8] = {
 Cell world[MAX_MAP_H][MAX_MAP_W];
 int world_w, world_h;
 Spawn spawns[MAX_SPAWNS];
+MachineSpec machine_specs[MAX_MACHINES];
+int machine_count;
 int spawn_count;
 LevelInfo level_info;
 Caption captions[MAX_CAPTIONS];
@@ -184,6 +193,7 @@ static void set_edges(int tx, int ty)
 
 static void set_edges_around(int tx, int ty)
 {
+    sheet_mark(tx, ty);                         /* its look, and its neighbours' outlines */
     set_edges(tx, ty);
     set_edges(tx, ty - 1);
     set_edges(tx, ty + 1);
@@ -598,6 +608,13 @@ static void read_info(char *line, LevelInfo *li, int with_captions)
             li->item_y = y;
             copy_field(li->item, value, sizeof li->item);
         }
+    } else if ((strcmp(line, "PRESS") == 0 || strcmp(line, "LEAK") == 0
+                || strcmp(line, "FURNACE") == 0) && with_captions && machine_count < MAX_MACHINES) {
+        MachineSpec *m = &machine_specs[machine_count++];       /* "40 12 3": x, y, then a */
+        m->kind = line[0];
+        m->tx = (int)strtol(value, &value, 10);
+        m->ty = (int)strtol(value, &value, 10);
+        m->a = (int)strtol(value, &value, 10);
     } else if (strcmp(line, "CLOCK") == 0) {
         li->clock = atoi(value);
     } else if (strcmp(line, "RULER") == 0) {      /* "12 M": 12 pixels to a metre */
@@ -667,6 +684,7 @@ int world_load(const char *path)
     spawn_count = 0;
     memset(&level_info, 0, sizeof level_info);
     caption_count = 0;
+    machine_count = 0;
     while (fgets(line, sizeof line, f) != 0) {
         if (line[0] == ';')                 /* a comment */
             continue;
@@ -923,7 +941,7 @@ int world_damage(int tx, int ty, int dmg, int kind, int ivx, int ivy)
 {
     Cell *c;
     const Material *m;
-    int eff, n, i, dvx, dvy;
+    int eff, n, i, k, dvx, dvy;
     int xs[MAX_DOOR], ys[MAX_DOOR];
 
     if (tx <= 0 || ty <= 0 || tx >= world_w - 1 || ty >= world_h - 1)
@@ -951,8 +969,12 @@ int world_damage(int tx, int ty, int dmg, int kind, int ivx, int ivy)
         } else if (eff >= c->hp) {
             break_door(n, xs, ys, ivx, ivy);
         } else {
-            for (i = 0; i < n; i++)
+            for (i = 0; i < n; i++) {
+                k = stage_of(&world[ys[i]][xs[i]]);
                 world[ys[i]][xs[i]].hp = (unsigned char)(world[ys[i]][xs[i]].hp - eff);
+                if (stage_of(&world[ys[i]][xs[i]]) != k)
+                    sheet_mark(xs[i], ys[i]);       /* cracked further: it looks it */
+            }
             debris(tx, ty, 1, dvx, dvy);
         }
         return 1;
@@ -960,7 +982,10 @@ int world_damage(int tx, int ty, int dmg, int kind, int ivx, int ivy)
     if (eff >= c->hp) {
         destroy_tile(tx, ty, dvx, dvy);
     } else {
+        k = stage_of(c);
         c->hp = (unsigned char)(c->hp - eff);
+        if (stage_of(c) != k)
+            sheet_mark(tx, ty);
         if (kind != DMG_FIRE)
             debris(tx, ty, 1 + (eff > 8), dvx, dvy);
     }
@@ -994,6 +1019,26 @@ void world_add_gas(int tx, int ty, int amount)
     c = &world[ty][tx];
     c->gas = (unsigned char)MIN(255, c->gas + amount);
     activate(tx, ty);
+}
+
+void world_flame(int tx, int ty)
+{
+    Cell *c;
+
+    if (tx <= 0 || ty <= 0 || tx >= world_w - 1 || ty >= world_h - 1 || world_solid(tx, ty))
+        return;
+    c = &world[ty][tx];
+    c->fire = (unsigned char)MAX(c->fire, 6);
+    activate(tx, ty);
+}
+
+int world_belt_px(int px, int py)
+{
+    int tx = px >> 3, ty = py >> 3;
+
+    if (tx < 0 || ty < 0 || tx >= world_w || ty >= world_h)
+        return 0;
+    return world[ty][tx].mat == M_BELT_LEFT ? -1 : world[ty][tx].mat == M_BELT_RIGHT ? 1 : 0;
 }
 
 int world_gas_px(int px, int py)
@@ -1295,6 +1340,16 @@ void world_draw_paper(int camx, int camy)
     }
 }
 
+/* A conveyor belt: a chevron moving along it, the way it carries, a pixel every 4 ticks
+ * (drawn from the tick count, so it's only for show). */
+static void draw_belt(int sx, int sy, int dir, int frame)
+{
+    int x = (frame / 4 * dir) & 7, y;
+
+    for (y = 2; y <= 5; y++)
+        gfx_pixel(sx + ((x + (y < 4 ? y - 2 : 5 - y) * dir) & 7), sy + y, C_LCYAN);
+}
+
 /* A frame: a pillar, two lines down its tile; light red and shaking if it's creaking.
  * Only its own pixels: what's behind shows between them. */
 static void draw_frame(int sx, int sy, int creaking)
@@ -1307,46 +1362,78 @@ static void draw_frame(int sx, int sy, int creaking)
     gfx_rect(sx + 5, sy, 1, TILE, c);
 }
 
-void world_draw(int camx, int camy, int frame)
+/* A solid tile's damage stage: 0 whole, 1 cracked, 2 badly. Cracks are part of its look. */
+static int stage_of(const Cell *c)
 {
-    int tx, ty, tx0 = camx >> 3, ty0 = camy >> 3, sx, sy, stage, k;
+    int k;
+
+    if (materials[c->mat].armour == 0)
+        return 0;
+    k = c->hp * 3 / materials[c->mat].hp;
+    return k >= 2 ? 0 : k == 1 ? 1 : 2;
+}
+
+int world_tile_opaque(int tx, int ty)
+{
+    int m;
+
+    if (tx < 0 || ty < 0 || tx >= world_w || ty >= world_h)
+        return 0;
+    m = world[ty][tx].mat;
+    return m != M_EMPTY && m != M_FRAME;
+}
+
+void world_draw_tiles(int camx, int camy)
+{
+    int tx, ty, tx0 = camx >> 3, ty0 = camy >> 3, sx, sy;
+    int ox = -(camx & 7), oy = -(camy & 7);
+    const Cell *c;
+
+    /* Empty tiles aren't drawn: the paper is already there. */
+    for (ty = MAX(ty0, 0); ty <= ty0 + SCREEN_H / TILE && ty < world_h; ty++) {
+        sy = oy + (ty - ty0) * TILE;
+        for (tx = MAX(tx0, 0); tx <= tx0 + SCREEN_W / TILE && tx < world_w; tx++) {
+            sx = ox + (tx - tx0) * TILE;
+            c = &world[ty][tx];
+            if (c->mat == M_FRAME)                  /* a pillar, over what's behind */
+                draw_frame(sx, sy, 0);
+            else if (c->mat != M_EMPTY)
+                gfx_tile(sx, sy, tile_gfx[c->mat][stage_of(c)][c->edges]);
+        }
+    }
+}
+
+void world_draw_overlay(int camx, int camy, int frame)
+{
+    int tx, ty, tx0 = camx >> 3, ty0 = camy >> 3, sx, sy;
     int ox = -(camx & 7), oy = -(camy & 7);
     const Cell *c;
 
     world_view.gas = 0;
     world_view.creaking = 0;
-    /* Empty tiles aren't drawn: the paper is already there. */
-    for (ty = ty0; ty <= ty0 + SCREEN_H / TILE; ty++) {
-        if (ty < 0 || ty >= world_h)
-            continue;
+    for (ty = MAX(ty0, 0); ty <= ty0 + SCREEN_H / TILE && ty < world_h; ty++) {
         sy = oy + (ty - ty0) * TILE;
-        for (tx = tx0; tx <= tx0 + SCREEN_W / TILE; tx++) {
-            if (tx < 0 || tx >= world_w)
-                continue;
+        for (tx = MAX(tx0, 0); tx <= tx0 + SCREEN_W / TILE && tx < world_w; tx++) {
             sx = ox + (tx - tx0) * TILE;
             c = &world[ty][tx];
-            if (c->mat == M_FRAME) {                /* a hidden line, over what's behind */
-                draw_frame(sx, sy, c->creaking);
+            if (c->mat == M_FRAME) {
+                if (c->creaking)
+                    draw_frame(sx, sy, 1);
                 continue;
             }
             if (c->mat != M_EMPTY) {
-                stage = 0;
-                if (materials[c->mat].armour != 0) {
-                    k = c->hp * 3 / materials[c->mat].hp;
-                    stage = k >= 2 ? 0 : k == 1 ? 1 : 2;
-                }
-                if (c->creaking) {
+                if (c->creaking) {                  /* shaking, outlined in red */
                     sx += vrnd_pm(1);
-                    gfx_tile(sx, sy, tile_gfx[c->mat][stage][c->edges]);
+                    gfx_tile(sx, sy, tile_gfx[c->mat][stage_of(c)][c->edges]);
                     draw_creak(sx, sy);
                     if (!world_view.creaking) {
                         world_view.creaking = 1;
                         world_view.creak_x = tx * TILE + 4;
                         world_view.creak_y = ty * TILE + 4;
                     }
-                } else {
-                    gfx_tile(sx, sy, tile_gfx[c->mat][stage][c->edges]);
                 }
+                if (c->mat == M_BELT_LEFT || c->mat == M_BELT_RIGHT)
+                    draw_belt(sx, sy, c->mat == M_BELT_LEFT ? -1 : 1, frame);
                 if (c->fire)
                     draw_flames(sx, sy);
             } else if (c->fire) {

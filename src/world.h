@@ -14,7 +14,7 @@
 
 enum {
     M_EMPTY, M_BEDROCK, M_STEEL, M_STONE, M_BRICK, M_WOOD, M_GLASS, M_DOOR, M_CANISTER,
-    M_PANE, M_THICK_GLASS, M_ALUMINIUM, M_FRAME, M_COUNT
+    M_PANE, M_THICK_GLASS, M_ALUMINIUM, M_FRAME, M_BELT_LEFT, M_BELT_RIGHT, M_COUNT
 };
 
 #define MF_SOLID  1
@@ -128,6 +128,20 @@ void world_ignite(int tx, int ty);
 void world_add_gas(int tx, int ty, int amount);
 int  world_fire_px(int px, int py);  /* the fire in the cell at a pixel */
 int  world_gas_px(int px, int py);   /* the gas in the cell at a pixel: how dense */
+void world_flame(int tx, int ty);    /* flames in the air of tile (tx, ty), kept alight */
+/* A conveyor belt under pixel (px, py): -1 or 1, the way it carries; 0 if none. */
+int  world_belt_px(int px, int py);
+#define BELT_SPEED 140              /* how fast a belt carries what's on it, fixed px/tick */
+
+/* Machines, from the level's @ lines (machine.h works them):
+ *   @PRESS x y drop   a press: its housing on tiles x to x+2 of row y, its ram dropping
+ *                     drop tiles below that, and back
+ *   @LEAK x y         a broken pipe at tile (x, y), letting out gas, all the time
+ *   @FURNACE x y      a furnace's mouth, tiles (x, y) to (x+1, y+1): fire, all the time */
+typedef struct { char kind; int tx, ty, a; } MachineSpec;
+#define MAX_MACHINES 16
+extern MachineSpec machine_specs[MAX_MACHINES];
+extern int machine_count;
 
 /* A span in danger: tile (tx, ty) has been damaged (something beside it broke, or its
  * support is now further away) and reaches as far as it can. */
@@ -140,7 +154,12 @@ void world_shatter(int x, int y, int m, int vx);
 
 void world_update(void);            /* collapse, fire and gas: call once a tick */
 void world_draw_paper(int camx, int camy);          /* the paper, and back walls indoors */
-void world_draw(int camx, int camy, int frame);     /* the tiles, fire and gas, on top */
+/* The tiles as they stand: what sheet.c keeps, drawn once (and again where they change). */
+void world_draw_tiles(int camx, int camy);
+/* What moves over them, each frame: creaking tiles shaking, the belts' chevrons, fire, gas. */
+void world_draw_overlay(int camx, int camy, int frame);
+/* Is tile (tx, ty) drawn solid in the sheet, covering what's behind it? */
+int  world_tile_opaque(int tx, int ty);
 
 /* The level's background layer (after "@BACK" in the level file): a character a tile, 0
  * where there's nothing. What the characters mean is in prop.c. */

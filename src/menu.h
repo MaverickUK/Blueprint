@@ -16,5 +16,6 @@ const char *menu_file(int n);           /* level n's file */
 int  menu_mode(void);                   /* the mission chosen (mission.h) */
 int  menu_next(int n);                  /* the level after n, or -1 if it was the last */
 void menu_render(int frame);            /* into gfx_fb */
+void menu_open_settings(void);          /* the settings sheet, as if chosen */
 
 #endif

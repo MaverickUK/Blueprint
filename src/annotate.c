@@ -7,6 +7,7 @@
 #include "gib.h"
 #include "body.h"
 #include "weapon.h"
+#include "settings.h"
 #include "annotate.h"
 #include "prop.h"
 #include "boss.h"
@@ -94,8 +95,8 @@ static void label(int x, int y, const char *s, int c)
     int w = gfx_text_width(s), tries;
 
     x = CLAMP(x, 1, SCREEN_W - w - 1);
-    y = CLAMP(y, 10, SCREEN_H - 7);
-    for (tries = 0; tries < 4 && overlaps(x, y, w) && y > 17; tries++)
+    y = CLAMP(y, gfx_view_top + 1, gfx_view_bottom - 7);
+    for (tries = 0; tries < 4 && overlaps(x, y, w) && y > gfx_view_top + 8; tries++)
         y -= 8;
     annotate_claim(x, y, w, 7);
     gfx_rect(x - 1, y - 1, w + 1, 7, C_BLUE);
@@ -207,6 +208,8 @@ static void draw_aim(int camx, int camy)
     ey = py - camy;
     gfx_line(ex - 2, ey - 2, ex + 2, ey + 2, C_YELLOW);
     gfx_line(ex - 2, ey + 2, ex + 2, ey - 2, C_YELLOW);
+    if (settings.detail == DETAIL_OFF)
+        return;                                 /* the line, but not what it's on */
     tx = px >> 3;
     ty = py >> 3;
     if (tx < 0 || ty < 0 || tx >= world_w || ty >= world_h)
@@ -423,11 +426,11 @@ static void draw_dims(int camx, int camy)
     char buf[16];
     int i, at[4];
 
-    /* The tiles wholly on screen, below the HUD. */
+    /* The tiles wholly in view, below the HUD (and inside the letterbox). */
     at[0] = (camx + TILE - 1) / TILE;
-    at[1] = (camy + 9 + TILE - 1) / TILE;
+    at[1] = (camy + gfx_view_top + TILE - 1) / TILE;
     at[2] = (camx + SCREEN_W) / TILE - 1;
-    at[3] = (camy + SCREEN_H) / TILE - 1;
+    at[3] = (camy + gfx_view_bottom) / TILE - 1;
     if (memcmp(at, chosen_at, sizeof at) != 0 || chosen_version != world_version) {
         choose_dims(at[0], at[1], at[2], at[3]);
         memcpy(chosen_at, at, sizeof at);
@@ -441,11 +444,13 @@ static void draw_dims(int camx, int camy)
 
 /* ---- Enemies' tags ---- */
 
+/* Each body's tag as last written: it only changes with the body's health. */
+static struct { int kind, hp; char text[24]; } tag_text[MAX_BODIES];
+
 static void draw_tags(int camx, int camy)
 {
     int i, sx, sy;
     const Body *b;
-    char buf[24];
 
     for (i = 1; i < MAX_BODIES; i++) {
         b = &bodies[i];
@@ -455,9 +460,13 @@ static void draw_tags(int camx, int camy)
         sy = UNFIX(b->y) - camy;
         if (sx < -10 || sy < -10 || sx > SCREEN_W + 10 || sy > SCREEN_H + 10)
             continue;
-        sprintf(buf, "%s %d", kinds[b->kind].name, b->hp);
+        if (tag_text[i].text[0] == 0 || tag_text[i].kind != b->kind || tag_text[i].hp != b->hp) {
+            sprintf(tag_text[i].text, "%s %d", kinds[b->kind].name, b->hp);
+            tag_text[i].kind = b->kind;
+            tag_text[i].hp = b->hp;
+        }
         gfx_dashed_line(sx + 2, sy - 12, sx + 9, sy - 19, C_LCYAN, 1, 1);
-        label(sx + 10, sy - 24, buf, b->hurt ? C_LRED : C_WHITE);
+        label(sx + 10, sy - 24, tag_text[i].text, b->hurt ? C_LRED : C_WHITE);
     }
 }
 
@@ -574,9 +583,16 @@ static void draw_view(const View *v, int camx, int camy, int with_list)
     }
 }
 
+/* What's drawn depends on the detail setting (settings.h): everything; what you play by
+ * (the aim and what it's on, tags, warnings, the walker's parts); or the aim line alone. */
 void annotate_draw(int camx, int camy)
 {
     placed_count = 0;
+    if (settings.detail == DETAIL_OFF) {
+        if (player->active && !player->shielding)
+            draw_aim(camx, camy);
+        return;
+    }
     boss_annotate(camx, camy);                  /* first: it claims its places */
     /* The exploded view first, so the labels after it move out of its way. Only the latest
      * death gets one: several at once is a mess. Switched off for now: in play it was more
@@ -584,7 +600,8 @@ void annotate_draw(int camx, int camy)
     if (exploded_view && view_count > 0)
         draw_view(&views[view_count - 1], camx, camy, 1);
     draw_world_notes(camx, camy);
-    draw_dims(camx, camy);
+    if (settings.detail == DETAIL_FULL)
+        draw_dims(camx, camy);
     draw_tags(camx, camy);
     if (player->active && !player->shielding)  /* behind a shield, there's no shooting */
         draw_aim(camx, camy);

@@ -32,6 +32,7 @@
 #include <i86.h>
 #include "common.h"
 #include "plat.h"
+#include "gfx.h"
 
 #define VRAM        ((unsigned char *)0xA0000)
 #define PLANE_BYTES (SCREEN_W / 8 * SCREEN_H)       /* 8000 */
@@ -49,8 +50,11 @@ static unsigned char planes[4][PLANE_BYTES];
 static unsigned long pairs[0x1000]; /* see make_pairs */
 
 /* planes.asm: fb to the four planes, using pairs. Its registers, spelled out: */
-void to_planes(const unsigned char *fb, unsigned char *planes, const unsigned long *pairs);
-#pragma aux to_planes "*" parm [esi] [edi] [ebx] modify [eax ecx edx esi edi]
+void to_planes(const unsigned char *fb, unsigned char *planes, const unsigned long *pairs, int n);
+#pragma aux to_planes "*" parm [esi] [edi] [ebx] [ecx] modify [eax ecx edx esi edi]
+/* And the first of n longs at a and b that differ, or n. */
+int first_diff(const unsigned long *a, const unsigned long *b, int n);
+#pragma aux first_diff "*" parm [esi] [edi] [ecx] value [eax] modify [ecx esi edi]
 
 /* Pages: three if the EGA has the memory (128 KB or more), else two. We draw into
  * back_page; the others are on the screen, or waiting to be. */
@@ -75,6 +79,7 @@ static int have_mouse;
 static int started;
 static void speaker_step(void);
 int plat_vsync = 1;
+int plat_full;
 void (*plat_trace)(const char *step);
 #define STEP(s) do { if (plat_trace) plat_trace(s); } while (0)
 
@@ -181,14 +186,100 @@ static void set_start(unsigned offset)
     outp(CRTC_INDEX + 1, offset & 0xFF);
 }
 
+/* Only what changed goes to the EGA. Each page remembers the frame last written to it (a
+ * page is written every second or third frame, as they take turns); the new frame is
+ * compared with that in strips of 80 pixels, and only the strips that differ are turned
+ * into planes and copied. With the camera still, most of a frame is the same as the one
+ * this page last showed, so most of the work, and most of the slow writes to video memory,
+ * are skipped. When everything changes (the camera moves), it costs only the comparing.
+ *
+ * The frames remembered aren't copies: the game draws each frame into one of four buffers
+ * here (gfx_fb points at it), and after it's shown, the next frame is drawn into a buffer
+ * no page needs. So remembering a frame costs nothing. And when the camera has moved since
+ * a page was drawn, the part showing the level isn't compared: it's sent whole. */
+#define STRIP  80
+#define STRIPS (SCREEN_W * SCREEN_H / STRIP)
+#define FRAMES 4                            /* one for each of three pages, one being drawn */
+static unsigned char frames[FRAMES][SCREEN_W * SCREEN_H];
+static int kept[3] = {-1, -1, -1};          /* which of frames each page shows, or -1 */
+static int kept_cam[3][2];                  /* and the camera it was drawn from */
+static struct { int start, count; } runs[STRIPS / 2 + 1];  /* changed strips, in a row */
+static int run_count;
+
+/* Which of frames is fb, or -1 if it's none of them (anything drawn before plat_init). */
+static int frame_of(const unsigned char *fb)
+{
+    int i;
+
+    for (i = 0; i < FRAMES; i++)
+        if (fb == frames[i])
+            return i;
+    return -1;
+}
+
+/* Adds strips s0 to s1 - 1 to the runs, joining a run that ends at s0. */
+static void add_strips(int s0, int s1)
+{
+    if (s1 <= s0)
+        return;
+    if (run_count > 0 && runs[run_count - 1].start + runs[run_count - 1].count == s0) {
+        runs[run_count - 1].count += s1 - s0;
+        return;
+    }
+    runs[run_count].start = s0;
+    runs[run_count].count = s1 - s0;
+    run_count++;
+}
+
+/* Adds the strips from s0 to s1 - 1 that differ between fb and old: from each difference
+ * to the next, skipping the rest of each strip that's changed. */
+static void compare_strips(const unsigned long *src, const unsigned long *old, int s0, int s1)
+{
+    int s, at, end = s1 * (STRIP / 4);
+
+    for (s = s0; s < s1; s++) {
+        at = s * (STRIP / 4);
+        s = (at + first_diff(src + at, old + at, end - at)) / (STRIP / 4);
+        if (s < s1)
+            add_strips(s, s + 1);
+    }
+}
+
+/* Finds the runs of strips in fb that differ from what the back page shows. With nothing to
+ * compare with, that's all of them. When the camera has moved since, the rows that show the
+ * level have all but certainly changed, so comparing them would only cost time: they're
+ * sent whole, and only the HUD and the letterbox's bands are compared. */
+static void find_runs(const unsigned char *fb)
+{
+    const unsigned long *src = (const unsigned long *)fb, *old;
+    int top = gfx_view_top * (SCREEN_W / STRIP), bottom = gfx_view_bottom * (SCREEN_W / STRIP);
+
+    run_count = 0;
+    if (kept[back_page] < 0 || plat_full) {
+        add_strips(0, STRIPS);
+        return;
+    }
+    old = (const unsigned long *)frames[kept[back_page]];
+    if (gfx_camx != kept_cam[back_page][0] || gfx_camy != kept_cam[back_page][1]) {
+        compare_strips(src, old, 0, top);
+        add_strips(top, bottom);
+        compare_strips(src, old, bottom, STRIPS);
+        return;
+    }
+    compare_strips(src, old, 0, STRIPS);
+}
+
 void plat_present(const unsigned char *fb)
 {
-    int plane;
+    int plane, i, mine;
     unsigned char *page = VRAM + back_page * PAGE_STEP;
 
     /* gfx only ever writes colours 0..15, so the pairs can't run off the table */
     STEP("planes");
-    to_planes(fb, &planes[0][0], pairs);
+    find_runs(fb);
+    for (i = 0; i < run_count; i++)
+        to_planes(fb + runs[i].start * STRIP, &planes[0][runs[i].start * (STRIP / 8)], pairs,
+                  runs[i].count * STRIP);
     STEP("clock");
 
     /* The page we're about to write may still be on the screen: a flip takes effect only
@@ -212,7 +303,9 @@ void plat_present(const unsigned char *fb)
     for (plane = 0; plane < 4; plane++) {
         outp(SC_INDEX, 2);
         outp(SC_INDEX + 1, 1 << plane);
-        memcpy(page, planes[plane], PLANE_BYTES);
+        for (i = 0; i < run_count; i++)
+            memcpy(page + runs[i].start * (STRIP / 8), &planes[plane][runs[i].start * (STRIP / 8)],
+                   runs[i].count * (STRIP / 8));
     }
     outp(SC_INDEX + 1, 0x0F);               /* back to writing all planes, the default */
 
@@ -221,6 +314,16 @@ void plat_present(const unsigned char *fb)
     flip_clock[1] = flip_clock[0];
     flip_clock[0] = pit_clock();
     STEP("done");
+
+    /* This page now shows fb. The next frame is drawn into a buffer no page shows. */
+    mine = frame_of(fb);
+    kept[back_page] = mine;
+    kept_cam[back_page][0] = gfx_camx;
+    kept_cam[back_page][1] = gfx_camy;
+    for (i = 0; i < FRAMES; i++)
+        if (i != kept[0] && i != kept[1] && i != kept[2])
+            break;
+    gfx_fb = frames[i];
     back_page = (back_page + 1) % pages;
 }
 
@@ -366,6 +469,7 @@ int plat_init(void)
     /* 0 is 64 KB (16 KB a plane: two pages of 8 KB); 1 or more is 128 KB or more: three. */
     pages = r.h.bl >= 1 ? 3 : 2;
     make_pairs();
+    gfx_fb = frames[0];                     /* drawn into here from now on: see plat_present */
     have_mouse = mouse_call(0, 0, 0, 0, 0, 0) == 0xFFFF;
     set_mode(0x0D);
     if (have_mouse) {
@@ -472,6 +576,31 @@ static void dsp_write(int v)
 static int sb_vector(void)
 {
     return sb_irq < 8 ? 8 + sb_irq : 0x70 + sb_irq - 8;
+}
+
+/* A 486 has an alignment check flag, bit 18 of EFLAGS; a 386 can't set it. So flip it, and
+ * see if it stays flipped (then put it back). This is the way Intel gave for telling them
+ * apart, before the CPUID instruction (which only some 486s have). */
+static int ac_flag_sticks(void);
+#pragma aux ac_flag_sticks = \
+    "pushfd"                    \
+    "pop eax"                   \
+    "mov ecx, eax"              \
+    "xor eax, 40000h"           \
+    "push eax"                  \
+    "popfd"                     \
+    "pushfd"                    \
+    "pop eax"                   \
+    "push ecx"                  \
+    "popfd"                     \
+    "xor eax, ecx"              \
+    "shr eax, 18"               \
+    "and eax, 1"                \
+    value [eax] modify [ecx];
+
+int plat_cpu(void)
+{
+    return ac_flag_sticks() ? 4 : 3;
 }
 
 int plat_blaster(void)

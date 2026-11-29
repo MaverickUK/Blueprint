@@ -20,11 +20,14 @@ One character a tile (8×8 pixels), up to 160 tiles wide and 64 tall. The edges 
 | `D` | door: shoot it until it bursts (touching door tiles share the damage) |
 | `C` | gas canister: shoot it to let the gas out, then light it |
 | `F` | frame: holds things up, but you walk and shoot straight through it |
+| `<` `>` | a conveyor belt, carrying whoever stands on it that way |
 | `P` | where the player starts |
 | `g` `b` | a grunt (pistol), a brute (shotgun) |
 | `T` | the walker, a boss (one a level at most) |
 | `2` to `6` | a spot for a weapon pickup; which weapon is chosen each game |
 | `+` `=` | health, shield |
+
+**Doorways need frames.** A wall stands on its door, so if the door is all that's under it, shooting the door brings the wall down. Put a frame (`F`) beside the doorway, standing on the ground, to carry the wall above it.
 
 **Everything needs support.** A tile is held up by bedrock or by tiles under it, and each material only reaches so far sideways from its support (its *span*). Shoot out what holds something up, and it creaks, then falls. A level stands as it's built; the [design notes](design.md#the-world) explain the rules.
 
@@ -41,6 +44,9 @@ Lines starting `@` go above the map:
 | `@REACH x y NAME` | where the Reach mission sends you |
 | `@ITEM x y NAME` | what the Retrieve mission sends you for |
 | `@CLOCK seconds` | the time allowed against the clock (240 if there's none) |
+| `@PRESS x y drop` | a press: its housing on tiles x to x+2 of row y, its ram coming down *drop* tiles, crushing |
+| `@LEAK x y` | a broken pipe at tile (x, y), letting out gas all the time |
+| `@FURNACE x y` | a furnace's mouth, 2 by 2 tiles from (x, y), always on fire |
 
 Lines starting `;` are comments. [levels/LEVEL1.TXT](../levels/LEVEL1.TXT) has the whole key at its top.
 

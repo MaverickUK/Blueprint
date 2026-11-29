@@ -2,11 +2,11 @@
 
 ## Where things stand (28 November 2026)
 
-**0.14.0 is the latest: sound effects, on the PC speaker or a Sound Blaster. 0.13.0 made damage local, and added frames, so shooting the jumbo's door no longer brings the aircraft down. 0.12.0 brought missions with pickups and an approved sheet, and the first boss, the walker.** Since 0.3.0: the title block, a sense of weight and the jetpack (0.4.0); collapse with spans (0.5.0) and spans in danger, which give way under anyone standing on them (0.6.0); glass in panes, a background layer, furniture and level 2, an office block (0.7.0); longer creaking and trailing jetpack legs (0.7.1); clouds, birds, room labels and level markers (0.8.0); drawing level 2 faster (0.8.1); the shield (0.9.0); the register with levels 3 to 5 (0.10.0); tours and videos (0.11.0); and the walker (0.12.0). The changelog has the details.
+**0.16.0 is the latest: level 7, an abandoned factory, with presses, conveyors, gas leaks and a furnace. 0.15.0 brought ducking (for the grunts too) and choking gas; 0.14.0, sound effects, on the PC speaker or a Sound Blaster. 0.13.0 made damage local, and added frames, so shooting the jumbo's door no longer brings the aircraft down. 0.12.0 brought missions with pickups and an approved sheet, and the first boss, the walker.** Since 0.3.0: the title block, a sense of weight and the jetpack (0.4.0); collapse with spans (0.5.0) and spans in danger, which give way under anyone standing on them (0.6.0); glass in panes, a background layer, furniture and level 2, an office block (0.7.0); longer creaking and trailing jetpack legs (0.7.1); clouds, birds, room labels and level markers (0.8.0); drawing level 2 faster (0.8.1); the shield (0.9.0); the register with levels 3 to 5 (0.10.0); tours and videos (0.11.0); and the walker (0.12.0). The changelog has the details.
 
-**Speed.** `make bench` now times the office block too. On a 386DX-33 in DOSBox-X: level 1 draws 10–14 frames a second, the inside of the office block 10 (8 before 0.8.1). The office costs more because it draws more: every light, picture and piece of furniture is lines. [2](#2-redrawing-only-what-changed) is the real cure.
+**Speed.** 0.16.0 draws the level's unchanging layer once, into a *sheet*, and sends the EGA only the parts of a frame that changed (see [1](#1-cheap-speed-ups)). With the camera still, a 386DX-33 in DOSBox-X now draws 28–31 frames a second in every level but the walker's (20) and gas fires (15); it drew 9–14. A 486DX-33 draws 55–62. Scrolling, a 386 draws 17–18: [2](#2-redrawing-only-what-changed) is the cure for that.
 
-**Open: `make dosshots` doesn't match `make shots` in scenes where anything moves.** Two causes were found. The first is fixed in 0.7.0: `gfx_tile` copied a tile's rows as `unsigned long`s, 64 bits on the host, so the host smeared every tile 8 pixels into the next (the "ladders" on bedrock in old host shots); now the still scenes match. The second is the order C evaluates a call's arguments in, which C leaves open: Watcom goes right to left, clang left to right. So `particle_spawn(..., rnd_pm(320), -rnd(400), 120 + rnd(100), ...)` hands the same random numbers to different arguments in the two builds, and from the first particle on, the games drift apart (fire particles light things, so it reaches the game itself). There are about 45 such calls. The fix: never call `rnd()` twice in one expression; give `particle.c` helpers that take ranges and draw the random numbers themselves, in a fixed order (`particle_burst(type, x, y, spread, vx, vy, vspread, life, lspread, colour)`), and use them everywhere.
+**Open, maybe: `make dosshots` didn't match `make shots` in scenes where anything moves.** On 29 November 2026 (0.16.0, built on a Mac with clang) all 35 scenes matched byte for byte, though the calls below are still there. Find out why before calling it fixed: it may only be luck in these scenes, or Watcom evaluating these calls in the same order as clang after all. Two causes were found. The first is fixed in 0.7.0: `gfx_tile` copied a tile's rows as `unsigned long`s, 64 bits on the host, so the host smeared every tile 8 pixels into the next (the "ladders" on bedrock in old host shots); now the still scenes match. The second is the order C evaluates a call's arguments in, which C leaves open: Watcom goes right to left, clang left to right. So `particle_spawn(..., rnd_pm(320), -rnd(400), 120 + rnd(100), ...)` hands the same random numbers to different arguments in the two builds, and from the first particle on, the games drift apart (fire particles light things, so it reaches the game itself). There are about 45 such calls. The fix: never call `rnd()` twice in one expression; give `particle.c` helpers that take ranges and draw the random numbers themselves, in a fixed order (`particle_burst(type, x, y, spread, vx, vy, vspread, life, lspread, colour)`), and use them everywhere.
 
 **Open: `tools/smoke.sh` fails about one run in five.** Rerun it when it fails; a pass still means the loop works. What's known:
 - The game doesn't hang: with `/TRACE` it keeps drawing frames until DOSBox-X is killed. It just stops receiving keys partway through the typed sequence (7, 8 or 9 of the 12 arrive, then none), so it never sees Esc. It happens with the 0.1.0 build too, so it isn't new.
@@ -20,7 +20,7 @@
 
 **Seen once: `make bench` stuck for 49 minutes** at 386 speed with nothing written, and its 300-second watchdog (`dosbox_run` in tools/dosbox.sh) didn't stop it. Run again, the same build finished normally, so it's DOSBox-X or the watchdog, not the game. If it happens again, check whether the watchdog's `sleep` loop runs at all.
 
-**Asked for next:** listen to the sounds (0.14.0) and tune them. Then speed: the quick fixes and settings in [1](#1-cheap-speed-ups), then the Commander Keen approach in [2](#2-redrawing-only-what-changed).
+**Asked for next:** speed. The sheet, the strips, the quick fixes and the settings are done (0.16.0). Next: measure on real hardware or 86Box, then the Commander Keen approach in [2](#2-redrawing-only-what-changed). Scrolling is now the slow case: 17–18 frames a second on a 386DX-33, against 28–31 with the camera still.
 
 What's next, roughly in order. How things work now is in [design.md](design.md).
 
@@ -32,7 +32,7 @@ What's next, roughly in order. How things work now is in [design.md](design.md).
 6. [Sound](#6-sound): effects on the PC speaker or a Sound Blaster, the player's choice, and AdLib music.
 7. [A level editor](#7-a-level-editor): in the browser, hosted on GitHub Pages, for anyone to make levels.
 
-Measure everything with `make bench` before and after. In 0.2.0, in DOSBox-X, a 386DX-33 drew 12–14 frames a second, a 486DX-33 25–29, and a 486DX2-66 49–58; level 1 is much the same now (above). The game logic is 1–15% of a frame; the rest is drawing pixels (45–60%) and getting them to the EGA (35–50%).
+Measure everything with `make bench` before and after. In 0.16.0, in DOSBox-X, with the bench's mostly still cameras, a 386DX-33 draws 15–31 frames a second, a 486DX-33 31–62, and a 486DX2-66 62–91. The game logic is 3–24% of a frame; drawing is 46–74%, and getting it to the EGA 19–48%.
 
 ## 1. Cheap speed-ups
 
@@ -43,7 +43,29 @@ Done in 0.1.2, taking a 386 from 11–12 frames a second to 14–17:
 
 Tried and dropped: not clearing the frame, drawing empty tiles instead. It was slower, because one 64 KB clear beats hundreds of small copies.
 
-### Measured, 29 November 2026
+### Done in 0.16.0
+
+- **The sheet** ([sheet.c](../src/sheet.c)): the paper, back walls, labels, still drawings and tiles drawn once for the whole level, and each frame begun as a copy of the camera's window of it. Changed tiles are marked and redrawn into it. This replaced "the paper, by the row" below, and most of the tiles' cost.
+- **Only the changed strips to the EGA:** each page's last frame is kept (four frame buffers, taking turns), found different with `repe cmpsd`, and only the 80-pixel strips that differ are converted and copied. When the camera has moved, the frame is sent whole without comparing. `/FULL` always sends it whole.
+- **The walker's pose, kept** until it moves or the ground changes, and a cheaper "is this pixel the walker?" (a box test first, no square roots).
+- **The benchmark** times a scene from every level, and runs once per CPU (the `/NOVSYNC` pass made no difference).
+
+Frames a second, before and after:
+
+| | 386DX-33 | 486DX-33 | 486DX2-66 |
+|---|---|---|---|
+| level 1, the start | 14 → 30 | 28 → 60 | 56 → 85 |
+| level 1, the door | 14 → 28 | 28 → 56 | 55 → 90 |
+| level 1, gas burning | 10 → 15 | 21 → 31 | 42 → 62 |
+| level 2, the office inside | 9 → 28 | 19 → 56 | 38 → 81 |
+| level 3, the jumbo's cabin | 12 → 29 | 25 → 58 | 50 → 86 |
+| level 5, the rig's deck | 13 → 28 | 26 → 55 | 52 → 79 |
+| level 6, the walker | 9 → 20 | 19 → 40 | 38 → 79 |
+| level 7, the factory | 12 → 31 | 23 → 62 | 47 → 91 |
+
+In DOSBox, which flatters the comparison and undersells the saving on video memory (see design.md, Speed). Drawing is now the larger part of a frame again, half to three quarters. What's in it, from the host build: the annotations (the aim line, enemy tags, dimension lines: nearly half of what remains in level 1; the walker's parts list and aim line, more), the HUD, and the copy of the sheet. One cosmetic change: a creaking tile shakes over the sheet's copy of itself, so a sliver of its old outline can show beside it.
+
+### Measured before, 29 November 2026
 
 `make bench` in DOSBox-X, frames a second:
 
@@ -67,24 +89,16 @@ What the drawing is spent on, from the host build with each layer left out in tu
 | level 5, the rig | 26% | 23% | 15% | 16% | 14% | 0% |
 | level 6, the walker | 12% | 6% | 0% | 58% | 6% | 5% |
 
-### Quick fixes: no change to what you see
+### Done in 0.16.0, after the sheet
 
-- **The walker's pose, once a tick.** Its annotations are 58% of drawing in level 6. The aim line asks "is this pixel the walker?" every 2 pixels along its length. Each question works out the walker's legs again from scratch, with a square root and a scan for the ground under each foot. Work the pose out once in `boss_update` (hips, knees, feet, the hull's corners, each part's box), and have `boss_part_at`, `boss_annotate` and `boss_draw` read it.
-- **Dimension lines, kept.** Work out the ledges and walls to measure only when the structure changes (`world_version`) or the camera moves a whole tile, not every frame.
-- **The paper, by the row.** The dot grid and the back wall's finer dots are set a pixel at a time. Precompute a row of each and copy it (with `memcpy`, or 32 bits at a time) into each line that needs it.
+**Quick fixes, no change to what you see:**
+- **No divides in text and dashed lines.** A divide is 43 clocks on a 386 or 486, and text took two for every pixel. DOSBox counts a divide as one instruction, so this won't show in `make bench`, only on real hardware.
+- **The walker's pose** is kept whole (each part's centre too), so the aim line's tests read it; its parts list is kept as pixels until a part is hit; enemy tags are written only when health changes. The walker: 16 → 20 fps on a 386DX-33.
+- **Dimension lines** were already kept (until the structure changes or the camera moves a tile); **the paper** is in the sheet.
 
-### Settings: the player trades looks for speed
+**Settings** ([settings.c](../src/settings.c), in `BLUEPRT.CFG`, on a settings sheet off the register): detail (full, essential, off), screen (full, letterbox) and particles (all, half), with the sound. A 386 (found with the alignment-check flag) starts with essential, letterbox and half; anything faster, full. See design.md, Speed, for what each saves.
 
-A row of settings on the register, beside the sound and mission, kept in `BLUEPRT.CFG`. Each changes only what's drawn, never the game, so the tours, the scripted scenes and `make shots` don't change with them.
-
-| Setting | Choices | What it saves |
-|---|---|---|
-| Detail | full; essential; off | *Essential* keeps the aim line and enemy tags, but drops the dimension lines, the labels on tiles and the level markers. *Off* is for speed, at the cost of the look. Up to a quarter of drawing in level 1, more with the walker |
-| Background | full; plain | *Plain* drops the back wall's finer dots and the background drawings (lights, pictures, clouds), but keeps the furniture, which is cover. A fifth to two fifths of drawing indoors |
-| Screen size | full; letterbox | 320 × 168, the HUD on its own strip: 16% less to draw and to copy to the EGA. Copying is a third to a half of a 386's frame, so this helps a 386 more than any other setting |
-| Particles | full; half | Draw every other particle (they still all exist, and still light gas). Small: up to 13% of drawing with gas burning, mostly in explosions |
-
-Choose the defaults by machine: on a 386 (`make bench`'s speeds, measured as the game starts), essential detail, a plain background and a letterbox; on a 486, everything full.
+Dropped: **a background setting.** The sheet made the background all but free, so plain paper would save nothing.
 
 ### Still to do
 - **Four-colour styles draw in half the planes.** If the style uses four colours (see [3](#3-a-visual-style)), draw with indices 0–3 and set the attribute controller's palette registers so those show the colours wanted. Planes 2 and 3 are then always zero: convert and copy only planes 0 and 1, half the work to the screen.
@@ -93,7 +107,9 @@ Choose the defaults by machine: on a 386 (`make bench`'s speeds, measured as the
 
 ### The idea
 
-Today every frame draws all 64,000 pixels and copies all 32,000 bytes to the EGA. But most of the screen is level tiles, which only move because the camera does, and only change when something breaks.
+Every frame draws all 64,000 pixels (since 0.16.0 mostly by copying them from the sheet) and, when the camera moves, copies all 32,000 bytes to the EGA. But most of the screen is level tiles, which only move because the camera does, and only change when something breaks.
+
+**What 0.16.0 has already:** the sheet is the background a dirty cell is redrawn from, and `sheet_mark` is the list of tiles that changed. The strip comparison in `plat_present` is a crude, automatic dirty-cell scheme: it finds what changed by comparing, rather than by marking, and it saves nothing once the camera moves. Hardware scrolling is what makes a moving camera cheap, so that's the step that matters now. Measure on real hardware or 86Box first: how much a still camera gains there says how much the rest of this is worth.
 
 Commander Keen ran on an 8088 by:
 - **letting the EGA scroll:** the tiles stay in video memory, and the CRT controller is told to start showing them from a different address, plus a pixel offset;

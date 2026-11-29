@@ -82,6 +82,11 @@ static const Demo demos[DEMO_COUNT] = {
     /* Level 6: the walker, out of its hall and coming for you. */
     {"walker",      40, 26, W_ROCKET,     520, 170,   0,   0, 560,
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL6.TXT"},
+    /* Level 7: the factory. The press line, from the steps; the boiler room. */
+    {"factory",     19, 28, W_PISTOL,     300, 270,   0,   0, 150,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL7.TXT"},
+    {"factory-boiler", 68, 37, W_PISTOL,  700, 290,   0,   0,  40,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL7.TXT"},
 };
 
 const char *demo_name(int n)

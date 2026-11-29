@@ -3,6 +3,7 @@
 #include "common.h"
 #include "gfx.h"
 #include "world.h"
+#include "settings.h"
 #include "particle.h"
 
 typedef struct {
@@ -10,6 +11,7 @@ typedef struct {
     short life;
     unsigned char type, colour;
     unsigned char resting;      /* stuck or settled: no physics until it dies */
+    unsigned char odd;          /* every other one spawned: not drawn with half particles */
 } Particle;
 
 /* How each type moves. gravity in fixed px/tick/tick (negative rises); drag multiplies the
@@ -39,6 +41,8 @@ int particle_count(void)
     return count;
 }
 
+static unsigned spawned;         /* drawing only: see odd */
+
 void particle_spawn(int type, int x, int y, int vx, int vy, int life, int colour)
 {
     Particle *p;
@@ -55,6 +59,7 @@ void particle_spawn(int type, int x, int y, int vx, int vy, int life, int colour
     p->type = (unsigned char)type;
     p->colour = (unsigned char)(colour ? colour : ptypes[type].colour);
     p->resting = 0;
+    p->odd = (unsigned char)(spawned++ & 1);
 }
 
 static void become_smoke(Particle *p)
@@ -151,6 +156,8 @@ void particles_draw(int camx, int camy, int frame)
 
     for (i = 0; i < count; i++) {
         p = &parts[i];
+        if (p->odd && settings.half_particles)
+            continue;
         sx = UNFIX(p->x) - camx;
         sy = UNFIX(p->y) - camy;
         if ((unsigned)sx >= SCREEN_W || (unsigned)sy >= SCREEN_H)

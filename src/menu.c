@@ -7,6 +7,7 @@
 #include "menu.h"
 #include "mission.h"
 #include "sound.h"
+#include "settings.h"
 #include "plat.h"
 #include "version.h"
 
@@ -29,14 +30,21 @@ static int was_left = 1, was_right = 1;
 #define TABLE_X   20
 #define TABLE_W   (SCREEN_W - 2 * TABLE_X)
 #define TABLE_Y   62            /* the top of the first row */
-#define ROW_H     12
+#define ROW_H     10            /* nine levels, the mission and the settings fit above the notes */
 #define COL_SHEET (TABLE_X + 6)
 #define COL_DRG   (TABLE_X + 34)
 #define COL_TITLE (TABLE_X + 82)
 #define COL_SCALE (TABLE_X + 222)
 #define MODE_Y    (TABLE_Y + level_count * ROW_H + 8)      /* the mission, below the table */
-#define SOUND_Y   (MODE_Y + 18)                            /* and the sound, below that */
-#define SOUND_ROW level_count                              /* chosen: the sound, not a sheet */
+#define SET_Y     (MODE_Y + 18)                            /* and the settings, below that */
+#define SET_ROW   level_count                              /* chosen: the settings, not a sheet */
+
+/* The settings sheet: a row a setting, then the way back. */
+enum { S_SOUND, S_DETAIL, S_SCREEN, S_PARTICLES, S_BACK, S_ROWS };
+#define S_TABLE_Y 56
+#define S_ROW_H   20
+static int on_settings;         /* 1: the settings sheet is showing */
+static int s_chosen;
 
 void menu_start(void)
 {
@@ -55,6 +63,7 @@ void menu_start(void)
         chosen = 0;
     was_firing = 1;
     was_left = was_right = 1;
+    on_settings = 0;
 }
 
 int menu_mode(void)
@@ -89,7 +98,52 @@ static void next_sound(int dir)
         d = (d + dir + SOUND_DEVICES) % SOUND_DEVICES;
     while (d == SOUND_BLASTER && !plat_blaster());
     sound_set_device(d);
+    settings.sound = d;
     sound_play(SND_PICKUP_WEAPON, -1, -1);
+}
+
+/* Setting row changed one step (dir -1 or 1), and the file written. */
+static void change_setting(int row, int dir)
+{
+    switch (row) {
+    case S_SOUND:     next_sound(dir); break;
+    case S_DETAIL:    settings.detail = (settings.detail + dir + DETAIL_COUNT) % DETAIL_COUNT; break;
+    case S_SCREEN:    settings.letterbox = !settings.letterbox; break;
+    case S_PARTICLES: settings.half_particles = !settings.half_particles; break;
+    default:          return;
+    }
+    settings_save(SETTINGS_FILE);
+}
+
+/* The settings sheet: up and down to choose, left and right (or a click on either half of
+ * the row) to change, Esc or the last row to go back to the register. */
+static void settings_tick(const Input *in, int click, int left, int right)
+{
+    int row;
+
+    if (in->have_mouse) {
+        row = in->mouse_y >= S_TABLE_Y ? (in->mouse_y - S_TABLE_Y) / S_ROW_H : -1;
+        if (row >= 0 && row < S_ROWS && in->mouse_y != last_mouse_y)
+            s_chosen = row;
+        last_mouse_y = in->mouse_y;
+        if (click && row >= 0 && row < S_ROWS) {
+            s_chosen = row;
+            if (in->mouse_x < SCREEN_W / 2)
+                left = 1;
+            else
+                right = 1;
+        }
+    }
+    if (in->quit || (s_chosen == S_BACK && (in->enter || left || right))) {
+        on_settings = 0;
+        return;
+    }
+    if (in->up)
+        s_chosen = (s_chosen + S_ROWS - 1) % S_ROWS;
+    if (in->down)
+        s_chosen = (s_chosen + 1) % S_ROWS;
+    if (left || right || in->enter)
+        change_setting(s_chosen, left ? -1 : 1);
 }
 
 int menu_tick(const Input *in)
@@ -100,15 +154,16 @@ int menu_tick(const Input *in)
     was_firing = in->fire;
     was_left = in->left;
     was_right = in->right;
-    if (in->have_mouse && click && in->mouse_y >= SOUND_Y - 2 && in->mouse_y < SOUND_Y + 7) {
-        chosen = SOUND_ROW;                     /* a click on the sound's arrows */
-        if (in->mouse_x < SCREEN_W / 2)
-            left = 1;
-        else
-            right = 1;
-        click = 0;
+    if (on_settings) {
+        settings_tick(in, click, left, right);
+        return MENU_NONE;
+    }
+    if (in->have_mouse && click && in->mouse_y >= SET_Y - 2 && in->mouse_y < SET_Y + 7) {
+        on_settings = 1;                        /* a click on the settings */
+        s_chosen = 0;
+        return MENU_NONE;
     } else if (in->have_mouse && click && in->mouse_y >= MODE_Y - 2 && in->mouse_y < MODE_Y + 7) {
-        if (chosen == SOUND_ROW)                /* a click on the mission's arrows */
+        if (chosen == SET_ROW)                  /* a click on the mission's arrows */
             chosen = 0;
         if (in->mouse_x < SCREEN_W / 2)
             left = 1;
@@ -116,8 +171,9 @@ int menu_tick(const Input *in)
             right = 1;
         click = 0;
     }
-    if (chosen == SOUND_ROW && (left || right || in->enter)) {
-        next_sound(left ? -1 : 1);
+    if (chosen == SET_ROW && in->enter) {
+        on_settings = 1;
+        s_chosen = 0;
         return MENU_NONE;
     }
     if (left)
@@ -128,7 +184,7 @@ int menu_tick(const Input *in)
         return MENU_QUIT;
     if (level_count == 0)
         return MENU_NONE;
-    if (in->up)                                 /* the sheets, then the sound */
+    if (in->up)                                 /* the sheets, then the settings */
         chosen = (chosen + level_count) % (level_count + 1);
     if (in->down)
         chosen = (chosen + 1) % (level_count + 1);
@@ -145,6 +201,12 @@ int menu_tick(const Input *in)
     return MENU_NONE;
 }
 
+void menu_open_settings(void)
+{
+    on_settings = 1;
+    s_chosen = 0;
+}
+
 /* ---- Drawing ---- */
 
 static void centred(int y, const char *s, int c)
@@ -152,13 +214,15 @@ static void centred(int y, const char *s, int c)
     gfx_text((SCREEN_W - gfx_text_width(s)) / 2, y, s, c);
 }
 
-void menu_render(int frame)
+/* The paper, its border and the title, under both sheets. */
+static void draw_sheet(const char *heading)
 {
-    char buf[24];
-    int i, x, y, c;
-    const LevelInfo *li;
+    int x, y;
 
     gfx_clear(C_BLUE);                          /* the paper, and its grid */
+    gfx_camx = gfx_camy = 0;
+    gfx_view_top = 0;
+    gfx_view_bottom = SCREEN_H;
     for (y = 0; y < SCREEN_H; y += 8)
         for (x = 0; x < SCREEN_W; x += 8)
             gfx_fb[y * SCREEN_W + x] = C_LBLUE;
@@ -168,7 +232,85 @@ void menu_render(int frame)
     gfx_rect((SCREEN_W - 80) / 2, 14, 80, 14, C_BLUE);
     gfx_text_big((SCREEN_W - 72) / 2, 16, "BLUEPRINT", C_WHITE);
     gfx_rect(90, 36, 140, 7, C_BLUE);
-    centred(37, "DRAWING REGISTER", C_LCYAN);
+    centred(37, heading, C_LCYAN);
+}
+
+static const char *const sound_blurbs[SOUND_DEVICES] = {
+    "SILENCE", "THE PC SPEAKER: BEEPS AND BUZZES", "A SOUND BLASTER: SAMPLED SOUND"
+};
+static const char *const detail_blurbs[DETAIL_COUNT] = {
+    "EVERY NOTE ON THE DRAWING",
+    "THE AIM - TAGS - WARNINGS - PARTS: NO DIMENSIONS",
+    "THE AIM LINE ONLY: THE FASTEST"
+};
+
+static void settings_render(int frame)
+{
+    static const char *const names[S_ROWS] = {"SOUND", "DETAIL", "SCREEN", "PARTICLES", ""};
+    char buf[32];
+    const char *value = 0, *blurb = 0;
+    int i, y, c;
+
+    draw_sheet("SETTINGS");
+    gfx_rect(TABLE_X, S_TABLE_Y - 4, TABLE_W, S_ROWS * S_ROW_H + 4, C_BLUE);
+    gfx_box(TABLE_X, S_TABLE_Y - 4, TABLE_W, S_ROWS * S_ROW_H + 4, C_WHITE);
+    for (i = 0; i < S_ROWS; i++) {
+        y = S_TABLE_Y + i * S_ROW_H;
+        c = i == s_chosen ? C_YELLOW : C_WHITE;
+        switch (i) {
+        case S_SOUND:
+            value = sound_device_names[sound_device()];
+            blurb = sound_blurbs[sound_device()];
+            break;
+        case S_DETAIL:
+            value = detail_names[settings.detail];
+            blurb = detail_blurbs[settings.detail];
+            break;
+        case S_SCREEN:
+            value = settings.letterbox ? "LETTERBOX" : "FULL";
+            blurb = settings.letterbox ? "BANDS ABOVE AND BELOW: LESS TO SEND - FASTER ON A 386"
+                                       : "THE WHOLE SCREEN";
+            break;
+        case S_PARTICLES:
+            value = settings.half_particles ? "HALF" : "ALL";
+            blurb = settings.half_particles ? "HALF OF THEM DRAWN: THEY STILL ALL BURN"
+                                            : "EVERY SPARK AND PUFF OF SMOKE";
+            break;
+        }
+        if (i == s_chosen) {
+            gfx_box(TABLE_X + 2, y - 2, TABLE_W - 4, i == S_BACK ? 10 : S_ROW_H - 2, C_YELLOW);
+            if (frame & 16)
+                gfx_text(TABLE_X - 8, y, ">", C_YELLOW);
+        }
+        if (i == S_BACK) {
+            gfx_text(COL_SHEET, y, "BACK TO THE REGISTER", c);
+            continue;
+        }
+        gfx_text(COL_SHEET, y, names[i], C_LBLUE);
+        sprintf(buf, "< %s >", value);
+        gfx_text(COL_TITLE, y, buf, c);
+        gfx_text(COL_SHEET, y + 8, blurb, C_LCYAN);
+        if (i + 1 < S_ROWS)
+            gfx_dashed_line(TABLE_X + 4, y + S_ROW_H - 4, TABLE_X + TABLE_W - 5, y + S_ROW_H - 4,
+                            C_LBLUE, 1, 2);
+    }
+    y = SCREEN_H - 26;
+    gfx_rect(TABLE_X, y - 2, TABLE_W, 19, C_BLUE);
+    centred(y, "UP DOWN: CHOOSE   LEFT RIGHT: CHANGE   ESC: BACK", C_LCYAN);
+    centred(y + 8, "SAVED IN " SETTINGS_FILE, C_LCYAN);
+}
+
+void menu_render(int frame)
+{
+    char buf[48];
+    int i, y, c;
+    const LevelInfo *li;
+
+    if (on_settings) {
+        settings_render(frame);
+        return;
+    }
+    draw_sheet("DRAWING REGISTER");
 
     /* The table: column heads, then a row a drawing. */
     y = TABLE_Y - 12;
@@ -208,11 +350,13 @@ void menu_render(int frame)
     sprintf(buf, "< %s >", mission_names[mode]);
     gfx_text(COL_TITLE, y, buf, C_YELLOW);
     gfx_text(COL_SHEET, y + 9, mission_blurbs[mode], C_LCYAN);
-    y = SOUND_Y;
-    gfx_text(COL_SHEET, y, "SOUND", C_LBLUE);
-    sprintf(buf, "< %s >", sound_device_names[sound_device()]);
-    gfx_text(COL_TITLE, y, buf, chosen == SOUND_ROW ? C_YELLOW : C_WHITE);
-    if (chosen == SOUND_ROW) {
+    y = SET_Y;
+    gfx_text(COL_SHEET, y, "SETTINGS", C_LBLUE);
+    sprintf(buf, "%s / %s / %s", sound_device_names[sound_device()],
+            settings.detail == DETAIL_FULL ? "FULL DETAIL" : detail_names[settings.detail],
+            settings.letterbox ? "LETTERBOX" : "FULL SCREEN");
+    gfx_text(COL_TITLE, y, buf, chosen == SET_ROW ? C_YELLOW : C_WHITE);
+    if (chosen == SET_ROW) {
         gfx_box(TABLE_X + 2, y - 2, TABLE_W - 4, 9, C_YELLOW);
         if (frame & 16)
             gfx_text(TABLE_X - 8, y, ">", C_YELLOW);
@@ -221,7 +365,7 @@ void menu_render(int frame)
     /* How to use it, and the version, as notes at the foot of the sheet. */
     y = SCREEN_H - 26;
     gfx_rect(TABLE_X, y - 2, TABLE_W, 19, C_BLUE);
-    centred(y, "UP DOWN: SHEET OR SOUND   LEFT RIGHT: CHANGE   ENTER: OPEN", C_LCYAN);
+    centred(y, "UP DOWN: SHEET OR SETTINGS   LEFT RIGHT: MISSION   ENTER: OPEN", C_LCYAN);
     centred(y + 8, "ESC: BACK HERE FROM A LEVEL, OR QUIT FROM HERE", C_LCYAN);
     sprintf(buf, "REV %s", BLUEPRINT_VERSION);
     gfx_text(SCREEN_W - 12 - gfx_text_width(buf), SCREEN_H - 13, buf, C_LBLUE);

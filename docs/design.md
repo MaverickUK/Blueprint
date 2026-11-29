@@ -16,6 +16,7 @@ annotate.c  the blueprint's annotations: aim line, tags, dimensions, exploded vi
 boss.c      the boss: the walker, an assembly of parts with its own hit points each
 pickup.c    weapons, health and the item, to walk into
 mission.c   the missions: objectives as notes, stats, and the approved sheet
+machine.c   machinery: presses, broken gas pipes, furnaces
 sound.c     sound effects: which device, priorities, distance, the Blaster's mixer
 gfx.c       drawing into the frame buffer (320x200, a byte a pixel), and a 3x5 font
 demo.c      scripted scenes, for screenshots and timing
@@ -77,6 +78,7 @@ The level is a grid of 8x8 tiles, read from a text file: one character a tile, w
 | `H` | thick glass | 30 | 2 | | laminated: five pistol shots |
 | `A` | aluminium | 30 | 2 | 8 | riveted plate: an airliner's skin, a yacht's upper decks |
 | `F` | frame | 30 | 4 | 8 | structure you pass through: ring frames in the jumbo, the yacht's frames. Only blasts break it |
+| `<` `>` | conveyor | 30 | 8 | 12 | a belt, carrying whoever stands on it that way at 0.55 px/tick (`BELT_SPEED`), on top of their own walking. Its chevrons move |
 | `D` | door | 90 | 2 | 2 | the whole door shares the damage, and bursts into chunks |
 | `C` | canister | 6 | 1 | 1 | lets out gas |
 
@@ -88,6 +90,8 @@ The level is a grid of 8x8 tiles, read from a text file: one character a tile, w
 - `v` a *perched bird* flies off, away and up out of the level, when you come within 40 pixels or anything explodes within 120.
 
 Clouds and the flock are worked out from the tick count when they're drawn; a perched bird's flight is game logic, so a scene plays the same however many frames are drawn.
+
+More background, for the factory: `Q` a cog on the wall, and `Y` a hook on a chain, hung from the roof.
 
 More background, for the later levels: `~` is water (little waves, like `:` a fill rather than a drawing), and the drawings `o` overhead locker and `J` wing and engine (both hung), `u` landing gear, `R` control tower, `q` ship's wheel, `r` lifebuoy, `M` radar mast, `K` crane, `X` flare stack (its flame flickers), `n` cabin window, `i` pipework and `z` cross-bracing; and furniture: `e` an airliner's seat, `a` a sofa, `b` a bed.
 
@@ -151,6 +155,19 @@ A level without a place to reach or an item falls back to clearing the sheet. Th
 
 **The end.** When every note is done, the game runs on for 1.5 seconds (so the last explosion finishes), then stops under a sheet: the level's title, the notes struck through, and how it went: time, kills, shots fired, accuracy (hits by your bullets and rockets on enemies, against shots fired, at most 100%), tiles destroyed and deaths, all counted as they happen in `stats`. A half second later it's stamped APPROVED, in red. Enter (or a click) goes on to the next sheet in the register, R plays it again, Esc goes back to the register. Against the clock, running out of time stamps it REJECTED instead, and Enter plays it again.
 
+## Machines
+
+Machinery that works by itself ([machine.c](../src/machine.c)), from `@` lines in the level file, run on the game's ticks so a level plays the same every time. Its numbers are in `machine_spec`.
+
+- **`@PRESS x y drop`:** a press. Its housing is on tiles x to x+2 of row y, and its ram (as wide, a tile tall) comes down *drop* tiles and goes back up.
+  - *The cycle:* it waits at the top for 120 ticks, flashing red for the last 35. It comes down at 6 px/tick, rests on the floor for 30 ticks with a thud, a shake and dust, then rises at half a pixel a tick. Several presses start 50 ticks apart, so a run through them has a rhythm.
+  - *Crushing:* whatever is under it as it comes down takes 200 damage, so you, a grunt or a brute are crushed.
+  - *Resting or rising:* it's in the way, and whoever walks into it is pushed back out to the nearer side.
+- **`@LEAK x y`:** a broken pipe at tile (x, y), letting out 45 of gas every 6 ticks, all the time. In an open hall that thins away; in a closed room it builds up, and chokes, and the first spark sets it off.
+- **`@FURNACE x y`:** a furnace's mouth, tiles (x, y) to (x+1, y+1), kept on fire. It burns whoever goes in, and lights gas that reaches it.
+
+Level 7, the factory, has three presses over a conveyor, a boiler room that two leaks fill with gas, and a furnace next door. The door between them is shut: shoot it open and the gas meets the fire.
+
 ## Sound
 
 The game raises a sound where something happens, with `sound_play(id, x, y)` ([sound.c](../src/sound.c)). Sound never feeds back into the game, so it plays the same with sound on or off, and the scripted scenes and tours stay deterministic.
@@ -182,7 +199,7 @@ The game raises a sound where something happens, with `sound_play(id, x, y)` ([s
 - *The cost:* the mixing is the only cost, a few per cent of a 386.
 - *Which cards:* it needs a DSP of version 2 or later (a Sound Blaster 2.0, Pro or 16, or compatible).
 
-**Choosing.** The register has a SOUND row (off, PC speaker, Sound Blaster). It starts on the Blaster if there is one, else the speaker, and plays a sound when you change it. The choice isn't remembered yet.
+**Choosing.** The settings sheet, off the register, has a SOUND row (off, PC speaker, Sound Blaster). It starts on the Blaster if there is one, else the speaker, and plays a sound when you change it. The choice is kept in `BLUEPRT.CFG` (see Speed, Settings); if it was the Blaster and there's none now, it falls back.
 
 **Recording.** The host build has no audio hardware. With `BP_WAV` set, it pretends to have a Blaster and writes what it would play to that file as a WAV, a game tick's worth at a time. So `tools/video.sh` gives the tour videos their sound.
 
@@ -255,6 +272,8 @@ Bullets do their damage divided by the armour; blasts do all of it. A direct hit
 
 **How it moves.** Each leg is two bones of 32 px; the knee is found from the hip and the foot (an integer square root) and bends backwards. A foot swings 12 px either side of its hip, lifted as it comes forward, and stands on whatever is under it. The hull stands 58 px above the higher of its feet, so it steps over anything up to 26 px high (low walls, rubble). Anything taller, in the way of its hull, it walks into and breaks: 30 blast damage a tick to the tiles at its front. It won't break bedrock, and won't step off an edge deeper than it can step down. A foot coming down shakes the screen a little, and does 40 damage to whoever is under it. You can't walk through its hull.
 
+The legs' pose (hips, knees, feet) is worked out once and kept (`legs_update` in boss.c) until the walker moves, steps, tilts or turns, or the ground changes (`world_version`). The aim line asks "is this pixel the walker?" every 2 pixels along its length, and each question used to work the legs out again, with a square root and a search for the ground under each foot.
+
 **How it fights.** It looks for you every 8 ticks along a line of sight, from 260 px. Once it has seen you it hunts you for 5 seconds after losing sight. It turns to face you and keeps 100 to 170 px away, backing off if you come closer. The chin gun fires 6 shots in a burst every 110 ticks (6 damage each). Every 300 ticks the pod lobs three mortars, grenades aimed to come down on you (80 damage at the centre). Then the vent opens for 150 ticks (about 2 s) and blows out fire and smoke.
 
 **Losing parts.** A lost part flies off as gibs, and a note says so ("FRONT LEG OFF").
@@ -284,7 +303,14 @@ Recoil is a velocity: firing pushes the shooter back along the line of fire by t
 
 ## Drawing, and getting it on the screen
 
-Each frame is drawn into `gfx_fb`, 320x200 at a byte a pixel: the paper (a clear to blue, then the grid), the visible tiles, gas, gibs, bodies, projectiles, particles, flashes, the annotations, the crosshair, the HUD. Each material at each damage stage, with each of the 16 combinations of outlined sides, is made once into an 8x8 block (27 KB in all), so a tile is a copy of 8 rows.
+Each frame is drawn into `gfx_fb`, 320x200 at a byte a pixel. Each material at each damage stage, with each of the 16 combinations of outlined sides, is made once into an 8x8 block (27 KB in all), so a tile is a copy of 8 rows.
+
+**The sheet.** Most of a frame is the same every time: the paper and its grid, the back walls, the room labels, the background drawings that don't move, and the tiles. So as a level starts, all of that is drawn once for the whole level into the *sheet* ([sheet.c](../src/sheet.c)), a picture the size of the level at a byte a pixel (up to 640 KB, which the flat 32-bit memory makes easy). A frame starts as a copy of the 320x200 window of it the camera sees: 200 `memcpy`s of a row, instead of thousands of small drawings. Then, over that:
+- the moving background: clouds, birds, the flare's flame (`props_draw(..., PROPS_MOVING)`), with the tiles in front of them copied back from the sheet (`sheet_restore`), so a cloud passes behind a building;
+- what changes on the tiles (`world_draw_overlay`): creaking tiles shaking, belt chevrons, fire, gas;
+- furniture, then gas, gibs, bodies, projectiles, particles, flashes, the annotations, the crosshair, the HUD, as before.
+
+When a tile's look changes (it breaks, cracks further, or a neighbour goes, changing its outline), world.c calls `sheet_mark` on it and its four neighbours. Before the next frame, `sheet_refresh` redraws each screenful of the level that has marks in it, and copies back only the marked 8x8 cells. If there isn't the memory for a sheet, or the camera is shaken off the level's edge, the static layer is drawn directly, as it used to be every frame.
 
 The EGA doesn't store pixels as bytes. In mode 0Dh its memory is four *planes*, one for each bit of the colour number, with 8 pixels in a byte of each, so one frame is 4 x 8000 bytes. `plat_present` converts with a table of *pairs* of pixels:
 - Two neighbouring pixels, read as a 16-bit word, make a number below 0x1000, which is the index.
@@ -292,6 +318,16 @@ The EGA doesn't store pixels as bytes. In mode 0Dh its memory is four *planes*, 
 - Four lookups (the next pair is the same entry shifted right by 2, and so on), ORed together, give 8 pixels: a byte for each plane.
 
 The loop is the hottest code in the game, so it's written by hand in [planes.asm](../src/planes.asm). Watcom's version of the same C ran out of registers and spilled to the stack. Then each plane is copied to video memory, picking the plane with the sequencer's map mask.
+
+**Only what changed goes to the screen.** When the camera is still, most of a frame is the same as the one three frames ago, which the page about to be drawn still holds. So `plat_present` sends only what differs:
+- **The frames are kept, not copied.** The game draws into one of four frame buffers that plat_dos.c owns (`gfx_fb` is a pointer). After a frame is shown, the next is drawn into a buffer no page holds, so each page's last frame is still there to compare with.
+- **Strips:** the frame is 800 strips of 80 pixels, a quarter of a line. `first_diff` ([planes.asm](../src/planes.asm)) finds the next word that differs from the page's last frame with one `repe cmpsd`, which compares while the words are the same. Its strip is marked, the rest of the strip is skipped, and the search goes on from the next. Typically 15–25% of strips have changed.
+- **Runs:** neighbouring changed strips are converted with one call, and copied to each plane with one copy.
+- **When the camera has moved** since the page was drawn (the game says where it was, in `gfx_camx` and `gfx_camy`), almost everything has changed, so nothing is compared: the whole frame is sent, at the old cost.
+
+`BLUEPRT /FULL` sends every frame whole, to compare against. A frame must look the same either way, and `make dosshots` checks it: each scene's last frame is read back from the EGA, and every frame before it was sent the same way.
+
+The conversion is cheap for each pixel (the pairs table), so comparing must be cheaper still. A comparison loop in C cost about as much as converting everything; `repe cmpsd` costs a fraction of it.
 
 There's room in video memory for several frames, so it draws into one while another is shown (*page flipping*), and then tells the CRT controller where the new one starts. The controller takes the new address only at the next vertical retrace, and a page can't be drawn on while it might still be on the screen, or you'd see it being drawn.
 
@@ -301,23 +337,56 @@ With two pages (a 64 KB EGA) the page to draw was shown until the last flip, and
 
 ## Speed
 
-`make bench` (`BLUEPRT /BENCH`) draws every tick of three scenes and says where the time went, in DOSBox-X at the speed of each CPU:
+`make bench` (`BLUEPRT /BENCH`) draws every tick of eight scenes (level 1's start, its door and a gas fire, the office, the jumbo's cabin, the rig's deck, the walker and the factory) and says where the time went, in DOSBox-X at the speed of each CPU. In 0.16.0, frames a second, before the sheet and the strips and after:
 
-| | frames a second | the game | drawing | to the screen |
-|---|---|---|---|---|
-| 386DX-33 | 12 – 14 | 2 – 8% | 45 – 48% | 44 – 51% |
-| 486DX-33 | 25 – 29 | 2 – 8% | 45 – 48% | 43 – 51% |
-| 486DX2-66 | 49 – 58 | 1 – 10% | 46 – 48% | 42 – 52% |
+| | 386DX-33 | 486DX-33 | 486DX2-66 |
+|---|---|---|---|
+| level 1, the start | 14 → 30 | 28 → 60 | 56 → 85 |
+| level 1, the door | 14 → 28 | 28 → 56 | 55 → 90 |
+| level 1, gas burning | 10 → 15 | 21 → 31 | 42 → 62 |
+| level 2, the office inside | 9 → 28 | 19 → 56 | 38 → 81 |
+| level 3, the jumbo's cabin | 12 → 29 | 25 → 58 | 50 → 86 |
+| level 5, the rig's deck | 13 → 28 | 26 → 55 | 52 → 79 |
+| level 6, the walker | 9 → 20 | 19 → 40 | 38 → 79 |
+| level 7, the factory | 12 → 31 | 23 → 62 | 47 → 91 |
 
-The blueprint look (0.2.0) costs about 15% against the plain look before it: the paper's grid, the outlines and the annotations. Waiting for the retrace now costs nothing: the numbers are the same with `/NOVSYNC`. The physics is cheap, even with hundreds of particles and a gas fire. The cost is pixels: drawing 64,000 of them a frame, then converting and copying them all to the EGA.
+These are with every setting full (see below). The 486DX2 now draws faster than the screen refreshes, so some of its frames wait for a retrace. The game's logic is 3–24% of a frame, drawing half to three quarters, and getting it to the EGA a fifth to a half. Gas burning gains least, because its cost is the physics and the particles, not the background.
+
+**The bench's cameras are mostly still,** and a still camera is where the strips save most. To see the other case, a build that sent every frame as if the camera had moved drew 17–18 frames a second on a 386DX-33 (55 ms a frame, against about 33 ms still), 14 with the walker. Scrolling is now the slow case, and what [2 in the roadmap](roadmap.md#2-redrawing-only-what-changed) is for. `BLUEPRT /BENCH=n` times one scripted scene.
+
+**Small things that count on a 386:**
+- **No divides in the drawing.** A 386 or 486 takes 43 clocks to divide (DOSBox, and a modern machine, count it as one instruction, so neither shows it). Text found each glyph's pixels with `i / 3` and `i % 3`, two divides a pixel, and dashed lines took `n % (on + off)` a pixel. Glyphs are now 15-bit masks, drawn a row at a time with shifts; dashed lines keep a counter.
+- **The walker's pose** (hips, knees, feet and each part's centre) is worked out once and kept until it moves (`pose_update` in boss.c); its parts list is kept as pixels until a part is hit; each enemy's tag is written only when its health changes.
+
+The blueprint look (0.2.0) cost about 15% against the plain look before it: the paper's grid, the outlines and the annotations. Waiting for the retrace costs nothing. The physics is cheap, even with hundreds of particles and a gas fire. The cost is pixels.
 
 Read the numbers with care:
 - **DOSBox's cycles count instructions, not real time.** A memory access costs the same as a register operation, and so does a `rep stosd` over 64 KB. On a real 386, with slow memory, reads and writes count for more, and video memory on the ISA bus most of all, so "to the screen" will take longer there.
 - **So compare runs with each other, and check anything close on real hardware** or a cycle-accurate emulator like 86Box.
 
-One experiment that lost: drawing empty tiles instead of clearing the frame first was slower, because hundreds of small copies cost more than one big clear.
+Read the strips' gain with the most care, because DOSBox gets it wrong both ways:
+- **It flatters the comparison.** DOSBox charges `repe cmpsd` a cycle a word; a real 386 takes 9 clocks, against about 20 for the loop it replaced. So the comparison costs a real machine more than it costs DOSBox.
+- **It undersells the saving.** DOSBox charges a write to video memory like any other. On a real machine an ISA write to the EGA takes several times longer than a read from RAM, so not sending 80% of the frame saves more there.
+
+Real hardware or 86Box will say which wins by how much. Moving, a frame costs what it always did.
+
+One experiment that lost: drawing empty tiles instead of clearing the frame first was slower, because hundreds of small copies cost more than one big clear (the sheet replaced both).
 
 What's planned to make a 386 smooth, including the Keen-style hardware scrolling and redrawing only what changed, is in [roadmap.md](roadmap.md).
+
+### Settings
+
+The register's settings sheet ([settings.c](../src/settings.c), kept in `BLUEPRT.CFG`) trades looks for speed. Each changes only what's drawn, never the game, so the scripted scenes, tours and benchmark ignore the file and take settings only from the command line (`/DETAIL=`, `/LETTERBOX`, `/HALF`):
+
+| | |
+|---|---|
+| Detail: full, essential, off | which annotations: *essential* drops the dimension lines and the walker's parts list and height; *off* keeps only the aim line |
+| Screen: full, letterbox | 16-row bands, top and bottom, that don't scroll: the HUD and the sheet's title. `gfx_view_top` and `gfx_view_bottom` tell `plat_present` which rows show the level; when the camera moves, only those are sent whole, and the rest is compared |
+| Particles: all, half | every other particle is drawn, chosen as each is spawned (so none flicker as the pool is packed) |
+
+On a 386DX-33 in DOSBox-X, all three together (a 386's defaults) take the walker from 20 to 22 frames a second and gas burning from 15 to 17; the other scenes, with still cameras, hardly change, because there was little left to save. The letterbox alone saves about 2 ms of a 55 ms frame while scrolling, and costs a little with the camera still (the bands are drawn, and the strips had already skipped those rows). DOSBox undersells the letterbox: what it saves is writes to video memory, which DOSBox charges as cheap. A background setting was planned too, but the sheet made the background all but free, so it would save nothing.
+
+With no `BLUEPRT.CFG`, `plat_cpu` decides: a 386 starts with essential detail, the letterbox and half the particles, and anything faster with everything full. It tells them apart as Intel said to before the CPUID instruction: a 486 can set the alignment-check flag, bit 18 of EFLAGS, and a 386 can't.
 
 ## Testing
 

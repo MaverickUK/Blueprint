@@ -283,6 +283,7 @@ def rig():
          (143, 14, 'HELIDECK')])
     L.write('levels/LEVEL5.TXT', head)
 
-jumbo()
-yacht()
-rig()
+if __name__ == '__main__':             # not when another script borrows Level
+    jumbo()
+    yacht()
+    rig()

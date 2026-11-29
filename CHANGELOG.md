@@ -2,6 +2,50 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.16.0] - 2026-11-29
+
+An abandoned factory, drawing twice as fast or more with the camera still, and settings to trade looks for speed.
+
+### Added
+
+- Level 7, an abandoned factory:
+  - **The press line:** a conveyor carrying you under three presses, with a rotten catwalk above it.
+  - **The boiler room:** leaking pipes fill it with gas.
+  - **The furnace room** is next door, behind a door.
+  - **The loading bay and the control room** are at the far end.
+  - Steel frames by every doorway hold the walls up.
+- Machinery (`src/machine.c`), from new lines in the level file:
+  - **Presses** (`@PRESS`) slam down on a cycle, flashing red first, and crush whatever's under them.
+  - **Broken pipes** (`@LEAK`) let gas out all the time.
+  - **Furnaces** (`@FURNACE`) are always on fire.
+- Conveyor belts (`<` and `>`), which carry whoever stands on them.
+- Two new background drawings: a cog (`Q`) and a hook on a chain (`Y`).
+- A tour of the factory, and scripted scenes of it (33, 34).
+- Settings, on a sheet of their own off the register (the SETTINGS row), kept in `BLUEPRT.CFG`:
+  - **Sound:** moved here from the register.
+  - **Detail:** full; essential (the aim, tags, warnings and the walker's numbered parts, without dimension lines or the parts list); off (the aim line only).
+  - **Screen:** full, or a letterbox: bands at the top (the HUD) and foot (the sheet's title) that don't scroll, so less goes to the EGA while you move.
+  - **Particles:** all, or half drawn.
+  - **Defaults:** a 386 (told from a 486 by the alignment-check flag) starts with essential detail, the letterbox and half the particles; anything faster, full.
+  - **Command line:** `/DETAIL=`, `/LETTERBOX` and `/HALF` set them for one run. The scripted scenes, tours and benchmark don't read `BLUEPRT.CFG`.
+- `BLUEPRT /BENCH=n` times one scripted scene, and `/MENU=SETTINGS` draws the settings sheet.
+
+### Changed
+
+- Faster drawing: with the camera still, a 386DX-33 in DOSBox-X draws 28–31 frames a second in most levels, where it drew 9–14 (the walker 20, where it drew 9):
+  - **The sheet** (`src/sheet.c`): the level's unchanging layer (paper, back walls, labels, still drawings, tiles) is drawn once as the level starts, and each frame begins as a copy of what the camera sees. Tiles that change are redrawn into it.
+  - **Only what changed goes to the EGA:** each page's last frame is kept, and only the strips of 80 pixels that differ from it are converted and copied. The frames are found different with `repe cmpsd` (`first_diff` in `src/planes.asm`). When the camera has moved, the frame is sent whole without comparing. `BLUEPRT /FULL` always sends it whole, to compare.
+  - **The walker's pose** (and each part's centre) is worked out once and kept until it moves, instead of again for every pixel of the aim line. Its parts list is kept as pixels until a part is hit, and enemy tags are only written again when health changes.
+  - **No divides in text or dashed lines:** two divides a pixel of text, 86 clocks on a 386. Glyphs are now bit masks.
+- `make bench` times a scene from every level (eight in all), once per CPU; `BENCH_ARGS=/FULL tools/bench.sh` passes it more arguments. The scripted scenes draw and show every tick, so the frame read back from the EGA checks every frame sent before it.
+- `gfx_fb` is a pointer: the DOS build draws each frame into one of four buffers.
+- A creaking tile shakes over the drawing of itself, so a sliver of its outline can show beside it.
+
+### Fixed
+
+- The register's last row (the sound) was hidden under its notes once there were seven levels. Its rows are 2 pixels closer now, so nine levels fit.
+- `tools/levelgen/levels345.py` rewrote levels 3 to 5 whenever another script imported it. It now only does so when it's run.
+
 ## [0.15.0] - 2026-11-29
 
 Ducking, for you and the grunts; and gas that chokes.

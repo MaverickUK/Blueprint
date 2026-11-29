@@ -9,12 +9,15 @@
 #include "fx.h"
 #include "body.h"
 #include "weapon.h"
+#include "settings.h"
 #include "annotate.h"
 #include "prop.h"
 #include "boss.h"
 #include "mission.h"
 #include "pickup.h"
 #include "sound.h"
+#include "machine.h"
+#include "sheet.h"
 #include "game.h"
 
 int cam_x, cam_y;
@@ -63,6 +66,7 @@ static void spawn_everyone(void)
     body_spawn(KIND_PLAYER, FEET_X(start_tx), FEET_Y(start_ty));
     dead_ticks = 0;
     pickups_reset();
+    machines_reset();
 }
 
 static void centre_camera(void)
@@ -92,6 +96,7 @@ void game_restart(void)
     next_wanted = 0;
     world_reset();
     spawn_everyone();
+    sheet_build();                              /* after the props: they're drawn into it */
     centre_camera();
     game_ticks = 0;
     title_on = 1;
@@ -207,6 +212,7 @@ void game_tick(const Input *in)
     control_player(in);
     bodies_update();
     boss_update();
+    machines_update();
     projs_update();
     particles_update();
     gibs_update();
@@ -274,7 +280,7 @@ static void draw_title_block(void)
 {
     const LevelInfo *li = &level_info;
     char title[TB_W / 8];
-    int x = SCREEN_W - TB_W - 4, y = SCREEN_H - TB_H - 4, t = (int)game_ticks;
+    int x = SCREEN_W - TB_W - 4, y = gfx_view_bottom - TB_H - 4, t = (int)game_ticks;
     int r2, r3, r4;                                 /* the rows' tops */
 
     if (!title_on || li->title[0] == 0 || t >= TITLE_TICKS + TB_H / 2 + 4)
@@ -351,6 +357,22 @@ static void draw_hud(void)
     }
 }
 
+/* The letterbox (settings.h): plain paper above and below the level, ruled off as a
+ * drawing's frame is, the HUD in the top band and the sheet's title in the bottom one.
+ * They don't change while you move, so they needn't be sent to the EGA. */
+static void draw_bands(void)
+{
+    int bottom = SCREEN_H - LETTERBOX_BAND;
+
+    gfx_rect(0, 0, SCREEN_W, LETTERBOX_BAND, C_BLUE);
+    gfx_rect(0, bottom, SCREEN_W, LETTERBOX_BAND, C_BLUE);
+    gfx_rect(0, LETTERBOX_BAND - 1, SCREEN_W, 1, C_WHITE);
+    gfx_rect(0, bottom, SCREEN_W, 1, C_WHITE);
+    gfx_text(4, bottom + 6, level_info.title, C_LBLUE);
+    gfx_text(SCREEN_W - 4 - gfx_text_width(level_info.scale), bottom + 6, level_info.scale,
+             C_LBLUE);
+}
+
 void game_render(void)
 {
     int cx = cam_x, cy = cam_y;
@@ -359,11 +381,17 @@ void game_render(void)
         cx += vrnd_pm(fx_shake);
         cy += vrnd_pm(fx_shake);
     }
-    world_draw_paper(cx, cy);                   /* the paper, the background, the tiles */
-    props_draw(cx, cy, 0, (int)game_ticks);
-    world_draw(cx, cy, (int)game_ticks);
-    props_draw(cx, cy, 1, (int)game_ticks);     /* furniture in front of the walls */
+    gfx_camx = cx;
+    gfx_camy = cy;
+    gfx_view_top = settings.letterbox ? LETTERBOX_BAND : 9;     /* below the HUD */
+    gfx_view_bottom = settings.letterbox ? SCREEN_H - LETTERBOX_BAND : SCREEN_H;
+    sheet_refresh();                            /* tiles that have changed, drawn again */
+    sheet_draw(cx, cy);                         /* the paper, the background, the tiles */
+    props_draw(cx, cy, PROPS_MOVING, (int)game_ticks);  /* clouds and birds */
+    world_draw_overlay(cx, cy, (int)game_ticks);        /* creaking, fire, gas, belts */
+    props_draw(cx, cy, PROPS_FRONT, (int)game_ticks);   /* furniture in front of the walls */
     boss_draw(cx, cy, (int)game_ticks);
+    machines_draw(cx, cy, (int)game_ticks);
     gibs_draw(cx, cy, (int)game_ticks);
     bodies_draw(cx, cy, (int)game_ticks);
     projs_draw(cx, cy, (int)game_ticks);
@@ -379,5 +407,7 @@ void game_render(void)
     mission_draw(cx, cy);
     draw_title_block();
     draw_crosshair(mouse_x, mouse_y);
+    if (settings.letterbox)
+        draw_bands();
     draw_hud();
 }

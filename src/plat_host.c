@@ -13,6 +13,7 @@
 #include "plat.h"
 
 int plat_vsync = 1;
+int plat_full;
 void (*plat_trace)(const char *step);
 
 int plat_init(void)
@@ -36,6 +37,11 @@ static void wav_header(void)
     put32(wav, 16); put32(wav, 1 | 1UL << 16);              /* PCM, mono */
     put32(wav, 11025); put32(wav, 11025); put32(wav, 1 | 8UL << 16);    /* 1 byte, 8 bits */
     fwrite("data", 1, 4, wav); put32(wav, wav_samples);
+}
+
+int plat_cpu(void)
+{
+    return 4;                               /* anything that runs the host build is fast */
 }
 
 int plat_blaster(void)

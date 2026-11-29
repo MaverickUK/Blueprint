@@ -33,7 +33,16 @@ Your aim is a dashed line, labelled with what it will hit and how much is left o
 The game starts at the drawing register: the levels, listed as the sheets of a drawing set.
 - *Choosing:* up and down (or W and S, or the mouse) choose a sheet, left and right choose a mission, and Enter, Space or a click opens it.
 - *Leaving:* Esc in a level comes back to the register.
-- *Sound:* down past the last sheet is the SOUND row: left and right choose off, the PC speaker, or a Sound Blaster (if you have one). It starts on the Blaster if there is one.
+- *Settings:* down past the last sheet is the SETTINGS row; Enter or a click opens the settings sheet. There, up and down choose a setting, left, right or Enter change it, and Esc goes back. They're kept in `BLUEPRT.CFG`.
+
+| Setting | | |
+|---|---|---|
+| Sound | off; PC speaker; Sound Blaster | starts on the Blaster if there is one |
+| Detail | full; essential; off | *Essential* keeps what you play by (the aim and what it's on, enemy tags, the warnings, the walker's numbered parts) and drops the dimension lines, the walker's parts list and its height. *Off* keeps only the aim line |
+| Screen | full; letterbox | the letterbox puts the HUD in a band at the top and the sheet's title in one at the foot, so there's less to send to the screen while you move |
+| Particles | all; half | half draws every other spark and puff of smoke; they all still burn and light gas |
+
+None of them changes the game, only what's drawn. Until you change one, a 386 starts with essential detail, the letterbox and half the particles, and anything faster with everything full.
 
 | | |
 |---|---|
@@ -43,6 +52,7 @@ The game starts at the drawing register: the levels, listed as the sheets of a d
 | 4 Yacht | moored at a quay: aft deck, salon, bridge, sun deck, and the cabins below |
 | 5 Oil rig | steel decks over the sea, gas tanks everywhere, a crane and a flare stack |
 | 6 Walker | the first boss, a walker of numbered parts |
+| 7 Factory | abandoned: a conveyor under presses that crush, a boiler room filling with gas, a furnace |
 
 Things to try in the test range:
 - Shoot the glass.
@@ -51,6 +61,8 @@ Things to try in the test range:
 - Let the gas out of a canister and light it.
 - Burn the wooden bridge.
 - Blast through the steel wall with rockets; nothing else dents it.
+
+**In the factory**, the presses flash red just before they come down: run under while they're up. The boiler room's pipes are leaking, so it fills with gas, which chokes. The furnace next door is behind a door; open it and the two meet.
 
 **The walker** keeps its distance and fires bursts and mortars. Its hull is armoured until you shoot out the vent on its back, which only opens for a couple of seconds after each salvo. Shoot off a leg and it falls over; then get round behind it.
 
@@ -78,5 +90,6 @@ The objectives are the drawing's notes, in the bottom left, struck through as th
 | `BLUEPRT` | start at the register |
 | `BLUEPRT /LEVEL=LEVEL3.TXT` | play one level straight away, in free play (Esc quits) |
 | `BLUEPRT /LEVEL=LEVEL3.TXT /MISSION=n` | the same as mission n: 1 clear the sheet, 2 against the clock, 3 reach, 4 retrieve |
+| `... /DETAIL=ESSENTIAL /LETTERBOX /HALF` | play with these settings this time, instead of `BLUEPRT.CFG`'s (`/DETAIL=FULL`, `ESSENTIAL` or `OFF`) |
 
 `tools/run.sh 486dx2 LEVEL3.TXT` does the same in DOSBox-X.

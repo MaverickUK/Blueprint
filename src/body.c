@@ -458,6 +458,7 @@ static void move(Body *b)
 {
     const Kind *k = &kinds[b->kind];
     int max = k->speed, jump = k->jump, legs = 0, hit, accel, fall, was_on_ground, hh, off;
+    int belt, bvx, bvy;
 
     if (b->parts & PART_LEG_BACK) legs++;
     if (b->parts & PART_LEG_FRONT) legs++;
@@ -538,6 +539,13 @@ static void move(Body *b)
      * tick, so on many ticks it doesn't reach the floor's tile). */
     b->on_ground = (hit & HIT_DOWN) != 0
         || (b->vy >= 0 && !world_box_free(UNFIX(b->x), UNFIX(b->y) + 1, BODY_HW, hh));
+    /* On a conveyor belt, carried along: a move of its own, so it adds to walking. */
+    belt = b->on_ground ? world_belt_px(UNFIX(b->x), UNFIX(b->y) + hh + 1) : 0;
+    if (belt != 0) {
+        bvx = belt * BELT_SPEED;
+        bvy = 0;
+        world_move_box(&b->x, &b->y, &bvx, &bvy, BODY_HW, hh);
+    }
     b->y -= off;
     /* Landing: a squat, longer the harder it came down. Only drawn: it doesn't slow you. */
     if (b->on_ground && !was_on_ground && fall > FIX(1))

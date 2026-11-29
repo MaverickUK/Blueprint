@@ -10,6 +10,10 @@
  *                                 writing every other frame to R.BIN: 35 a second, for a video
  *   BLUEPRT /BENCH                time the logic and the drawing on the busiest scenes
  *   BLUEPRT /BENCH /NOVSYNC       the same without waiting for the screen: the raw speed
+ *   BLUEPRT /BENCH=n              time scripted scene n alone
+ *   BLUEPRT /MENU=SETTINGS /DUMP=F.BIN   the settings sheet, written to F.BIN
+ *   ... /DETAIL=FULL|ESSENTIAL|OFF /LETTERBOX /HALF   settings (settings.h) for the scenes,
+ *                                 tours and timing, which don't read BLUEPRT.CFG
  *
  * The game runs a fixed 70 ticks a second, whatever the frame rate: on a slow machine it
  * draws fewer frames but plays at the same speed (up to 4 ticks a frame, past which it
@@ -31,10 +35,11 @@
 #include "boss.h"
 #include "mission.h"
 #include "sound.h"
+#include "settings.h"
 #include "version.h"
 
 #define MAX_TICKS_A_FRAME 4
-#define BENCH_SCENES 4
+#define BENCH_SCENES 8
 
 static int arg_is(const char *arg, const char *name, const char **value)
 {
@@ -148,9 +153,14 @@ static int run_demo(int n, int ticks, const char *dump)
 
     if (ticks > 0)
         length = ticks;
+    /* Every tick drawn and shown, as in play: on DOS, the last frame read back from the EGA
+     * then depends on every frame before it having got there right (plat_present only
+     * sends what's changed). */
     for (t = 0; t < length; t++) {
         demo_input(n, &in);
         game_tick(&in);
+        game_render();
+        plat_present(gfx_fb);
     }
     game_render();
     plat_present(gfx_fb);
@@ -239,10 +249,12 @@ static void print_bench(const Bench *b)
 int main(int argc, char **argv)
 {
     const char *level = 0, *dump = 0, *tour = 0, *record = 0, *v;
-    int i, demo = -1, ticks = 0, bench = 0, ok = 1, menu = 0;
+    int i, demo = -1, ticks = 0, bench = 0, ok = 1, menu = 0, chosen = 0;
     unsigned long played = 0;
     Bench results[BENCH_SCENES];
-    static const int bench_demos[BENCH_SCENES] = {0, 6, 7, 20};  /* the last: the office block */
+    /* Level 1 (the start, gas burning, the door), the office block, the jumbo, the rig, the
+     * walker and the factory. */
+    static int bench_demos[BENCH_SCENES] = {0, 6, 7, 20, 27, 31, 32, 33};
 
     for (i = 1; i < argc; i++) {
         if (arg_is(argv[i], "LEVEL", &v))
@@ -258,13 +270,32 @@ int main(int argc, char **argv)
         else if (arg_is(argv[i], "RECORD", &v))
             record = v;
         else if (arg_is(argv[i], "BENCH", 0))
-            bench = 1;
+            bench = BENCH_SCENES;
+        else if (arg_is(argv[i], "BENCH", &v)) {
+            bench = 1;                          /* just the one scene */
+            bench_demos[0] = atoi(v);
+        }
         else if (arg_is(argv[i], "NOVSYNC", 0))
             plat_vsync = 0;
+        else if (arg_is(argv[i], "FULL", 0))
+            plat_full = 1;                      /* the whole frame to the EGA, every frame */
         else if (arg_is(argv[i], "MISSION", &v))
             mission_set(atoi(v));
         else if (arg_is(argv[i], "MENU", 0))
             menu = 1;
+        else if (arg_is(argv[i], "MENU", &v))
+            menu = toupper((unsigned char)v[0]) == 'S' ? 2 : 1;    /* 2: the settings sheet */
+        else if (arg_is(argv[i], "DETAIL", &v)) {
+            settings.detail = toupper((unsigned char)v[0]) == 'E' ? DETAIL_ESSENTIAL
+                            : toupper((unsigned char)v[0]) == 'O' ? DETAIL_OFF : DETAIL_FULL;
+            chosen = 1;
+        } else if (arg_is(argv[i], "LETTERBOX", 0)) {
+            settings.letterbox = 1;
+            chosen = 1;
+        } else if (arg_is(argv[i], "HALF", 0)) {
+            settings.half_particles = 1;
+            chosen = 1;
+        }
         else if (arg_is(argv[i], "TRACE", 0))
             trace = fopen("TRACE.TXT", "w");
         else {
@@ -273,11 +304,13 @@ int main(int argc, char **argv)
                    "  BLUEPRT /LEVEL=FILE.TXT      play that level\n"
                    "  BLUEPRT ... /MISSION=n       as mission n: 1 clear, 2 clock, 3 reach, 4 retrieve\n"
                    "  BLUEPRT /DEMO=n /DUMP=F.BIN  play scripted scene n (0-%d), write the screen\n"
-                   "  BLUEPRT /BENCH [/NOVSYNC]    time the busiest scenes\n", DEMO_COUNT - 1);
+                   "  BLUEPRT /BENCH [/NOVSYNC]    time the busiest scenes\n"
+                   "  ... /DETAIL=FULL|ESSENTIAL|OFF /LETTERBOX /HALF   settings, for any of these\n",
+                   DEMO_COUNT - 1);
             return 1;
         }
     }
-    if (demo >= DEMO_COUNT) {
+    if (demo >= DEMO_COUNT || (bench == 1 && (bench_demos[0] < 0 || bench_demos[0] >= DEMO_COUNT))) {
         printf("There are demos 0 to %d\n", DEMO_COUNT - 1);
         return 1;
     }
@@ -290,10 +323,21 @@ int main(int argc, char **argv)
     /* Sound: the Blaster if there is one, else the speaker; none for the scripted scenes,
      * or for a tour unless it's recording (when the host build records the Blaster). */
     sound_load("SOUNDS.DAT");
-    if (demo < 0 && !bench && (tour == 0 || record != 0))
-        sound_set_device(plat_blaster() ? SOUND_BLASTER : SOUND_SPEAKER);
+    /* Played, not scripted: the settings saved, or the machine's, unless the command line
+     * gave some. */
+    if (demo < 0 && !bench && tour == 0 && !menu && !chosen && !settings_load(SETTINGS_FILE))
+        settings_for_cpu(plat_cpu());
+    if (demo < 0 && !bench && (tour == 0 || record != 0)) {
+        if (settings.sound == SOUND_OFF || settings.sound == SOUND_SPEAKER
+                || (settings.sound == SOUND_BLASTER && plat_blaster()))
+            sound_set_device(settings.sound);
+        else                                    /* none chosen, or no Blaster to play it */
+            sound_set_device(plat_blaster() ? SOUND_BLASTER : SOUND_SPEAKER);
+    }
     if (menu) {
         menu_start();
+        if (menu == 2)
+            menu_open_settings();
         menu_render(0);
         plat_present(gfx_fb);
         if (dump != 0 && !plat_dump(dump, gfx_fb))
@@ -303,7 +347,7 @@ int main(int argc, char **argv)
     else if (demo >= 0)
         ok = run_demo(demo, ticks, dump);
     else if (bench)
-        for (i = 0; i < BENCH_SCENES; i++)
+        for (i = 0; i < bench; i++)
             run_bench(bench_demos[i], &results[i]);
     else
         played = play(level == 0);
@@ -311,8 +355,7 @@ int main(int argc, char **argv)
     if (played > 0)
         printf("Blueprint: played for %lu seconds; sound: %s.\n", played / TICK_HZ,
                sound_device_names[sound_device()]);
-    if (bench)
-        for (i = 0; i < BENCH_SCENES; i++)
-            print_bench(&results[i]);
+    for (i = 0; i < bench; i++)
+        print_bench(&results[i]);
     return ok ? 0 : 1;
 }

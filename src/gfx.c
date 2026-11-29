@@ -2,11 +2,14 @@
 #include <string.h>
 #include "gfx.h"
 
-unsigned char gfx_fb[SCREEN_W * SCREEN_H];
+static unsigned char frame[SCREEN_W * SCREEN_H];
+unsigned char *gfx_fb = frame;
+int gfx_camx, gfx_camy;
+int gfx_view_top, gfx_view_bottom = SCREEN_H;
 
 void gfx_clear(int c)
 {
-    memset(gfx_fb, c, sizeof gfx_fb);
+    memset(gfx_fb, c, SCREEN_W * SCREEN_H);
 }
 
 void gfx_pixel(int x, int y, int c)
@@ -124,11 +127,13 @@ void gfx_dashed_line(int x0, int y0, int x1, int y1, int c, int on, int off)
 {
     int dx = ABS(x1 - x0), dy = -ABS(y1 - y0);
     int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
-    int err = dx + dy, e2, n = 0;
+    int err = dx + dy, e2, phase = 0;
 
     for (;;) {
-        if (n++ % (on + off) < on)
-            gfx_pixel(x0, y0, c);
+        if (phase < on)                 /* a counter, not n % (on + off): a divide a pixel is */
+            gfx_pixel(x0, y0, c);       /* 43 clocks on a 386 */
+        if (++phase == on + off)
+            phase = 0;
         if (x0 == x1 && y0 == y1)
             break;
         e2 = 2 * err;
@@ -230,59 +235,70 @@ static const Glyph font[] = {
     {0, 0}
 };
 
-static const char *glyph_rows(char ch)
+/* Each glyph as 15 bits, made from font[] on first use: bit 0 is the top left, then along
+ * the row, three a row. Drawn a row at a time with shifts: walking the 15 cells with i / 3
+ * and i % 3 cost two divides a pixel, 86 clocks on a 386, and text is on every frame. */
+static unsigned short glyph_bits[128];
+
+static unsigned glyph(char ch)
 {
-    static const char *index[128];              /* made on first use: no searching */
     static int made;
-    int i;
+    int i, j;
+    unsigned bits;
 
     if (!made) {
         for (i = 0; font[i].ch != 0; i++) {
-            index[(unsigned char)font[i].ch] = font[i].rows;
+            bits = 0;
+            for (j = 0; j < 15; j++)
+                if (font[i].rows[j] == '#')
+                    bits |= 1u << j;
+            glyph_bits[(unsigned char)font[i].ch] = (unsigned short)bits;
             if (font[i].ch >= 'A' && font[i].ch <= 'Z')
-                index[font[i].ch - 'A' + 'a'] = font[i].rows;
+                glyph_bits[font[i].ch - 'A' + 'a'] = (unsigned short)bits;
         }
         made = 1;
     }
-    return (unsigned char)ch < 128 ? index[(unsigned char)ch] : 0;  /* 0: a space, or unknown */
+    return (unsigned char)ch < 128 ? glyph_bits[(unsigned char)ch] : 0;  /* 0: a space, or unknown */
 }
 
 int gfx_text(int x, int y, const char *s, int c)
 {
-    int x0 = x, i;
-    const char *rows;
+    int x0 = x, row, col;
+    unsigned bits;
     unsigned char *p;
 
     for (; *s != 0; s++, x += 4) {
-        rows = glyph_rows(*s);
-        if (rows == 0)
+        bits = glyph(*s);
+        if (bits == 0)
             continue;
         if (x >= 0 && y >= 0 && x <= SCREEN_W - 3 && y <= SCREEN_H - 5) {
             p = gfx_fb + y * SCREEN_W + x;      /* all on screen: no checks a pixel */
-            for (i = 0; i < 15; i++)
-                if (rows[i] == '#')
-                    p[i / 3 * SCREEN_W + i % 3] = (unsigned char)c;
+            for (row = 0; row < 5; row++, p += SCREEN_W, bits >>= 3) {
+                if (bits & 1) p[0] = (unsigned char)c;
+                if (bits & 2) p[1] = (unsigned char)c;
+                if (bits & 4) p[2] = (unsigned char)c;
+            }
             continue;
         }
-        for (i = 0; i < 15; i++)
-            if (rows[i] == '#')
-                gfx_pixel(x + i % 3, y + i / 3, c);
+        for (row = 0; row < 5; row++)
+            for (col = 0; col < 3; col++, bits >>= 1)
+                if (bits & 1)
+                    gfx_pixel(x + col, y + row, c);
     }
     return x - x0;
 }
 
 int gfx_text_big(int x, int y, const char *s, int c)
 {
-    int x0 = x, i;
-    const char *rows;
+    int x0 = x, row, col;
+    unsigned bits;
 
     for (; *s != 0; s++, x += 8) {
-        rows = glyph_rows(*s);
-        if (rows == 0)
-            continue;
-        for (i = 0; i < 15; i++)
-            if (rows[i] == '#')
-                gfx_rect(x + i % 3 * 2, y + i / 3 * 2, 2, 2, c);
+        bits = glyph(*s);
+        for (row = 0; row < 5; row++)
+            for (col = 0; col < 3; col++, bits >>= 1)
+                if (bits & 1)
+                    gfx_rect(x + col * 2, y + row * 2, 2, 2, c);
     }
     return x - x0;
 }

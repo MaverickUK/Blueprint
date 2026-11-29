@@ -15,6 +15,7 @@
 #include "fx.h"
 #include "body.h"
 #include "weapon.h"
+#include "settings.h"
 #include "annotate.h"
 #include "boss.h"
 #include "mission.h"
@@ -118,7 +119,7 @@ static int ground_below(int px, int py)
 #define LEG_ANGLE(i) ((w.phase >> 8) + (i) * 128)
 
 /* Where leg i's foot is, and how high it's lifted. */
-static Pt foot_of(int i, Pt hip, int *lift)
+static Pt foot_calc(int i, Pt hip, int *lift)
 {
     Pt f;
     int a = LEG_ANGLE(i), splay;
@@ -137,7 +138,7 @@ static Pt foot_of(int i, Pt hip, int *lift)
 }
 
 /* A knee between hip and foot, bent backwards (away from the way it faces). */
-static Pt knee_of(Pt hip, Pt foot)
+static Pt knee_calc(Pt hip, Pt foot)
 {
     Pt k;
     int dx = foot.x - hip.x, dy = foot.y - hip.y, d = isqrt(dx * dx + dy * dy), a, h;
@@ -160,23 +161,76 @@ static Pt knee_of(Pt hip, Pt foot)
     return k;
 }
 
+/* The pose: the legs and each part's centre, worked out once for each pose and kept. The
+ * aim line asks where the walker is every 2 pixels along it, and working out a leg takes a
+ * scan for the ground and a square root. The pose changes when the walker moves, turns,
+ * tilts or falls, or the ground does. */
+static struct {
+    int valid, x, hy, phase, fall, tilt, face;
+    unsigned version;
+    Pt hip[2], knee[2], foot[2];
+    int lift[2];
+    Pt centre[WP_COUNT];
+} pose;
+
+#define LIST_X 4
+#define LIST_W 92
+#define LIST_H (12 + WP_COUNT * 7)
+
+/* The parts list as last drawn, and what it showed: it only changes when a part is hit,
+ * so most frames it's copied back, not written out again. */
+static struct {
+    int valid, y, lost, hp[WP_COUNT];
+    unsigned char img[LIST_H][LIST_W];
+} list_cache;
+
+static void pose_update(void)
+{
+    int i;
+
+    if (pose.valid && pose.x == w.x && pose.hy == w.hy && pose.phase == w.phase
+            && pose.fall == w.fall && pose.tilt == w.tilt && pose.face == w.face
+            && pose.version == world_version)
+        return;
+    for (i = 0; i < 2; i++) {
+        pose.hip[i] = to_world(i == 0 ? -6 : 6, 0);
+        pose.foot[i] = foot_calc(i, pose.hip[i], &pose.lift[i]);
+        pose.knee[i] = knee_calc(pose.hip[i], pose.foot[i]);
+    }
+    pose.centre[WP_FRONT_LEG] = pose.knee[0];   /* the knee is the middle of a leg */
+    pose.centre[WP_REAR_LEG] = pose.knee[1];
+    pose.centre[WP_GUN] = to_world(-34, -6);
+    pose.centre[WP_POD] = to_world(4, -36);
+    pose.centre[WP_VENT] = to_world(31, -17);
+    pose.centre[WP_HULL] = to_world(0, -15);
+    pose.valid = 1;
+    pose.x = w.x; pose.hy = w.hy; pose.phase = w.phase; pose.fall = w.fall;
+    pose.tilt = w.tilt; pose.face = w.face; pose.version = world_version;
+}
+
+/* Leg i (0 front, 1 rear) as the walker stands now: its foot, and how high it's lifted. */
+static Pt foot_of(int i, Pt hip, int *lift)
+{
+    (void)hip;
+    pose_update();
+    *lift = pose.lift[i];
+    return pose.foot[i];
+}
+
+static Pt knee_of(Pt hip, Pt foot)
+{
+    int i = hip.x == pose.hip[1].x && hip.y == pose.hip[1].y;
+
+    pose_update();
+    if (pose.foot[i].x == foot.x && pose.foot[i].y == foot.y && pose.hip[i].x == hip.x && pose.hip[i].y == hip.y)
+        return pose.knee[i];
+    return knee_calc(hip, foot);                /* not one of its legs: work it out */
+}
+
 static Pt part_centre(int n)
 {
-    Pt hip, f;
-    int lift;
-
-    switch (n) {
-    case WP_FRONT_LEG:
-    case WP_REAR_LEG:
-        hip = to_world(n == WP_FRONT_LEG ? -6 : 6, 0);
-        f = foot_of(n == WP_FRONT_LEG ? 0 : 1, hip, &lift);
-        hip = knee_of(hip, f);                  /* the knee is the middle of a leg */
-        return hip;
-    case WP_GUN:  return to_world(-34, -6);
-    case WP_POD:  return to_world(4, -36);
-    case WP_VENT: return to_world(31, -17);
-    }
-    return to_world(0, -15);
+    pose_update();
+    return pose.centre[n];
 }
 
 /* The squared distance from (px, py) to the segment a-b. */
@@ -217,6 +271,41 @@ static int part_dist(int n, int px, int py)
     return isqrt(dx * dx + dy * dy);
 }
 
+/* Within 2 pixels of the bone from a to b: a box round it first, which most points along
+ * the aim line are nowhere near, then the distance (squared: no square root). */
+static int near_bone(int px, int py, Pt a, Pt b)
+{
+    if (px < MIN(a.x, b.x) - 3 || px > MAX(a.x, b.x) + 3
+            || py < MIN(a.y, b.y) - 3 || py > MAX(a.y, b.y) + 3)
+        return 0;
+    return seg_dist2(px, py, a, b) < 9;
+}
+
+/* Is (px, py) on part n? The same answer as part_dist() == 0, without its square roots:
+ * the aim line asks this every 2 pixels. The pose must be up to date (boss_part_at sees
+ * to it). */
+static int part_inside(int n, int px, int py)
+{
+    Pt c;
+    int i, dx, dy;
+
+    if (n == WP_FRONT_LEG || n == WP_REAR_LEG) {   /* within 2 pixels of a bone */
+        i = n == WP_FRONT_LEG ? 0 : 1;
+        return near_bone(px, py, pose.hip[i], pose.knee[i])
+            || near_bone(px, py, pose.knee[i], pose.foot[i]);
+    }
+    c = pose.centre[n];
+    dx = ABS(px - c.x);
+    dy = ABS(py - c.y);
+    switch (n) {
+    case WP_HULL: return dx <= 28 && dy <= 15;
+    case WP_GUN:  return dx <= 7 && dy <= 4;
+    case WP_POD:  return dx <= 12 && dy <= 6;
+    case WP_VENT: return dx <= 3 && dy <= 8;
+    }
+    return 0;
+}
+
 /* ---- Notes: what the drawing says happened ---- */
 
 static void note(Pt at, const char *s, int colour)
@@ -252,6 +341,8 @@ void boss_spawn(int tx, int ty)
     int i;
 
     boss_clear();
+    pose.valid = 0;
+    list_cache.valid = 0;
     w.active = 1;
     w.x = FIX(tx * TILE + TILE / 2);
     w.hy = FIX((ty + 1) * TILE - SPEC.stand);
@@ -358,12 +449,12 @@ int boss_part_at(int px, int py)
 
     if (!w.active)
         return -1;
-    c = to_world(0, -15);
+    c = part_centre(WP_HULL);
     if (ABS(px - c.x) > 80 || py < c.y - 40 || py > c.y + SPEC.stand + 30)
         return -1;                              /* nowhere near: the cheap test first */
     for (i = 0; i < WP_COUNT; i++) {
         n = order[i];
-        if (!LOST(n) && part_dist(n, px, py) == 0)
+        if (!LOST(n) && part_inside(n, px, py))
             return n;
     }
     return -1;
@@ -857,8 +948,15 @@ static void balloon(int x, int y, int num, int c)
 static void parts_list(void)
 {
     char buf[12];
-    int x = 4, y = 12, wd = 92, h = 12 + WP_COUNT * 7, i, ry, c;
+    int x = LIST_X, y = gfx_view_top + 3, wd = LIST_W, h = LIST_H, i, ry, c;
 
+    if (list_cache.valid && list_cache.y == y && list_cache.lost == w.lost
+            && memcmp(list_cache.hp, w.hp, sizeof w.hp) == 0) {
+        for (i = 0; i < h; i++)
+            memcpy(gfx_fb + (y + i) * SCREEN_W + x, list_cache.img[i], wd);
+        annotate_claim(x, y, wd, h);
+        return;
+    }
     gfx_rect(x, y, wd, h, C_BLUE);
     gfx_box(x, y, wd, h, C_WHITE);
     gfx_text(x + 3, y + 3, "PARTS LIST", C_LBLUE);
@@ -878,6 +976,12 @@ static void parts_list(void)
             gfx_rect(x + 2, ry + 2, wd - 4, 1, C_LRED);
     }
     annotate_claim(x, y, wd, h);
+    for (i = 0; i < h; i++)                     /* kept, with what it shows */
+        memcpy(list_cache.img[i], gfx_fb + (y + i) * SCREEN_W + x, wd);
+    list_cache.y = y;
+    list_cache.lost = w.lost;
+    memcpy(list_cache.hp, w.hp, sizeof w.hp);
+    list_cache.valid = 1;
 }
 
 void boss_annotate(int camx, int camy)
@@ -891,7 +995,7 @@ void boss_annotate(int camx, int camy)
             continue;
         x = notes[i].x - camx - gfx_text_width(notes[i].text) / 2;
         y = notes[i].y - camy - 12 - (2 * TICK_HZ - notes[i].ticks) / 8;
-        if (x < -60 || x > SCREEN_W || y < 10 || y > SCREEN_H - 6)
+        if (x < -60 || x > SCREEN_W || y < gfx_view_top + 1 || y > gfx_view_bottom - 6)
             continue;
         x = CLAMP(x, 1, SCREEN_W - gfx_text_width(notes[i].text) - 1);
         gfx_rect(x - 1, y - 1, gfx_text_width(notes[i].text) + 1, 7, C_BLUE);
@@ -902,7 +1006,8 @@ void boss_annotate(int camx, int camy)
     c = to_world(0, -15);
     if (ABS(c.x - camx - SCREEN_W / 2) > SCREEN_W && w.aware == 0)
         return;                                 /* far off, and quiet */
-    parts_list();
+    if (settings.detail == DETAIL_FULL)
+        parts_list();
 
     /* Each part still on gets a balloon: light blue while it can't be hurt. */
     for (i = 0; i < WP_COUNT; i++) {
@@ -920,14 +1025,14 @@ void boss_annotate(int camx, int camy)
     sprintf(buf, "WALKER TW-1 %d", total);
     c = to_world(4, -42);
     x = CLAMP(c.x - camx - 10, 1, SCREEN_W - gfx_text_width(buf) - 1);
-    y = MAX(c.y - camy - 22, 11);
+    y = MAX(c.y - camy - 22, gfx_view_top + 2);
     gfx_dashed_line(x + 10, y + 6, c.x - camx, c.y - camy, C_LCYAN, 1, 1);
     gfx_rect(x - 1, y - 1, gfx_text_width(buf) + 1, 7, C_BLUE);
     gfx_text(x, y, buf, C_LCYAN);
     annotate_claim(x, y, gfx_text_width(buf), 7);
 
     /* Standing, its height as a dimension behind it, in the level's units. */
-    if (w.fall == 0 && level_info.ruler > 0) {
+    if (w.fall == 0 && level_info.ruler > 0 && settings.detail == DETAIL_FULL) {
         x = UNFIX(w.x) - w.face * 44 - camx;
         top = to_world(4, -41).y - camy;
         ground = UNFIX(w.hy) + SPEC.stand - camy;
