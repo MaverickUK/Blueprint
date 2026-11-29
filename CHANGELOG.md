@@ -2,6 +2,17 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.18.0-alpha.3] - 2026-11-29
+
+### Changed
+
+- The HUD's bar is kept as pixels, with everything it shows (health and its blink, the shield and its flash, the fuel and whether the jetpack is lit, the weapon in hand, the shots of each), and drawn again only when one of those changes. Drawing it a pixel at a time cost about 3.5 ms a frame on a 386; now it's a copy of 2,880 bytes. It looks exactly as before.
+
+### Measured
+
+- Timed part by part in DOSBox-X at 386 speed, the annotations cost: the HUD 3.5 ms in every scene; the aim line 1-3 ms, 7 ms with the walker (it tests the walker's parts at every step along it); the dimensions 1-4 ms; the tags up to 2 ms; the walker's own labels 4.7 ms.
+- DOSBox-X, 386DX-33: level 1's start 36.7 ms a frame to 33.6, the office 43.5 to 40.7, the jetpack climb 40.8.
+
 ## [0.18.0-alpha.2] - 2026-11-29
 
 Hardware scrolling, on the `perf/keen-scrolling` branch: with the camera moving, only what's new is sent to the EGA.

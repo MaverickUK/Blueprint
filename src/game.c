@@ -316,13 +316,29 @@ static void draw_title_block(void)
     tb_field(x + TB_MID, r4, "REV", li->rev);
 }
 
-static void draw_hud(void)
+/* The HUD's bar is the same from one frame to the next nearly always, and drawing it (text
+ * and dashed lines, a pixel at a time) cost 3.5 ms a frame on a 386. So it's kept as
+ * pixels, with everything it shows, and drawn again only when one of those changes. It's
+ * opaque (it begins with a filled rectangle), so what's behind it doesn't matter. */
+#define HUD_H 9
+typedef struct {
+    int hp, hp_bar, critical, shield, shield_hit, fuel, lit, weapon;
+    int ammo[WEAPON_COUNT];
+} HudShows;
+static struct {
+    int valid;
+    HudShows shows;
+    unsigned char img[HUD_H][SCREEN_W];
+} hud_cache;
+
+/* The bar along the top: health, the weapons, the jetpack's fuel, the shield. */
+static void draw_hud_bar(void)
 {
     char buf[64];
     int i, x, hp = player->active ? player->hp : 0, critical = hp <= player->maxhp / 4;
 
-    gfx_rect(0, 0, SCREEN_W, 9, C_BLUE);
-    gfx_dashed_line(0, 8, SCREEN_W - 1, 8, C_LBLUE, 1, 1);
+    gfx_rect(0, 0, SCREEN_W, HUD_H, C_BLUE);
+    gfx_dashed_line(0, HUD_H - 1, SCREEN_W - 1, HUD_H - 1, C_LBLUE, 1, 1);
     gfx_text(2, 2, "HP", C_WHITE);
     gfx_box(12, 1, 54, 7, C_WHITE);
     if (hp > 0 && (!critical || (game_ticks & 8)))
@@ -361,6 +377,36 @@ static void draw_hud(void)
             x += gfx_text(x, 2, buf, C_WHITE);
         }
         x += 6;
+    }
+}
+
+static void draw_hud(void)
+{
+    char buf[64];
+    int i, hp = player->active ? player->hp : 0, critical = hp <= player->maxhp / 4;
+    HudShows shows;
+
+    memset(&shows, 0, sizeof shows);                /* so memcmp sees no stray padding */
+    shows.hp = hp;
+    shows.hp_bar = hp > 0 && (!critical || (game_ticks & 8));
+    shows.critical = critical;
+    shows.shield = player->active ? player->shield : 0;
+    shows.shield_hit = player->shield_hit > 0;
+    shows.fuel = player_fuel;
+    shows.lit = player->active && player->jet;
+    shows.weapon = player->weapon;
+    for (i = 0; i < WEAPON_COUNT; i++)
+        shows.ammo[i] = player_ammo[i];
+    if (hud_cache.valid && memcmp(&shows, &hud_cache.shows, sizeof shows) == 0) {
+        for (i = 0; i < HUD_H; i++)
+            memcpy(gfx_fb + i * SCREEN_W, hud_cache.img[i], SCREEN_W);
+        screen_mark(0, 0, SCREEN_W, HUD_H);     /* drawn without gfx: so marked by hand */
+    } else {
+        draw_hud_bar();
+        for (i = 0; i < HUD_H; i++)
+            memcpy(hud_cache.img[i], gfx_fb + i * SCREEN_W, SCREEN_W);
+        hud_cache.shows = shows;
+        hud_cache.valid = 1;
     }
     if (debug) {
         unsigned long now = plat_ticks();
