@@ -27,8 +27,12 @@ static int start_tx, start_ty;
 static int dead_ticks;
 static int debug;
 static int mouse_x = SCREEN_W / 2, mouse_y = SCREEN_H / 2;
-static int fps_frames, fps_shown;
-static unsigned long fps_from;
+/* F1's counter, by the real clock (plat_ticks), not the game's: a machine too slow for
+ * the game slows it down (main.c runs at most 4 ticks a frame), so frames per game second
+ * would never show below 17. SPEED is game time against real time. Only drawn: the game
+ * never reads it. */
+static int fps_frames, fps_shown, speed_shown = 100;
+static unsigned long fps_from, fps_game_from;
 static int title_on;                /* show the title block as the level starts */
 static int next_wanted;             /* Enter on the approved sheet */
 static int was_firing = 1;          /* a click on the sheet is the button going down */
@@ -194,8 +198,10 @@ void game_tick(const Input *in)
         game_restart();
         return;
     }
-    if (in->debug)
+    if (in->debug) {
         debug = !debug;
+        fps_from = 0;                           /* the counter starts again */
+    }
     if (mission_state() != MISSION_PLAYING && mission_end_ticks() >= GAME_END_SETTLE) {
         /* It's over, and the sheet is up: everything stops, and waits for a choice. */
         if (mission_end_ticks() > GAME_END_SETTLE + 35 && (in->enter || (in->fire && !was_firing))) {
@@ -356,13 +362,22 @@ static void draw_hud(void)
         x += 6;
     }
     if (debug) {
+        unsigned long now = plat_ticks();
+
         fps_frames++;
-        if (game_ticks - fps_from >= TICK_HZ) {
-            fps_shown = (int)(fps_frames * TICK_HZ / (game_ticks - fps_from));
+        if (fps_from == 0 || game_ticks < fps_game_from) {     /* just switched on, or restarted */
+            fps_from = now;
+            fps_game_from = game_ticks;
             fps_frames = 0;
-            fps_from = game_ticks;
+        } else if (now - fps_from >= TICK_HZ) {
+            fps_shown = (int)(fps_frames * TICK_HZ / (now - fps_from));
+            speed_shown = (int)((game_ticks - fps_game_from) * 100 / (now - fps_from));
+            fps_frames = 0;
+            fps_from = now;
+            fps_game_from = game_ticks;
         }
-        sprintf(buf, "FPS %d  PARTICLES %d  GIBS %d", fps_shown, particle_count(), gib_count());
+        sprintf(buf, "FPS %d  SPEED %d%%  PARTICLES %d  GIBS %d", fps_shown, speed_shown,
+                particle_count(), gib_count());
         gfx_text(2, SCREEN_H - 7, buf, C_WHITE);
     }
     if (!player->active && dead_ticks > TICK_HZ && mission_state() == MISSION_PLAYING) {

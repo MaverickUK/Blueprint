@@ -2,6 +2,12 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.17.2] - 2026-11-29
+
+### Fixed
+
+- F1's frame counter counts by the real clock, and shows the game's speed (`FPS 9  SPEED 55%`). It counted frames per second of game time, and a machine too slow for the game slows it down (at most 4 ticks a frame), so it never showed below 17, however slow the machine.
+
 ## [0.17.1] - 2026-11-29
 
 ### Fixed
