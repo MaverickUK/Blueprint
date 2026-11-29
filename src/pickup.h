@@ -1,0 +1,23 @@
+/* pickup.h: things to pick up by walking into them: weapons, health, and the item a
+ * Retrieve mission sends you for.
+ *
+ * Outside free play you start with the pistol, and find other weapons in the level, each
+ * with a pickup's worth of shots (weapons[].pickup). '2' to '6' in a level file is a spot
+ * for a weapon; each game, WEAPON_KINDS of the five are chosen at random (one at least
+ * explosive), and the spots hold those. '+' is health, '=' is the shield mended. Each is
+ * drawn as a part on the drawing, with a leader line and its name. The item comes from the level's @ITEM line; carried, it rides on your back, and if you die it goes
+ * back where it was.
+ */
+#ifndef PICKUP_H
+#define PICKUP_H
+
+#define HEALTH_PICKUP 35        /* hit points a '+' gives back */
+#define SHIELD_PICKUP 50        /* strength a '=' gives the shield back (mending it, if broken) */
+#define WEAPON_KINDS  3         /* how many of the five weapons a game has */
+
+void pickups_reset(void);       /* from the level's spawns, for the mission being played */
+void pickups_update(void);
+void pickups_draw(int camx, int camy, int frame);
+int  pickup_carrying(void);     /* 1 while the item is on your back */
+
+#endif

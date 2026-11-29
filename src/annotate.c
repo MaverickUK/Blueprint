@@ -9,6 +9,7 @@
 #include "weapon.h"
 #include "annotate.h"
 #include "prop.h"
+#include "boss.h"
 
 static int exploded_view = 0;   /* 1 to show exploded views; off until it's reworked */
 #define VIEW_TICKS (3 * TICK_HZ)   /* how long an exploded view shows */
@@ -65,7 +66,7 @@ void annotate_update(void)
 static struct { int x, y, w, h; } placed[MAX_PLACED];
 static int placed_count;
 
-static void claim(int x, int y, int w, int h)
+void annotate_claim(int x, int y, int w, int h)
 {
     if (placed_count < MAX_PLACED) {
         placed[placed_count].x = x;
@@ -96,7 +97,7 @@ static void label(int x, int y, const char *s, int c)
     y = CLAMP(y, 10, SCREEN_H - 7);
     for (tries = 0; tries < 4 && overlaps(x, y, w) && y > 17; tries++)
         y -= 8;
-    claim(x, y, w, 7);
+    annotate_claim(x, y, w, 7);
     gfx_rect(x - 1, y - 1, w + 1, 7, C_BLUE);
     gfx_text(x, y, s, c);
 }
@@ -118,7 +119,7 @@ static void draw_aim(int camx, int camy)
 {
     const Weapon *w = &weapons[player->weapon];
     int reach = 5 + w->gun_len, mx, my, d, px = 0, py = 0, hit = 0, tx, ty, ex, ey, sp, len;
-    int weak, i, nearby_count = 0, prop = 0;
+    int weak, i, nearby_count = 0, prop = 0, boss = -1;
     const Body *b, *nearby[MAX_NEARBY];
     const Material *m;
     char buf[32];
@@ -195,6 +196,8 @@ static void draw_aim(int camx, int camy)
             }
             if (!hit && (prop = prop_at(px, py)) != 0)
                 hit = 3;                        /* furniture */
+            if (!hit && (boss = boss_part_at(px, py)) >= 0)
+                hit = 4;                        /* the boss */
         }
         gfx_dashed_line(mx - camx, my - camy, px - camx, py - camy, C_YELLOW, 2, 2);
         if (!hit)
@@ -208,6 +211,11 @@ static void draw_aim(int camx, int camy)
     ty = py >> 3;
     if (tx < 0 || ty < 0 || tx >= world_w || ty >= world_h)
         return;                                 /* off the map (solid, but nothing to say) */
+    if (hit == 4) {                             /* a part of the boss, or why it can't be hurt */
+        weak = boss_label(boss, buf);
+        label(ex + 4, ey - 9, buf, weak ? C_LRED : C_WHITE);
+        return;
+    }
     if (hit == 3) {                             /* furniture, and how much is left of it */
         prop_label(prop - 1, buf);
         label(ex + 4, ey - 9, buf, prop_weak(prop - 1) ? C_LRED : C_WHITE);
@@ -548,12 +556,12 @@ static void draw_view(const View *v, int camx, int camy, int with_list)
         gfx_dashed_line(UNFIX(by_x[i]->x) - camx, UNFIX(by_x[i]->y) - camy, bx[i], row + 4,
                         C_LCYAN, 1, 1);
         balloon(bx[i], row, by_x[i]->num, C_WHITE);
-        claim(bx[i] - 5, row - 4, 11, 9);       /* so labels drawn after keep off it */
+        annotate_claim(bx[i] - 5, row - 4, 11, 9);       /* so labels drawn after keep off it */
     }
     if (!with_list)
         return;
     h = 10 + n * 7;
-    claim(x, y, 68, h);
+    annotate_claim(x, y, 68, h);
     gfx_rect(x, y, 68, h, C_BLUE);
     gfx_box(x, y, 68, h, C_WHITE);
     gfx_rect(x, y + 8, 68, 1, C_WHITE);
@@ -569,6 +577,7 @@ static void draw_view(const View *v, int camx, int camy, int with_list)
 void annotate_draw(int camx, int camy)
 {
     placed_count = 0;
+    boss_annotate(camx, camy);                  /* first: it claims its places */
     /* The exploded view first, so the labels after it move out of its way. Only the latest
      * death gets one: several at once is a mess. Switched off for now: in play it was more
      * distracting than fun (see docs/roadmap.md). */

@@ -6,6 +6,7 @@
 #include "common.h"
 #include "gfx.h"
 #include "world.h"
+#include "mission.h"
 #include "particle.h"
 #include "gib.h"
 #include "fx.h"
@@ -539,6 +540,24 @@ static void read_info(char *line, LevelInfo *li, int with_captions)
         value += strspn(value, "0123456789");
         value += strspn(value, " \t");
         copy_field(c->text, value, sizeof c->text);
+    } else if (strcmp(line, "REACH") == 0 || strcmp(line, "ITEM") == 0) {  /* "45 13 THE ROOF" */
+        int x = atoi(value), y;
+        value += strspn(value, "0123456789");
+        value += strspn(value, " \t");
+        y = atoi(value);
+        value += strspn(value, "0123456789");
+        value += strspn(value, " \t");
+        if (line[0] == 'R') {
+            li->reach_x = x;
+            li->reach_y = y;
+            copy_field(li->reach, value, sizeof li->reach);
+        } else {
+            li->item_x = x;
+            li->item_y = y;
+            copy_field(li->item, value, sizeof li->item);
+        }
+    } else if (strcmp(line, "CLOCK") == 0) {
+        li->clock = atoi(value);
     } else if (strcmp(line, "RULER") == 0) {      /* "12 M": 12 pixels to a metre */
         li->ruler = atoi(value);
         value += strspn(value, "0123456789");
@@ -630,7 +649,7 @@ int world_load(const char *path)
             world_w = len;
         for (x = 0; x < len; x++) {
             char ch = line[x];
-            if ((ch == 'P' || ch == 'g' || ch == 'b') && spawn_count < MAX_SPAWNS) {
+            if ((strchr("PgbT23456+=", ch) != 0) && spawn_count < MAX_SPAWNS) {
                 spawns[spawn_count].kind = ch;
                 spawns[spawn_count].tx = x;
                 spawns[spawn_count].ty = y;
@@ -837,6 +856,7 @@ static void destroy_tile(int tx, int ty, int dvx, int dvy)
     Cell *c = &world[ty][tx];
     int m = c->mat, burning = c->fire, i;
 
+    stats.tiles++;
     debris(tx, ty, 6, dvx, dvy);
     for (i = 0; i < 2; i++)
         particle_spawn(P_SMOKE, FIX(tx * TILE + rnd(TILE)), FIX(ty * TILE + rnd(TILE)),

@@ -3,10 +3,14 @@
 ;   s  stone        B  brick       W  wood (burns)   G  glass (one shot)
 ;   D  door: shoot it until it falls (all touching D tiles share the damage)
 ;   C  gas canister: shoot it to let the gas out, then light it
-;   P  player start    g  grunt (pistol)    b  brute (shotgun)
+;   P  player start    g  grunt (pistol)    b  brute (shotgun)    T  the walker (a boss)
+;   2 to 6  a spot for a weapon to pick up (which, and how many, is chosen each game)
+;   +  health to pick up (35 HP)     =  shield to pick up (50, mending it if broken)
 ; A line starting with ; is a comment. A line starting with @ is for the title block, the
 ; box of facts about the drawing that shows as the level starts: TITLE, NUMBER, SHEET,
-; SCALE, REV, DATE, and RULER, the scale bar: pixels to one unit, then the unit.
+; SCALE, REV, DATE, and RULER, the scale bar: pixels to one unit, then the unit. And for
+; the missions: REACH x y NAME (a place to get to), ITEM x y NAME (a thing to bring back to
+; the start), CLOCK seconds (the time allowed against the clock).
 ; The player is 22 pixels tall, about 1.8 m, so at this scale 12 pixels is a metre.
 @TITLE TEST RANGE
 @NUMBER BP-001
@@ -15,6 +19,9 @@
 @RULER 12 M
 @REV A
 @DATE 27.11.26
+@REACH 113 18 THE HOUSE ROOF
+@ITEM 58 34 DRAWINGS
+@CLOCK 240
 ########################################################################################################################
 #......................................................................................................................#
 #......................................................................................................................#
@@ -43,9 +50,9 @@
 #...........g.................BB...WWWWWW.......BB................................SS..............ss..........BBBBB....#
 #........WWWWWWWW.............BB................BB................................SS..............ss..........BBBBB....#
 #......................sss....DD................BB................................SS..........................BBBBB....#
-#...................W...G.....DD..................................................SS....ss................ss..BBBBB....#
+#...................W...G.....DD..................................................SS....ss...............+ss..BBBBB....#
 #..................WW...G.....DD...........................CC..g..C..g............SS....ss..............ssss..BBBBB....#
-#...P..............WW...G..g..DD......g...............WWWWWWWWWWWWWWWWWWW.........SS....ss.g..b.......s.ssss..BBBBB..g.#
+#...P.....2.....3..WW...G=.g..DD......g.....4.....+...WWWWWWWWWWWWWWWWWWW...6.....SS....ss=g..b.....5.s.ssss..BBBBB..g.#
 #ssssssssssssssssssssssssssssssssssssssssssssssssssssss.................sssssssssssssssssssssssssssssssssssssssssssssss#
 #ssssssssssssssssssssssssssssssssssssssssssssssssssssss.................sssssssssssssssssssssssssssssssssssssssssssssss#
 #######################################################.................################################################

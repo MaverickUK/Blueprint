@@ -5,6 +5,7 @@
 #include "gfx.h"
 #include "world.h"
 #include "menu.h"
+#include "mission.h"
 #include "version.h"
 
 #define MAX_LEVELS 9
@@ -19,6 +20,8 @@ static int level_count;
 static int chosen;
 static int was_firing = 1;      /* the button was down: a click is it going down */
 static int last_mouse_y = -1;
+static int mode = MISSION_CLEAR;    /* the mission: changed with left and right */
+static int was_left = 1, was_right = 1;
 
 /* The register's layout: a row a drawing, under the column heads. */
 #define TABLE_X   20
@@ -29,6 +32,7 @@ static int last_mouse_y = -1;
 #define COL_DRG   (TABLE_X + 34)
 #define COL_TITLE (TABLE_X + 82)
 #define COL_SCALE (TABLE_X + 222)
+#define MODE_Y    (TABLE_Y + level_count * ROW_H + 12)     /* the mission, below the table */
 
 void menu_start(void)
 {
@@ -46,6 +50,17 @@ void menu_start(void)
     if (chosen >= level_count)
         chosen = 0;
     was_firing = 1;
+    was_left = was_right = 1;
+}
+
+int menu_mode(void)
+{
+    return mode;
+}
+
+int menu_next(int n)
+{
+    return n + 1 < level_count ? n + 1 : -1;
 }
 
 const char *menu_file(int n)
@@ -63,9 +78,23 @@ static int row_at(int y)
 
 int menu_tick(const Input *in)
 {
-    int row, click = in->fire && !was_firing;
+    int row, click = in->fire && !was_firing, left = in->left && !was_left;
+    int right = in->right && !was_right;
 
     was_firing = in->fire;
+    was_left = in->left;
+    was_right = in->right;
+    if (in->have_mouse && click && in->mouse_y >= MODE_Y - 2 && in->mouse_y < MODE_Y + 7) {
+        if (in->mouse_x < SCREEN_W / 2)         /* a click on the mission's arrows */
+            left = 1;
+        else
+            right = 1;
+        click = 0;
+    }
+    if (left)
+        mode = (mode + MISSION_COUNT - 1) % MISSION_COUNT;
+    if (right)
+        mode = (mode + 1) % MISSION_COUNT;
     if (in->quit)
         return MENU_QUIT;
     if (level_count == 0)
@@ -142,10 +171,19 @@ void menu_render(int frame)
     if (level_count == 0)
         centred(TABLE_Y + 3, "NO LEVELS FOUND: LEVEL1.TXT ...", C_LRED);
 
+    /* The mission, with arrows either side, and what it means. */
+    y = MODE_Y;
+    gfx_rect(TABLE_X, y - 3, TABLE_W, 22, C_BLUE);
+    gfx_box(TABLE_X, y - 3, TABLE_W, 22, C_WHITE);
+    gfx_text(COL_SHEET, y, "MISSION", C_LBLUE);
+    sprintf(buf, "< %s >", mission_names[mode]);
+    gfx_text(COL_TITLE, y, buf, C_YELLOW);
+    gfx_text(COL_SHEET, y + 9, mission_blurbs[mode], C_LCYAN);
+
     /* How to use it, and the version, as notes at the foot of the sheet. */
     y = SCREEN_H - 30;
     gfx_rect(TABLE_X, y - 2, TABLE_W, 19, C_BLUE);
-    centred(y, "UP DOWN OR MOUSE: CHOOSE    ENTER OR CLICK: OPEN", C_LCYAN);
+    centred(y, "UP DOWN: SHEET   LEFT RIGHT: MISSION   ENTER: OPEN", C_LCYAN);
     centred(y + 8, "ESC: BACK HERE FROM A LEVEL, OR QUIT FROM HERE", C_LCYAN);
     sprintf(buf, "REV %s", BLUEPRINT_VERSION);
     gfx_text(SCREEN_W - 12 - gfx_text_width(buf), SCREEN_H - 13, buf, C_LBLUE);

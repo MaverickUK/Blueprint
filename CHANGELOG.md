@@ -2,6 +2,34 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.12.0] - 2026-11-28
+
+### Added
+
+- Missions, chosen on the register with left and right:
+  - **The five:** free play (every weapon, no objective, as before), clear the sheet, against the clock, reach a place, and retrieve an item.
+  - **Notes:** the objectives are the drawing's numbered notes in the bottom left, struck through when done. A place to go has a mark in the level, and an arrow at the screen's edge when it's off-screen.
+  - **The end sheet:** when the notes are all done, the game stops under a sheet stamped APPROVED, showing time, kills, shots, accuracy, tiles destroyed and deaths. Enter goes on to the next sheet. Running out of time stamps it REJECTED.
+- Pickups, outside free play:
+  - **Weapons:** you start with the pistol, which never runs out. Each game, three of the other five weapons are chosen at random (at least one explosive) and put in the level's weapon spots ('2' to '6' in a level file).
+  - **Ammo:** a pickup gives a weapon's shots, from a new *pickup* column in `weapons[]`: shotgun 10, machine gun 100, rockets 5, flamer 140, grenades 5. The HUD shows the shots left. A dry weapon drops out of the HUD and hands you back the pistol.
+  - **Health and shield:** '+' gives back 35 HP, and '=' gives 50 shield strength, mending a broken shield.
+  - **Leader lines:** each pickup has one with its name and amount.
+- Play is seeded from the clock when a level is opened, so each game differs.
+- `@REACH`, `@ITEM` and `@CLOCK` lines in the level files, and a place to reach, an item, a time limit and pickups in all six levels.
+- `/MISSION=n` to play a level from the command line as a mission.
+- `<` and `>` in the font. The register's row marker and the mission's arrows use them; the marker was never drawn before.
+- The walker, TW-1: the first boss, a machine of six numbered parts, each with its own hit points.
+  - **Its parts:** a hull, two reverse-jointed legs, a chin gun, a mortar pod and a vent. A parts list in the corner is its health, with a balloon on each part.
+  - **How it moves:** it walks on two-bone legs, stepping over low cover and breaking through walls.
+  - **How it fights:** the chin gun fires bursts, and the pod lobs mortars at you. After each salvo the vent opens for 2 seconds.
+  - **How to beat it:** the hull is armoured until the vent is shot out, and the vent can only be hit while open. Shoot off a leg and it falls over, breaking the floor it lands on. Its numbers are in `walker_spec` and `walker_parts[]` in `src/boss.c`.
+- Level 6, the walker on its own: it comes out of the test hall at the far end, over a slab with a cellar of gas canisters under it.
+- The aim line names the part of the walker you're aiming at, and its hit points, or why it can't be hurt ("VENT: SHUT").
+- A tour of level 6 for `tools/video.sh`, and a scripted scene of the walker (32). The tours print the boss's state each second.
+- `proj_spawn` in `weapon.h`, so something that isn't a body can fire.
+- The boss designs in docs/roadmap.md: the walker, REV X, engine 3, the gunship, the derrick and the crane. And a kill cam idea.
+
 ## [0.11.0] - 2026-11-28
 
 ### Added

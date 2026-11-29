@@ -7,6 +7,7 @@
 #include "fx.h"
 #include "weapon.h"
 #include "body.h"
+#include "mission.h"
 #include "annotate.h"
 
 /*  name      hp  weapon       speed  jump skid  jet rise shield ink        sight react error */
@@ -235,6 +236,8 @@ static void kill(Body *b, int ivx, int ivy, int violent)
     throw_part(b, 0, b->vx + ivx / 2 + rnd_pm(burst / 2), b->vy + ivy / 2 - burst / 2, TICK_HZ);
     b->active = 0;
     b->hp = 0;
+    if (b->team != TEAM_PLAYER)
+        stats.kills++;
     annotate_death(b->serial, b == player ? "you" : k->name);
 }
 

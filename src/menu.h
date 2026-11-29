@@ -13,6 +13,8 @@
 void menu_start(void);                  /* finds the levels: LEVEL1.TXT to LEVEL9.TXT */
 int  menu_tick(const Input *in);        /* a level's number to open, MENU_NONE or MENU_QUIT */
 const char *menu_file(int n);           /* level n's file */
+int  menu_mode(void);                   /* the mission chosen (mission.h) */
+int  menu_next(int n);                  /* the level after n, or -1 if it was the last */
 void menu_render(int frame);            /* into gfx_fb */
 
 #endif

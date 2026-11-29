@@ -1,0 +1,39 @@
+; Level 6, the walker: ticks keys aim-x aim-y (see src/tour.h)
+; walk in, hopping the low cover
+6   RJ   80   0
+34  R    80   0
+6   RJ   80   0
+34  R    80   0
+6   RJ   80   0
+34  R    80   0
+6   RJ   80   0
+34  R    80   0
+6   RJ   80   0
+34  R    80   0
+6   RJ   80   0
+34  R    80   0
+6   RJ   80   0
+34  R    80   0
+; wait for it, rockets ready
+400 4   150 -14
+; rockets at its front leg
+200 F   150 -14
+; it's down: over it with the jetpack, to get behind it, where the vent is
+60  -   150 -30
+6   RJ   80 -40
+4   R    80 -40
+30  RJ   80 -40
+16  R    80 -40
+24  RJ   80 -40
+16  R    80 -40
+24  RJ   80 -40
+16  R    80 -40
+12  RJ   80 -40
+40  -    80   0
+; the machine gun on the vent: it glances off until the vent opens
+20  3   -90  -8
+400 F   -90  -8
+; and rockets into the hull
+20  4  -150 -10
+500 F  -150 -10
+200 -  -150 -10

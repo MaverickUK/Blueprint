@@ -32,14 +32,24 @@ typedef struct {
     int knock;          /* of a bullet's velocity, out of 256, given to what it hits */
     int shells;         /* throws out a cartridge */
     unsigned char gun_len, gun_thick;   /* how it's drawn */
+    int pickup;         /* shots a pickup of it gives you (pickup.h); the pistol's never run out */
 } Weapon;
 
 extern const Weapon weapons[WEAPON_COUNT];
 
 #define MAX_PROJS 160
 
+/* The player's shots left of each weapon: AMMO_INFINITE for the pistol (and everything in
+ * free play), 0 for a weapon not picked up. weapon_fire takes one a shot, and puts the
+ * pistol back in your hands when a weapon runs dry. */
+#define AMMO_INFINITE -1
+extern int player_ammo[WEAPON_COUNT];
+
 struct Body;
 void weapon_fire(struct Body *b);
+/* A projectile of a team (body.h) at (x, y), moving (vx, vy), all fixed point: what
+ * weapon_fire makes, for things that aren't bodies (the boss) to fire too. */
+void proj_spawn(int kind, int team, int x, int y, int vx, int vy, int life, int damage, int knock);
 void projs_clear(void);
 void projs_update(void);
 void projs_draw(int camx, int camy, int frame);

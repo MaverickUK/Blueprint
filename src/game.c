@@ -11,6 +11,9 @@
 #include "weapon.h"
 #include "annotate.h"
 #include "prop.h"
+#include "boss.h"
+#include "mission.h"
+#include "pickup.h"
 #include "game.h"
 
 int cam_x, cam_y;
@@ -23,6 +26,8 @@ static int mouse_x = SCREEN_W / 2, mouse_y = SCREEN_H / 2;
 static int fps_frames, fps_shown;
 static unsigned long fps_from;
 static int title_on;                /* show the title block as the level starts */
+static int next_wanted;             /* Enter on the approved sheet */
+static int was_firing = 1;          /* a click on the sheet is the button going down */
 
 /* A body's centre when its feet are on the bottom of tile (tx, ty). */
 #define FEET_X(tx) FIX((tx) * TILE + TILE / 2)
@@ -40,6 +45,7 @@ static void spawn_everyone(void)
     fx_clear();
     annotate_clear();
     props_reset();
+    boss_clear();
     start_tx = 2;
     start_ty = 2;
     for (i = 0; i < spawn_count; i++) {
@@ -47,12 +53,15 @@ static void spawn_everyone(void)
         if (s->kind == 'P') {
             start_tx = s->tx;
             start_ty = s->ty;
-        } else {
+        } else if (s->kind == 'T') {
+            boss_spawn(s->tx, s->ty);
+        } else if (s->kind == 'g' || s->kind == 'b') {
             body_spawn(s->kind == 'b' ? KIND_BRUTE : KIND_GRUNT, FEET_X(s->tx), FEET_Y(s->ty));
         }
     }
     body_spawn(KIND_PLAYER, FEET_X(start_tx), FEET_Y(start_ty));
     dead_ticks = 0;
+    pickups_reset();
 }
 
 static void centre_camera(void)
@@ -71,6 +80,14 @@ int game_init(const char *level)
 
 void game_restart(void)
 {
+    mission_start();
+    {
+        int i;
+
+        for (i = 0; i < WEAPON_COUNT; i++)   /* free play: everything, for ever */
+            player_ammo[i] = i == W_PISTOL || mission_mode() == MISSION_FREE ? AMMO_INFINITE : 0;
+    }
+    next_wanted = 0;
     world_reset();
     spawn_everyone();
     centre_camera();
@@ -81,6 +98,28 @@ void game_restart(void)
 void game_show_title(int on)
 {
     title_on = on;
+}
+
+void game_give_ammo(int w, int shots)
+{
+    if (player_ammo[w] != AMMO_INFINITE)
+        player_ammo[w] = MIN(player_ammo[w] + shots, 3 * weapons[w].pickup);
+    if (player->active)
+        player->weapon = w;                     /* a new one: in your hands */
+}
+
+void game_start_tile(int *tx, int *ty)
+{
+    *tx = start_tx;
+    *ty = start_ty;
+}
+
+int game_next(void)
+{
+    int n = next_wanted;
+
+    next_wanted = 0;
+    return n;
 }
 
 void game_put_player(int tx, int ty, int weapon)
@@ -102,6 +141,8 @@ static void control_player(const Input *in)
         mouse_y = UNFIX(SHOULDER_Y(player)) - cam_y;
     }
     if (!player->active) {
+        if (dead_ticks == 0)
+            stats.deaths++;
         if (++dead_ticks > 2 * TICK_HZ && (in->fire || in->jump)) {
             body_spawn(KIND_PLAYER, FEET_X(start_tx), FEET_Y(start_ty));
             dead_ticks = 0;
@@ -113,7 +154,7 @@ static void control_player(const Input *in)
     player->want_jump_hit = in->jump_hit;
     player->want_shield = in->shield;
     player->want_fire = in->fire;
-    if (in->weapon >= 1 && in->weapon <= WEAPON_COUNT)
+    if (in->weapon >= 1 && in->weapon <= WEAPON_COUNT && player_ammo[in->weapon - 1] != 0)
         player->weapon = in->weapon - 1;
 
     /* Aim from the shoulder at the crosshair. */
@@ -146,8 +187,22 @@ void game_tick(const Input *in)
     }
     if (in->debug)
         debug = !debug;
+    if (mission_state() != MISSION_PLAYING && mission_end_ticks() >= GAME_END_SETTLE) {
+        /* It's over, and the sheet is up: everything stops, and waits for a choice. */
+        if (mission_end_ticks() > GAME_END_SETTLE + 35 && (in->enter || (in->fire && !was_firing))) {
+            if (mission_state() == MISSION_APPROVED)
+                next_wanted = 1;
+            else
+                game_restart();
+        }
+        was_firing = in->fire;
+        mission_tick();
+        return;
+    }
+    was_firing = 1;
     control_player(in);
     bodies_update();
+    boss_update();
     projs_update();
     particles_update();
     gibs_update();
@@ -155,6 +210,8 @@ void game_tick(const Input *in)
     world_update();
     fx_update();
     annotate_update();
+    pickups_update();
+    mission_tick();
     move_camera();
     game_ticks++;
 }
@@ -264,7 +321,11 @@ static void draw_hud(void)
     /* The weapons by number, with the name of the one in hand: they don't all fit named. */
     x = 74;
     for (i = 0; i < WEAPON_COUNT; i++) {
-        if (i == player->weapon)
+        if (player_ammo[i] == 0)
+            continue;                           /* not found yet, or used up */
+        if (i == player->weapon && player_ammo[i] > 0)
+            sprintf(buf, "%d %s %d", i + 1, weapons[i].name, player_ammo[i]);
+        else if (i == player->weapon)
             sprintf(buf, "%d %s", i + 1, weapons[i].name);
         else
             sprintf(buf, "%d", i + 1);
@@ -280,7 +341,7 @@ static void draw_hud(void)
         sprintf(buf, "FPS %d  PARTICLES %d  GIBS %d", fps_shown, particle_count(), gib_count());
         gfx_text(2, SCREEN_H - 7, buf, C_WHITE);
     }
-    if (!player->active && dead_ticks > TICK_HZ) {
+    if (!player->active && dead_ticks > TICK_HZ && mission_state() == MISSION_PLAYING) {
         const char *s = dead_ticks > 2 * TICK_HZ ? "YOU DIED - FIRE TO TRY AGAIN" : "YOU DIED";
         gfx_text((SCREEN_W - gfx_text_width(s)) / 2, 90, s, C_LRED);
     }
@@ -298,12 +359,20 @@ void game_render(void)
     props_draw(cx, cy, 0, (int)game_ticks);
     world_draw(cx, cy, (int)game_ticks);
     props_draw(cx, cy, 1, (int)game_ticks);     /* furniture in front of the walls */
+    boss_draw(cx, cy, (int)game_ticks);
     gibs_draw(cx, cy, (int)game_ticks);
     bodies_draw(cx, cy, (int)game_ticks);
     projs_draw(cx, cy, (int)game_ticks);
     particles_draw(cx, cy, (int)game_ticks);
     fx_draw(cx, cy, (int)game_ticks);
+    pickups_draw(cx, cy, (int)game_ticks);
+    if (mission_state() != MISSION_PLAYING && mission_end_ticks() >= GAME_END_SETTLE) {
+        mission_draw_end();                     /* over: the sheet, and nothing else */
+        draw_hud();
+        return;
+    }
     annotate_draw(cx, cy);
+    mission_draw(cx, cy);
     draw_title_block();
     draw_crosshair(mouse_x, mouse_y);
     draw_hud();

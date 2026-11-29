@@ -13,6 +13,9 @@ particle.c  sparks, blood, debris, smoke, fire, shell cases, chunks
 gib.c       tumbling pieces: limbs, heads, dropped guns, falling blocks
 fx.c        explosions, flashes, screen shake
 annotate.c  the blueprint's annotations: aim line, tags, dimensions, exploded views
+boss.c      the boss: the walker, an assembly of parts with its own hit points each
+pickup.c    weapons, health and the item, to walk into
+mission.c   the missions: objectives as notes, stats, and the approved sheet
 gfx.c       drawing into the frame buffer (320x200, a byte a pixel), and a 3x5 font
 demo.c      scripted scenes, for screenshots and timing
 menu.c      the level register: choose a level
@@ -112,6 +115,30 @@ When a tile is removed, the reaches are worked out again over the whole map (a b
 
 `BLUEPRT` on its own starts at the register ([menu.c](../src/menu.c)): the levels listed as the sheets of a drawing set, with their sheet, drawing number, title and scale, read from each level's title block (`world_peek` reads just the `@` lines). It looks for `LEVEL1.TXT` to `LEVEL9.TXT`, so a new level is a new file. Up and down (or W and S, or the mouse over a row) choose, and Enter, Space or a click opens; Esc in a level comes back to the register, and Esc there quits. `BLUEPRT /LEVEL=FILE.TXT` skips the register (Esc then quits), which the scripts use; `BLUEPRT /MENU /DUMP=F.BIN` draws the register for a screenshot. Esc and the register's keys are taken as presses, not held, so one press doesn't go back and then quit.
 
+## Missions and pickups
+
+A mission is chosen on the register, with left and right (or a click on the mission's row), and applies to whatever level is opened next ([mission.c](../src/mission.c)):
+
+| | objective | weapons |
+|---|---|---|
+| free play | none | all six, and they never run out |
+| clear the sheet | destroy every enemy, and the boss | the pistol, and the shots you find |
+| against the clock | the same, within the level's `@CLOCK` seconds (240 if none) | the same |
+| reach | get within 12 px of the level's `@REACH x y NAME` | the same |
+| retrieve | pick up the level's `@ITEM x y NAME`, and bring it back to where you started | the same |
+
+A level without a place to reach or an item falls back to clearing the sheet. The scripted scenes and tours play in free play, so they don't change; `/MISSION=n` plays a level from the command line as mission n.
+
+**The notes.** The objectives are the drawing's numbered notes, in a box in the bottom left: what to do, and how it stands (enemies left, time left, the distance in the level's units). A done note is struck through in red. A place to go has a mark in the level, a survey target on a flag, and an arrow at the edge of the screen when it's off it.
+
+**Pickups** ([pickup.c](../src/pickup.c)) are taken by walking into them. Each is drawn as a part on a leader line with its name.
+- *Weapons:* '2' to '6' in a level file is a spot for a weapon (outside free play). Each game, three of the five are chosen at random, at least one of them rockets or grenades (for steel, and the walker). Each of the three is put in a spot of its own, chosen at random, and each spot left over holds one of them, or nothing, at even odds. The generator is seeded from the clock when a level is opened from the register, so every game differs; the scripted scenes and tours keep their fixed seed.
+- *Ammo:* a weapon pickup gives its *pickup* shots, a column of the weapon table; picking up more of one you have adds to it, up to three pickups' worth. A shot is a pull of the trigger, so a shotgun shell is all its pellets. The pistol never runs out. When a weapon runs dry the pistol goes back in your hands, and the weapon leaves the HUD, which shows the shots left of the one you hold. A new weapon goes straight into your hands, and the number keys only choose weapons you have shots for. What you have stays yours when you die.
+- *Health and shield:* '+' gives back 35 HP, and '=' 50 of the shield's strength, mending it if it was broken. Each is left alone while you're full.
+- *The item:* it rides on your back once taken, and goes back where it was if you die.
+
+**The end.** When every note is done, the game runs on for 1.5 seconds (so the last explosion finishes), then stops under a sheet: the level's title, the notes struck through, and how it went: time, kills, shots fired, accuracy (hits by your bullets and rockets on enemies, against shots fired, at most 100%), tiles destroyed and deaths, all counted as they happen in `stats`. A half second later it's stamped APPROVED, in red. Enter (or a click) goes on to the next sheet in the register, R plays it again, Esc goes back to the register. Against the clock, running out of time stamps it REJECTED instead, and Enter plays it again.
+
 ## Particles
 
 Up to 800 at once, in a packed array: a dead particle's slot gets the last one, so updating and drawing are a straight loop. When it's full, a new one replaces one at random. Each type has a gravity, a drag, and what it does at a wall:
@@ -156,18 +183,45 @@ A body that dies bursts apart: every part left on it, and its gun, becomes its o
 
 Enemies patrol, turning at walls and edges, and look for you every 8 ticks along a line of sight (walls and glass block it). Once they see you they wait for their reaction time, then shoot. Brutes come at you; grunts stand. On fire, they run about.
 
+## The boss: the walker
+
+A boss is a machine made of parts, not a body. The first, the walker TW-1 ([boss.c](../src/boss.c)), stands on two reverse-jointed legs with a hull on top: a chin gun under its nose, a mortar pod on its back, a cooling vent at its tail. `T` (for TW-1) in a level puts it there (at most one); level 6 is its own. Each part has hit points, and a balloon with its number on a leader line. The parts list in the top left corner is the walker's health. Parts are drawn and hit-tested in the walker's own frame (pixels from the middle of the hull's underside, facing left), which `to_world` turns round, tilts and places.
+
+| | part | HP | armour |
+|---|---|---|---|
+| 1 | hull | 400 | 3: the core. Can't be hurt while the vent is on |
+| 2 | front leg | 240 | 3 |
+| 3 | rear leg | 240 | 3 |
+| 4 | chin gun | 120 | 2 |
+| 5 | rocket pod | 160 | 2 |
+| 6 | vent | 60 | 1: only while it's open |
+
+Bullets do their damage divided by the armour; blasts do all of it. A direct hit by a rocket or grenade does its full damage to the part it hits; the blast after it does half to the parts near it.
+
+**How it moves.** Each leg is two bones of 32 px; the knee is found from the hip and the foot (an integer square root) and bends backwards. A foot swings 12 px either side of its hip, lifted as it comes forward, and stands on whatever is under it. The hull stands 58 px above the higher of its feet, so it steps over anything up to 26 px high (low walls, rubble). Anything taller, in the way of its hull, it walks into and breaks: 30 blast damage a tick to the tiles at its front. It won't break bedrock, and won't step off an edge deeper than it can step down. A foot coming down shakes the screen a little, and does 40 damage to whoever is under it. You can't walk through its hull.
+
+**How it fights.** It looks for you every 8 ticks along a line of sight, from 260 px. Once it has seen you it hunts you for 5 seconds after losing sight. It turns to face you and keeps 100 to 170 px away, backing off if you come closer. The chin gun fires 6 shots in a burst every 110 ticks (6 damage each). Every 300 ticks the pod lobs three mortars, grenades aimed to come down on you (80 damage at the centre). Then the vent opens for 150 ticks (about 2 s) and blows out fire and smoke.
+
+**Losing parts.** A lost part flies off as gibs, and a note says so ("FRONT LEG OFF").
+- *A leg:* the walker goes over towards it, tilting 20°, and falls. Its landing does 640 blast damage to every tile under its hull, enough to break stone, and shakes everything near. If what it lands on gives way, it keeps falling. Down, it can't walk or turn, or aim behind itself.
+- *The gun or the pod:* it stops firing them. Without the pod it still overheats, so the vent still opens.
+- *The vent:* the hull is open.
+- *The hull:* the walker blows apart.
+
+All of these numbers are in `walker_spec` and `walker_parts[]`.
+
 ## Weapons
 
 A weapon is a row of numbers in [weapon.c](../src/weapon.c), the *profile*:
 
-| | every | pellets | spread | speed | damage | recoil | |
-|---|---|---|---|---|---|---|---|
-| pistol | 16 ticks | 1 | small | 7 px/tick | 12 | 0.6 | |
-| shotgun | 48 | 8 | wide | 6 ± 1 | 7 each | 2.5 | a shotgun jump |
-| machine gun | 5 | 1 | some | 7.5 | 6 | 0.4 a shot | sustained fire pushes you steadily |
-| rockets | 55 | 1 | none | 3, speeding up to 6 | 160 at the centre | 2.0 | blast radius 30 px |
-| flamer | 2 | 1 | wide | 3.5, slowing | 2, and sets things alight | 0.1 | floats up |
-| grenades | 40 | 1 | tiny | 5, in an arc | 130 at the centre | 1.2 | blast radius 26 px; bounces; a 1.5 s fuse |
+| | every | pellets | spread | speed | damage | recoil | a pickup | |
+|---|---|---|---|---|---|---|---|---|
+| pistol | 16 ticks | 1 | small | 7 px/tick | 12 | 0.6 | never runs out | |
+| shotgun | 48 | 8 | wide | 6 ± 1 | 7 each | 2.5 | 10 shots | a shotgun jump |
+| machine gun | 5 | 1 | some | 7.5 | 6 | 0.4 a shot | 100 (7 s) | sustained fire pushes you steadily |
+| rockets | 55 | 1 | none | 3, speeding up to 6 | 160 at the centre | 2.0 | 5 | blast radius 30 px |
+| flamer | 2 | 1 | wide | 3.5, slowing | 2, and sets things alight | 0.1 | 140 (4 s) | floats up |
+| grenades | 40 | 1 | tiny | 5, in an arc | 130 at the centre | 1.2 | 5 | blast radius 26 px; bounces; a 1.5 s fuse |
 
 **Grenades** fly under gravity (`GRENADE_GRAVITY`, a little less than a body's, so they carry), bounce off walls and floors keeping 43% of their speed, roll to a stop, and go off when the fuse runs out, or at once if they touch an enemy. Lobbed, they reach over walls and onto platforms that a straight shot can't.
 

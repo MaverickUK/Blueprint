@@ -18,5 +18,7 @@ void annotate_clear(void);
 void annotate_death(int serial, const char *name);     /* starts an exploded view */
 void annotate_update(void);                             /* a tick: views time out */
 void annotate_draw(int camx, int camy);
+/* Something drawn at screen (x, y), w by h, that labels drawn after it should keep off. */
+void annotate_claim(int x, int y, int w, int h);
 
 #endif

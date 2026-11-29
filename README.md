@@ -12,6 +12,7 @@ It's a 32-bit protected-mode program (Open Watcom C, the DOS/32A extender) for a
 | ![Inside the office block: desks, chairs, lights and pictures](docs/img/office.png) | ![A desk shot to pieces](docs/img/furniture.png) |
 | ![The drawing register: choose a level](docs/img/register.png) | ![Inside the jumbo jet: seats, lockers, the galley, the hold below](docs/img/jumbo.png) |
 | ![The yacht at its quay](docs/img/yacht.png) | ![The oil rig's decks and gas tanks](docs/img/rig.png) |
+| ![The walker, the first boss, its parts numbered, with the aim line on its front leg](docs/img/walker.png) | |
 
 ## Playing
 
@@ -30,7 +31,7 @@ It's a 32-bit protected-mode program (Open Watcom C, the DOS/32A extender) for a
 
 Every shot pushes you back, so weapons handle differently: the shotgun fired at the floor lifts you, and a rocket at your feet is a jump (it costs a quarter of the damage it does to anyone else). In the first level: shoot the glass, shoot out the balcony's support and drop it on the grunt below, shoot the house's door until it bursts, let the gas out of a canister and light it, burn the wooden bridge, and blast through the steel wall with rockets (nothing else dents it).
 
-It starts at the drawing register, a list of the levels as sheets of a drawing set: choose one with the arrow keys (or W and S) or the mouse, and open it with Enter, Space or a click. Esc goes back to the register. There are five levels:
+It starts at the drawing register, a list of the levels as sheets of a drawing set: choose one with the arrow keys (or W and S) or the mouse, and open it with Enter, Space or a click. Esc goes back to the register. There are six levels:
 
 | | |
 |---|---|
@@ -39,10 +40,23 @@ It starts at the drawing register, a list of the levels as sheets of a drawing s
 | 3 Jumbo jet | an airliner on the apron: up the steps, along two decks, down into the hold |
 | 4 Yacht | moored at a quay: aft deck, salon, bridge, sun deck, and the cabins below |
 | 5 Oil rig | steel decks over the sea, gas tanks everywhere, a crane and a flare stack |
+| 6 Walker | the first boss: a walker of numbered parts. Shoot off a leg to bring it down, get behind it to the vent, then the hull |
 
 `BLUEPRT /LEVEL=LEVEL3.TXT` plays one level straight away (and Esc quits), as does `tools/run.sh 486dx2 LEVEL3.TXT`.
 
-Levels are text files, one character a tile, with `@` lines at the top for the title block that shows as the level starts (its title, drawing number, scale and so on): see the key at the top of [levels/LEVEL1.TXT](levels/LEVEL1.TXT). `BLUEPRT /LEVEL=MINE.TXT` plays another.
+**Missions.** Choose one on the register with left and right before you open a level:
+
+| | |
+|---|---|
+| Free play | every weapon, no objective |
+| Clear the sheet | destroy every enemy (and the boss) |
+| Against the clock | the same, in a time limit |
+| Reach | get to the place marked on the drawing |
+| Retrieve | find the item and bring it back to where you started |
+
+Outside free play you start with the pistol, which never runs out, and pick up others in the level: three of the five, chosen at random each game, each pickup good for a few shots. There's health and shield to pick up too. The objectives are the drawing's notes, bottom left; when they're all done the drawing is approved, with your time, kills, accuracy and the tiles you destroyed, and Enter goes on to the next sheet.
+
+Levels are text files, one character a tile, with `@` lines at the top for the title block that shows as the level starts (its title, drawing number, scale and so on) and the missions' places: see the key at the top of [levels/LEVEL1.TXT](levels/LEVEL1.TXT). `BLUEPRT /LEVEL=MINE.TXT` plays another in free play; add `/MISSION=n` (1 to 4) for a mission.
 
 ## Building
 

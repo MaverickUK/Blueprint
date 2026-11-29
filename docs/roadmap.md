@@ -2,7 +2,7 @@
 
 ## Where things stand (28 November 2026)
 
-**0.10.0 is the latest: the level register, and three new levels (a jumbo jet, a yacht, an oil rig).** Since 0.3.0: the title block, a sense of weight and the jetpack (0.4.0); collapse with spans (0.5.0) and spans in danger, which give way under anyone standing on them (0.6.0); glass in panes, a background layer, furniture and level 2, an office block (0.7.0); longer creaking and trailing jetpack legs (0.7.1); clouds, birds, room labels and level markers (0.8.0); drawing level 2 faster (0.8.1); the shield (0.9.0); and the register with levels 3 to 5 (0.10.0). The changelog has the details.
+**0.12.0 is the latest: missions (clear, against the clock, reach, retrieve) with pickups and an approved sheet at the end, and the first boss, the walker, on level 6.** Since 0.3.0: the title block, a sense of weight and the jetpack (0.4.0); collapse with spans (0.5.0) and spans in danger, which give way under anyone standing on them (0.6.0); glass in panes, a background layer, furniture and level 2, an office block (0.7.0); longer creaking and trailing jetpack legs (0.7.1); clouds, birds, room labels and level markers (0.8.0); drawing level 2 faster (0.8.1); the shield (0.9.0); the register with levels 3 to 5 (0.10.0); tours and videos (0.11.0); and the walker (0.12.0). The changelog has the details.
 
 **Speed.** `make bench` now times the office block too. On a 386DX-33 in DOSBox-X: level 1 draws 10–14 frames a second, the inside of the office block 10 (8 before 0.8.1). The office costs more because it draws more: every light, picture and piece of furniture is lines. [2](#2-redrawing-only-what-changed) is the real cure.
 
@@ -20,7 +20,7 @@
 
 **Seen once: `make bench` stuck for 49 minutes** at 386 speed with nothing written, and its 300-second watchdog (`dosbox_run` in tools/dosbox.sh) didn't stop it. Run again, the same build finished normally, so it's DOSBox-X or the watchdog, not the game. If it happens again, check whether the watchdog's `sleep` loop runs at all.
 
-**Asked for next:** nothing specific yet; the roadmap below has the candidates.
+**Asked for next:** play the walker and the missions (in 0.12.0), and tune them from how they feel. Then sound ([6](#6-sound)); a kill cam ([4](#4-later)) is on the list.
 
 What's next, roughly in order. How things work now is in [design.md](design.md).
 
@@ -29,6 +29,7 @@ What's next, roughly in order. How things work now is in [design.md](design.md).
 3. [The visual style](#3-the-visual-style): chosen (Annotated Blueprint, in 0.2.0), with what's still to come.
 4. [Later](#4-later): fix the exploded view; spawns plotted in, by difficulty; a tutorial with notes as objectives.
 5. [Gameplay ideas](#5-gameplay-ideas): objectives per level, bosses, enemy revisions, the shield, fall damage, a rope, jetpack fuel, levels at other scales, more for buildings, drawing platforms, hidden lines, layers and water.
+6. [Sound](#6-sound): effects on the PC speaker or a Sound Blaster, the player's choice, and AdLib music.
 
 Measure everything with `make bench` before and after. In 0.2.0, in DOSBox-X, a 386DX-33 drew 12–14 frames a second, a 486DX-33 25–29, and a 486DX2-66 49–58; level 1 is much the same now (above). The game logic is 1–15% of a frame; the rest is drawing pixels (45–60%) and getting them to the EGA (35–50%).
 
@@ -170,6 +171,11 @@ The studies also suggest structural collapse (unsupported tiles fall) and object
 ## 4. Later
 
 - **Fix the exploded view.** It's in the game but switched off (`exploded_view` in annotate.c), because in play it was more distracting than fun: balloons and leader lines over the action, and a parts list in the corner, just when you're looking for the next enemy. Ideas to try: only for the kill that ended a fight (no enemy in sight); smaller, without the parts list; drawn only while time is slowed (with Free-Body Diagram's survey key); or kept for a slow-motion replay of the last kill.
+- **A kill cam.** After an interesting kill, play it again in slow motion in a picture-in-picture box in a corner, while the game goes on.
+  - *What counts as interesting:* a boss part shot off, several enemies in one blast, a fall to death, a collapse that crushes someone, a long shot.
+  - *Recording:* keep the last couple of seconds of the world round the kill. The game is deterministic, so a replay could instead be re-simulated from a saved state and the inputs since. That costs a snapshot of the pools every second or so (bodies, gibs, particles, projectiles, the tiles that changed), not frames.
+  - *Drawing:* the box is a second, smaller camera, drawn at half scale into a corner with a frame and a caption ("REPLAY: FRONT LEG, 1:4 SPEED"), like a detail view on a drawing.
+  - *Cost on a 386:* this is the expensive part, a second view drawn each frame. Perhaps every other frame, or only once the fight is over.
 - **Plotted in, by difficulty.** New enemies (and pickups, when there are any) are drawn in stroke by stroke, like a pen plotter, before they become real. That warns you a spawn is coming, and spreads the cost of drawing it over several frames. Tie it to a difficulty setting: slow plotting on easy, quick on hard, perhaps none at all on the hardest. Needs: spawning during play (today enemies only come from the level file), and a difficulty setting.
 - **A tutorial map with notes as objectives.** A real drawing has numbered notes; a level's objectives can be those notes ("NOTE 2: GATE IS STEEL, ROCKETS ONLY"), shown in a title block and struck through in red when done. Needs: objectives in the level file (a new kind of line), checks for each kind (reach a place, break a tile, kill everyone), and the title block.
 - **Other Blueprint studies, kept in mind:** Redline's revision clouds and count (destruction as a score), Free-Body Diagram as a key that slows time and shows forces, Whiteprint as a second sheet colour for some levels.
@@ -185,6 +191,7 @@ Ideas from 27 November 2026, not yet in order. Most take a convention of technic
 
 ### Objectives
 
+- *In 0.12.0: missions chosen on the register (clear the sheet, against the clock, reach, retrieve), the notes, weapons (a random three a game, with limited shots), health and shield as pickups, and the approved sheet at the end; see design.md, "Missions and pickups". Still to come: demolish and preserve, several notes in one level, and the item slowing you.*
 - **Each level its own objectives.** Written as the drawing's numbered notes (see the tutorial idea in [4](#4-later)), listed in the title block, and struck through in red as they're done; the level is finished when all are. Kinds to start with:
   - *Clear the sheet:* destroy every enemy (or every enemy of a revision, or in a room).
   - *Retrieve:* get an item from a room and bring it out: a briefcase, a set of drawings, a hard drive. A pickup, drawn as a small part with a leader line and its name, carried on your back (it could slow you, or stop the jetpack).
@@ -196,11 +203,35 @@ Ideas from 27 November 2026, not yet in order. Most take a convention of technic
 
 ### Enemies
 
-- **Bosses.** A boss is a machine drawn as an assembly, with its parts numbered and listed in a parts list in the corner, as the exploded view does for a body. Each part has its own hit points and a tag; some are armoured (only rockets hurt them), some are weak points that show only at moments (a vent that opens before it fires). Destroying a part takes it off: it flies away as a gib with its number, and the boss loses what it did (a gun arm, a leg, its shield generator). It's beaten when its core goes, or all its parts. Ideas:
-  - *A walker* on two or four legs, too big for doors, which breaks through walls; shoot its legs off and it falls, and its weight brings down the floor it lands on.
-  - *A crane or demolition machine* on the roof of a building, swinging a wrecking ball through the level's structure: the span rule does the rest. Cut its counterweight and it topples.
-  - *A prototype:* "REV X", a grunt revision with everything, on the top floor of the office block.
-  Needs: multi-part bodies (a body with a table of parts, each with its own box, hit points and drawing), bigger boxes than a tile for collision, and AI with phases. The exploded view's balloons and parts list (switched off for ordinary deaths) fit a boss well.
+- **Bosses.** Designed on 28 November 2026, each drawn live in the game's style with its parts to shoot off: [Blueprint Bosses](https://claude.ai/artifact/5pEGCAToz27KRzepuJGoTa). *The walker is in 0.12.0, on its own level (6), to see what a boss fight feels like; design.md has how it works.*
+
+  **What every boss shares:**
+  - *Parts, not a health bar.* A boss is a machine drawn as an assembly. Each part has hit points, a material and a drawing, a numbered balloon, and a row in a parts list in the corner. The parts list is the boss's health.
+  - *Losing a part changes the fight.* A destroyed part comes off as a gib with its number, and the boss loses what it did: a gun, a leg, its lift. It's beaten when its core goes.
+  - *Armour and windows.* Some parts can only be hurt at moments: a vent that opens after a salvo, a shield lowered to fire, a fan below 70% power. A hit outside the window does nothing, and the drawing says why ("VENT SHUT").
+  - *Weight and structure.* Bosses are heavy. When one falls, it breaks what it lands on and the span rule does the rest.
+
+  **The six:**
+
+  | Boss | Level | Parts (HP) | How it fights, and how it's beaten |
+  |---|---|---|---|
+  | **Walker TW-1** | 1, the test range | hull 400 (core), front leg 240, rear leg 240, chin gun 120, rocket pod 160, vent 60 | Reverse-jointed legs, too tall for doors; it walks out of the test hall through the wall. The chin gun fires bursts, and the pod fires three mortars in an arc. Then the vent opens for about 2 s to dump heat. The hull is armoured until the vent is shot out, and the vent can only be hit while open. Shooting off a leg makes it fall: its landing cracks the slab, and it fights on from the ground. |
+  | **Grunt REV X** | 2, the boardroom | helmet 80, chest plate 150, shield 200, jetpack 100, rocket arm 120, grunt 60 (core) | A grunt with everything, hopping round on its jetpack. Its chest is open only while it lowers its shield to fire. Its plates come off one by one until it's an ordinary grunt. Its tag carries the revision triangle. |
+  | **Engine 3** | 3, under the jumbo's wing | fan 300 (core), fuel line 60, thrust reverser 120, pylon bolts 250, run-up panel 80 | A hazard with a crew. At high power the intake pulls in dust, crates and you, and the exhaust blasts everything behind it; now and then the reverser sends the blast forward. The fan can only be hit below 70% power. Shooting the panel makes it idle for good. The pylon bolts drop the engine off the wing, and the fuel line sets the wing on fire. |
+  | **Gunship H-6** | 4, off the yacht's stern | main rotor 250, tail rotor 100, door gun 80, rocket pod 120, fuel tank 60, cockpit 300 (core) | A door gunner sweeps the deck and the pod fires rockets in pairs. Its downwash throws spray, dust, gas and fire about. The cockpit is armoured, so it has to be brought down. Without its main rotor it drops straight down, and through the deck if it's over it. Without its tail rotor it spins until it hits something. Hit the fuel tank and it burns, then blows up 3 s later. Where it falls matters. |
+  | **Derrick D-1** | 5, the drill floor | top drive 300, pipe arm 180, flare valve 80, blowout preventer 400, derrick leg 250, doghouse 150 (core) | The pipe arm throws drill pipe, which stays where it lands as cover. Killing the driller in the doghouse stops it all. Shooting the flare valve vents gas, and the next rocket lights it, taking the top drive with it. Blowing the well ends the fight, badly. Taking a leg off topples the derrick. |
+  | **Crane DC-40** | a new sheet: a building site | cab 200 (core), hoist cable 40, counterweight bolts 150, jib tie 120 | You're inside a building being knocked down. The wrecking ball takes the facade down a storey at a time, then swings into the room. Cutting the cable mid-swing sends 2.5 t where the swing was taking it. Cutting the tie droops the jib onto the roof. Without its counterweight bolts the crane tips onto the building, with you in it. |
+
+  **What the engine needs:**
+  - A boss module: a table of parts, posed each tick by the boss's own code, with hit tests for projectiles and blasts.
+  - Boxes bigger than a tile.
+  - Phases and timers kept in a table.
+  - Several bosses lean on systems the game already has: fire, gas, the span rule, and pushes like recoil.
+  - New pieces:
+    - push fields (the engine's suction and blast, the rotor's downwash);
+    - a pendulum (the crane's ball, which the rope would also need);
+    - thrown props that stay as platforms (the derrick's pipes);
+    - structures that rotate as one body about a pivot. The span rule can only drop tiles straight down.
 
 - **Revisions: REV A, REV B, REV C.** An enemy's tag reads "GRUNT REV A 30". Later revisions are better built: more hit points, faster or more accurate fire, better parts. A level can mix revisions as a difficulty curve, and the tag tells you what you're facing before you fight it. Needs: a revision on each enemy in the level file, and per-revision numbers in `kinds[]` (or a multiplier table).
 
@@ -230,3 +261,71 @@ Ideas from 27 November 2026, not yet in order. Most take a convention of technic
 - **Layers.** CAD drawings keep plumbing, electrics and structure on separate layers. A key shows a layer over the level, and on it you can work what it carries: valves, switches, fuses. Turn lights off to sneak past, power a door or a lift, flood a room. A level's layers are extra tile maps in its file.
 - **Water.** It flows down and sideways and fills spaces, like gas in reverse, as a quantity per tile rather than particles, so it's cheap enough for a 386. It puts out fire (a sprinkler on the plumbing layer, turned on to save you from a fire you started), and could drown or carry things later. It needs a new colour; light cyan is the obvious one, if it can be told apart from the drawing's own lines.
 
+
+## 6. Sound
+
+Ideas from 28 November 2026. Effects through either the PC speaker (gritty, and every PC has one) or a Sound Blaster (sampled, and several at once), whichever the player chooses. Music on an AdLib, which most Sound Blasters include.
+
+### The shape of it
+
+- **Sound is output, like drawing.** The game logic raises *sound events*: a shot, a hit, an explosion, glass breaking, a creak, a landing. Each event has a kind and a position, and goes into a small queue each tick. It never reads anything back, so sound can't change the game, and `make shots` and `make dosshots` stay as they are. Anything random in how a sound plays uses `vrnd()`, never `rnd()`.
+- **The sounds go in a table.** Each one is a row in `sounds[]` (in a new `sound.c`): a priority, and how it plays on each device. That's a pitch sweep for the speaker, a sample and volume for the Blaster, and an FM instrument for the AdLib. Tune them there, as with `weapons[]`.
+- **Distance matters.** Events far from the camera are quieter or dropped. A 386 can't mix forty grenade fragments, and the speaker can only play one sound at a time anyway. Use a priority per sound, with the nearer sound winning a tie.
+- **Only `plat_dos.c` touches the hardware**, through a few new `plat_` calls: start a sound, stop it, and step it each tick. Each device's code lives behind them.
+- **The 70 Hz timer drives it.** The INT 8 handler already runs 70 times a second whatever the frame rate. Stepping the speaker's sweeps and the music from it keeps them steady on a slow 386.
+- **The host build writes the sound out.** `plat_host.c` mixes the same events into a WAV file alongside `/RECORD`, so `tools/video.sh` can give the videos sound. That's the easiest way to hear a change without DOSBox.
+
+### Choosing the device
+
+- **Detect, then let the player choose.** A Sound Blaster announces itself in the `BLASTER` environment variable (for example `A220 I5 D1 T4`: port, IRQ, DMA channel, card type). Reset its DSP to confirm it's really there. An AdLib is found by poking the OPL2's timers at port 388h and reading its status back.
+- **A line on the register.** Add a row of notes below the drawing list, `SOUND: SPEAKER / BLASTER / OFF` and `MUSIC: ADLIB / OFF`, changed with the left and right keys and remembered in a small `BLUEPRT.CFG`. A `/SOUND=` option overrides it, for testing and for `tools/run.sh`.
+
+### PC speaker
+
+- **How it works.** The speaker is driven by PIT channel 2. Write a divisor (1,193,182 ÷ the frequency) to ports 43h and 42h, and set bits 0 and 1 of port 61h to connect it. That gives one square wave, one sound at a time.
+- **Grit comes from sweeps.** Each sound is a short script stepped at 70 Hz:
+  - *A shot:* a falling chirp.
+  - *An explosion:* a new random divisor every tick, which sounds like noise, slowing and falling as it fades.
+  - *Glass:* high random blips.
+  - *A creak:* a slow wobble.
+  - *A landing:* a click.
+
+  A new sound interrupts the current one only if its priority is higher.
+- **Sampled sound through the speaker** (pulse-width tricks, as some games did) needs the PIT running at 10–20 kHz, and an interrupt each time. That would cost too much on a 386, so leave it out.
+- **Always turn it off on exit,** including on a crash path. A speaker left on keeps screaming in DOS.
+
+### Sound Blaster
+
+- **8-bit mono at 11,025 Hz** is enough for the grit and cheap to mix. Use auto-init DMA:
+  - A buffer of two halves; the card raises its IRQ at the end of each half, and the handler mixes the next half.
+  - With halves of about 1/70 s (158 samples), the mixing work matches the tick rate and the latency stays small.
+- **Protected-mode details** (DOS/32A):
+  - The DMA buffer must be in conventional memory (below 1 MB), and must not cross a 64 KB boundary. Get it with DPMI `INT 31h AX=0100h`.
+  - The IRQ handler is installed like the timer's. Acknowledge it at the PIC (and the second PIC for IRQ 8 and up), and at the DSP by reading port 2xEh.
+- **A small mixer:** four to six voices added into a 16-bit buffer, then clipped to 8 bits. Measure it with `make bench`; 11 kHz × 6 voices is about 66,000 additions a second, which a 386 should manage.
+- **Make the samples rather than shipping them.** Generate them at start-up from short recipes: noise, decay, filters and pitch bends, all in integer maths. That keeps the game small, and keeps the sounds in a table like everything else. Recorded samples can come later if the made ones are too thin.
+
+### AdLib music
+
+- **The chip:** the OPL2 (Yamaha YM3812) at ports 388h and 389h, with 9 FM voices, on the AdLib card and on nearly every Sound Blaster.
+- **Register writes need waits.** Wait about 3.3 µs after writing a register number and 23 µs after writing its value. The usual way is to read the status port 6 and 35 times. Keep the number of writes per tick small.
+- **The player is stepped at 70 Hz from INT 8**, which conveniently is also id's IMF music rate in some of its games. Store the music in our own simple format: a list of `(delay, register, value)` writes, which any tracker's output can be converted to. Writing the player is easy; the hard part is the music itself.
+- **Effects on the AdLib too.** A machine with an AdLib but no Blaster could play its effects as FM sounds on the voices the music isn't using, a third choice beside the speaker and the Blaster.
+
+### Finding the music
+
+It must be ours, or clearly licensed for this; not music from other games. Ways to get it:
+- **Write it in an OPL tracker** and convert the result. Reality AdLib Tracker (RAD) and AdLib Tracker II both run in DOSBox, and export formats with documented layouts.
+- **Use licensed tracks.** OpenGameArt.org and The Mod Archive have OPL and tracker music under CC0 and CC-BY. Check each track's licence, and credit it (in `README.md` and the register).
+- **Commission a chiptune musician.** The OPL scene is active, and a few short loops wouldn't be a big job.
+
+The mood fits the drawing office: sparse, mechanical and a little tense. One loop for the register and one per level would do to start. It could build with the chaos, adding a percussion voice while enemies are in sight or something is burning.
+
+### Steps
+
+1. Sound events and `sounds[]`, with the host build writing a WAV, so the videos get sound before any DOS code.
+2. The PC speaker: sweeps from INT 8, the priority rule, and silence on exit.
+3. Detection, the register's settings line and `BLUEPRT.CFG`.
+4. The Sound Blaster: DSP reset, DMA buffer, IRQ, mixer and generated samples. Run `make bench` before and after.
+5. The AdLib player and a first piece of music. Then FM effects, if wanted.
+6. `tools/smoke.sh` after each DOS step, and checks on real hardware or 86Box. DOSBox-X is forgiving about DMA and IRQ timing.

@@ -1,0 +1,221 @@
+/* pickup.c: weapons, health and the item, to walk into. See pickup.h. */
+#include <stdio.h>
+#include <string.h>
+#include "common.h"
+#include "gfx.h"
+#include "world.h"
+#include "particle.h"
+#include "body.h"
+#include "weapon.h"
+#include "game.h"
+#include "mission.h"
+#include "pickup.h"
+
+enum { PK_WEAPON, PK_HEALTH, PK_SHIELD, PK_ITEM };
+
+typedef struct {
+    int kind, weapon;
+    int x, y;                   /* world pixels: the middle of its tile's floor */
+    int taken;
+} Pickup;
+
+#define MAX_PICKUPS 24
+static Pickup pickups[MAX_PICKUPS];
+static int count;
+static int carrying;            /* the item is on your back */
+
+static void add(int kind, int weapon, int tx, int ty)
+{
+    Pickup *p;
+
+    if (count >= MAX_PICKUPS)
+        return;
+    p = &pickups[count++];
+    p->kind = kind;
+    p->weapon = weapon;
+    p->x = tx * TILE + TILE / 2;
+    p->y = (ty + 1) * TILE;
+    p->taken = 0;
+}
+
+/* Which weapons this game has: WEAPON_KINDS of the five, at random, at least one of them
+ * explosive (for steel, and the walker). */
+static void choose_weapons(int *chosen)
+{
+    int i, j, t, all[WEAPON_COUNT - 1];
+
+    for (i = 0; i < WEAPON_COUNT - 1; i++)
+        all[i] = W_SHOTGUN + i;
+    for (i = WEAPON_COUNT - 2; i > 0; i--) {    /* shuffle */
+        j = rnd(i + 1);
+        t = all[i]; all[i] = all[j]; all[j] = t;
+    }
+    for (i = 0; i < WEAPON_KINDS; i++)
+        if (all[i] == W_ROCKET || all[i] == W_GRENADE)
+            break;
+    if (i == WEAPON_KINDS)                      /* none explosive: swap the first one in */
+        for (j = WEAPON_KINDS; j < WEAPON_COUNT - 1; j++)
+            if (all[j] == W_ROCKET || all[j] == W_GRENADE) {
+                t = all[WEAPON_KINDS - 1]; all[WEAPON_KINDS - 1] = all[j]; all[j] = t;
+                break;
+            }
+    for (i = 0; i < WEAPON_KINDS; i++)
+        chosen[i] = all[i];
+}
+
+void pickups_reset(void)
+{
+    int i, j, t, mode = mission_mode(), chosen[WEAPON_KINDS], spots[MAX_SPAWNS], n = 0;
+    const Spawn *s;
+
+    count = 0;
+    carrying = 0;
+    for (i = 0; i < spawn_count; i++) {
+        s = &spawns[i];
+        if (s->kind >= '2' && s->kind <= '6')
+            spots[n++] = i;                     /* weapons: below */
+        else if (s->kind == '+')
+            add(PK_HEALTH, 0, s->tx, s->ty);
+        else if (s->kind == '=')
+            add(PK_SHIELD, 0, s->tx, s->ty);
+    }
+    if (mode != MISSION_FREE && n > 0) {
+        /* The level's weapon spots hold this game's weapons: each of them once, in spots
+         * chosen at random, and in the spots left, another of them or nothing. */
+        choose_weapons(chosen);
+        for (i = n - 1; i > 0; i--) {
+            j = rnd(i + 1);
+            t = spots[i]; spots[i] = spots[j]; spots[j] = t;
+        }
+        for (i = 0; i < n; i++) {
+            s = &spawns[spots[i]];
+            if (i < WEAPON_KINDS)
+                add(PK_WEAPON, chosen[i], s->tx, s->ty);
+            else if (rnd(2) == 0)
+                add(PK_WEAPON, chosen[rnd(WEAPON_KINDS)], s->tx, s->ty);
+        }
+    }
+    if (mode == MISSION_RETRIEVE && level_info.item_x > 0)
+        add(PK_ITEM, 0, level_info.item_x, level_info.item_y);
+}
+
+int pickup_carrying(void)
+{
+    return carrying;
+}
+
+static void sparkle(int x, int y, int colour)
+{
+    int i;
+
+    for (i = 0; i < 10; i++)
+        particle_spawn(P_SPARK, FIX(x), FIX(y - 4), rnd_pm(256), -rnd(384), 15 + rnd(10), colour);
+}
+
+void pickups_update(void)
+{
+    int i, px, py;
+    Pickup *p;
+
+    if (!player->active) {
+        if (carrying)                           /* dead: the item goes back */
+            for (i = 0; i < count; i++)
+                if (pickups[i].kind == PK_ITEM)
+                    pickups[i].taken = 0;
+        carrying = 0;
+        return;
+    }
+    px = UNFIX(player->x);
+    py = UNFIX(player->y) + BODY_HH;            /* feet */
+    for (i = 0; i < count; i++) {
+        p = &pickups[i];
+        if (p->taken || ABS(px - p->x) > 6 || ABS(py - p->y) > 12)
+            continue;
+        if (p->kind == PK_HEALTH && player->hp >= player->maxhp)
+            continue;                           /* leave it for later */
+        if (p->kind == PK_SHIELD && player->shield >= kinds[player->kind].shield)
+            continue;
+        p->taken = 1;
+        switch (p->kind) {
+        case PK_WEAPON:
+            game_give_ammo(p->weapon, weapons[p->weapon].pickup);
+            sparkle(p->x, p->y, C_YELLOW);
+            break;
+        case PK_SHIELD:                         /* mended, even if it was broken */
+            player->shield = MIN(kinds[player->kind].shield, player->shield + SHIELD_PICKUP);
+            sparkle(p->x, p->y, C_LCYAN);
+            break;
+        case PK_HEALTH:
+            player->hp = MIN(player->maxhp, player->hp + HEALTH_PICKUP);
+            sparkle(p->x, p->y, C_WHITE);
+            break;
+        case PK_ITEM:
+            carrying = 1;
+            sparkle(p->x, p->y, C_LCYAN);
+            break;
+        }
+    }
+}
+
+/* Its name on a leader line, up and to the right, as a part is called out on a drawing. */
+static void callout(int x, int y, const char *s, int c)
+{
+    int w = gfx_text_width(s);
+
+    gfx_dashed_line(x + 2, y - 2, x + 7, y - 9, C_LCYAN, 1, 1);
+    gfx_line(x + 7, y - 9, x + 9 + w, y - 9, C_LCYAN);
+    gfx_rect(x + 8, y - 16, w + 1, 6, C_BLUE);
+    gfx_text(x + 9, y - 16, s, c);
+}
+
+static void draw_item(int x, int y, int c)     /* a roll of drawings, tied */
+{
+    gfx_box(x - 4, y - 4, 9, 4, c);
+    gfx_line(x - 1, y - 4, x - 1, y - 1, C_LCYAN);
+    gfx_line(x + 2, y - 4, x + 2, y - 1, C_LCYAN);
+}
+
+void pickups_draw(int camx, int camy, int frame)
+{
+    int i, x, y, bob = (frame >> 4) & 1;
+    const Pickup *p;
+    char buf[24];
+
+    for (i = 0; i < count; i++) {
+        p = &pickups[i];
+        if (p->taken)
+            continue;
+        x = p->x - camx;
+        y = p->y - camy - bob;
+        if (x < -40 || x > SCREEN_W + 4 || y < 0 || y > SCREEN_H + 20)
+            continue;
+        switch (p->kind) {
+        case PK_WEAPON:                         /* a case, with the gun on it */
+            gfx_box(x - 4, y - 5, 9, 5, C_WHITE);
+            gfx_line(x - 3, y - 7, x + 3, y - 7, C_YELLOW);
+            gfx_line(x - 3, y - 6, x - 2, y - 6, C_YELLOW);
+            sprintf(buf, "%s X%d", weapons[p->weapon].name, weapons[p->weapon].pickup);
+            callout(x, y - 4, buf, C_YELLOW);
+            break;
+        case PK_SHIELD:                         /* a plate, edge on, with its grip */
+            gfx_box(x - 1, y - 10, 3, 10, C_WHITE);
+            gfx_line(x + 2, y - 6, x + 3, y - 6, C_LCYAN);
+            gfx_line(x + 3, y - 6, x + 3, y - 4, C_LCYAN);
+            callout(x, y - 9, "+50 SHIELD", C_WHITE);
+            break;
+        case PK_HEALTH:                         /* a first-aid box */
+            gfx_box(x - 4, y - 7, 9, 7, C_WHITE);
+            gfx_rect(x - 1, y - 6, 3, 5, C_LRED);
+            gfx_rect(x - 3, y - 4, 7, 1, C_LRED);
+            callout(x, y - 6, "+35 HP", C_WHITE);
+            break;
+        case PK_ITEM:
+            draw_item(x, y, C_YELLOW);
+            callout(x, y - 4, level_info.item, C_YELLOW);
+            break;
+        }
+    }
+    if (carrying && player->active)             /* on your back */
+        draw_item(UNFIX(player->x) - camx - player->facing * 4, UNFIX(player->y) - camy - 2,
+                  C_YELLOW);
+}

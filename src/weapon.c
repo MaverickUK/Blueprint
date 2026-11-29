@@ -7,16 +7,20 @@
 #include "body.h"
 #include "weapon.h"
 #include "prop.h"
+#include "boss.h"
+#include "mission.h"
 
 /*  name           cool pel spread speed           var  dmg recoil proj         life knock shells len thick */
 const Weapon weapons[WEAPON_COUNT] = {
-    {"pistol",       16, 1,   8, FIX(7),            0,  12, 160, PROJ_BULLET,  60, 40, 1,  4, 2},
-    {"shotgun",      48, 8,  70, FIX(6),          300,   7, 650, PROJ_BULLET,  28, 50, 1,  6, 2},
-    {"machine gun",   5, 1,  28, FIX(7) + 128,      0,   6,  95, PROJ_BULLET,  50, 30, 1,  7, 2},
-    {"rockets",      55, 1,   0, FIX(3),            0, 160, 520, PROJ_ROCKET, 180,  0, 0,  7, 3},
-    {"flamer",        2, 1,  60, FIX(3) + 128,    128,   2,  22, PROJ_FLAME,   26,  0, 0,    6, 2},
-    {"grenades",     40, 1,   4, FIX(5),            0, 130, 300, PROJ_GRENADE,105,  0, 0,    6, 3},
+    {"pistol",       16, 1,   8, FIX(7),            0,  12, 160, PROJ_BULLET,  60, 40, 1,  4, 2,   0},
+    {"shotgun",      48, 8,  70, FIX(6),          300,   7, 650, PROJ_BULLET,  28, 50, 1,  6, 2,  10},
+    {"machine gun",   5, 1,  28, FIX(7) + 128,      0,   6,  95, PROJ_BULLET,  50, 30, 1,  7, 2, 100},
+    {"rockets",      55, 1,   0, FIX(3),            0, 160, 520, PROJ_ROCKET, 180,  0, 0,  7, 3,   5},
+    {"flamer",        2, 1,  60, FIX(3) + 128,    128,   2,  22, PROJ_FLAME,   26,  0, 0,    6, 2, 140},
+    {"grenades",     40, 1,   4, FIX(5),            0, 130, 300, PROJ_GRENADE,105,  0, 0,    6, 3,   5},
 };
+
+int player_ammo[WEAPON_COUNT];
 
 typedef struct {
     int x, y, vx, vy;           /* fixed point */
@@ -32,7 +36,7 @@ void projs_clear(void)
     count = 0;
 }
 
-static void spawn(int kind, int team, int x, int y, int vx, int vy, int life, int damage, int knock)
+void proj_spawn(int kind, int team, int x, int y, int vx, int vy, int life, int damage, int knock)
 {
     Proj *p;
 
@@ -49,10 +53,15 @@ static void spawn(int kind, int team, int x, int y, int vx, int vy, int life, in
 
 void weapon_fire(Body *b)
 {
-    const Weapon *w = &weapons[b->weapon];
-    int i, mx, my, s, speed, dx, dy, spread = w->spread;
+    const Weapon *w;
+    int i, mx, my, s, speed, dx, dy, spread;
     int px = -b->aim_y, py = b->aim_x;          /* at right angles to the aim */
     int one_arm = !(b->parts & PART_ARM_FRONT);
+
+    if (b == player && player_ammo[b->weapon] == 0)
+        b->weapon = W_PISTOL;                   /* dry: the pistol never is */
+    w = &weapons[b->weapon];
+    spread = w->spread;
 
     if (one_arm)
         spread = spread * 3 + 24;               /* fired from the hip by the other hand */
@@ -63,13 +72,18 @@ void weapon_fire(Body *b)
         speed = w->speed + rnd_pm(w->speed_var);
         dx = b->aim_x + px * s / 256;
         dy = b->aim_y + py * s / 256;
-        spawn(w->proj, b->team, mx, my, dx * speed / 256, dy * speed / 256, w->life,
+        proj_spawn(w->proj, b->team, mx, my, dx * speed / 256, dy * speed / 256, w->life,
               w->damage, w->knock);
     }
     /* Recoil: the shooter is pushed back along the line of fire. */
     b->vx -= b->aim_x * w->recoil / 256;
     b->vy -= b->aim_y * w->recoil / 256;
     b->cooldown = one_arm ? w->cooldown * 2 : w->cooldown;
+    if (b == player) {
+        stats.shots++;
+        if (player_ammo[b->weapon] > 0 && --player_ammo[b->weapon] == 0)
+            b->weapon = W_PISTOL;
+    }
 
     if (w->proj == PROJ_BULLET) {
         fx_flash(mx, my, 2 + w->pellets / 3, 2);
@@ -192,7 +206,8 @@ static int update_grenade(Proj *p)
     b = body_at(p->x, p->y, p->team);
     if (b == 0)
         b = body_shield_at(p->x, p->y, p->team);    /* goes off against a shield too */
-    if (b != 0 || --p->life <= 0) {
+    if (b != 0 || --p->life <= 0
+            || (p->team == TEAM_PLAYER && boss_part_at(UNFIX(p->x), UNFIX(p->y)) >= 0)) {
         fx_explode(p->x, p->y, GRENADE_RADIUS, p->damage, FIX(4), 32);
         return 0;
     }
@@ -242,7 +257,14 @@ static int update_one(Proj *p)
         }
         b = body_at(p->x, p->y, p->team);
         if (b != 0) {
+            if (p->team == TEAM_PLAYER)
+                stats.hits++;
             hit_body(p, b);
+            return 0;
+        }
+        if (p->team == TEAM_PLAYER && (n = boss_part_at(px, py)) >= 0) {
+            stats.hits++;
+            boss_hit(n, p->kind, p->damage, p->x, p->y, sx, sy);
             return 0;
         }
         n = prop_at(px, py);

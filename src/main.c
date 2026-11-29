@@ -1,7 +1,9 @@
 /* main.c: the command line and the main loop.
  *
  *   BLUEPRT                       the level register: choose a level, Esc to come back
- *   BLUEPRT /LEVEL=FILE.TXT       play that level (Esc quits)
+ *   BLUEPRT /LEVEL=FILE.TXT       play that level (Esc quits), in free play
+ *   BLUEPRT /LEVEL=F /MISSION=n   ... with mission n (mission.h): 1 clear the sheet, 2 against
+ *                                 the clock, 3 reach, 4 retrieve
  *   BLUEPRT /MENU /DUMP=F.BIN     draw the register, and write the screen to F.BIN
  *   BLUEPRT /DEMO=n /DUMP=F.BIN   play scripted scene n, then write the screen to F.BIN
  *   BLUEPRT /LEVEL=F /TOUR=T.TXT /RECORD=R.BIN   play a scripted tour (tour.h) of level F,
@@ -26,6 +28,8 @@
 #include "tour.h"
 #include "world.h"
 #include "body.h"
+#include "boss.h"
+#include "mission.h"
 #include "version.h"
 
 #define MAX_TICKS_A_FRAME 4
@@ -70,7 +74,7 @@ static unsigned long play(int from_menu)
 {
     Input in;
     unsigned long first = plat_ticks(), last = first, now, n, i;
-    int in_menu = from_menu, choice;
+    int in_menu = from_menu, choice, current = -1;
 
     if (trace)
         plat_trace = trace_step;
@@ -93,8 +97,14 @@ static unsigned long play(int from_menu)
                 choice = menu_tick(&in);
                 if (choice == MENU_QUIT)
                     return now - first;
-                if (choice >= 0 && game_init(menu_file(choice)))
-                    in_menu = 0;
+                if (choice >= 0) {
+                    mission_set(menu_mode());
+                    rnd_seed((unsigned)plat_ticks());   /* a different game each time */
+                    if (game_init(menu_file(choice))) {
+                        in_menu = 0;
+                        current = choice;
+                    }
+                }
                 continue;
             }
             if (in.quit) {
@@ -106,6 +116,18 @@ static unsigned long play(int from_menu)
             }
             TRACE("tick");
             game_tick(&in);
+            if (game_next()) {                  /* approved: on to the next sheet */
+                choice = from_menu ? menu_next(current) : -1;
+                rnd_seed((unsigned)plat_ticks());
+                if (choice >= 0 && game_init(menu_file(choice))) {
+                    current = choice;
+                } else if (from_menu) {
+                    in_menu = 1;                /* that was the last: the register */
+                    menu_start();
+                } else {
+                    return now - first;
+                }
+            }
         }
         TRACE("render");
         if (in_menu)
@@ -142,6 +164,7 @@ static int run_tour(const char *path, const char *record)
     Input in;
     FILE *out = 0;
     int t, i, left;
+    char status[48];
 
     if (!tour_load(path)) {
         printf("Can't read the tour %s\n", path);
@@ -154,9 +177,12 @@ static int run_tour(const char *path, const char *record)
         if (t % TICK_HZ == 0) {
             for (i = 1, left = 0; i < MAX_BODIES; i++)
                 left += bodies[i].active && bodies[i].team != player->team;
-            printf("%3ds  tile %3d,%2d  hp %3d  %s  enemies %d\n", t / TICK_HZ,
+            printf("%3ds  tile %3d,%2d  hp %3d  %s  enemies %d", t / TICK_HZ,
                    UNFIX(player->x) / TILE, UNFIX(player->y) / TILE, player->hp,
                    player->active ? "     " : "DEAD ", left);
+            if (boss_status(status))
+                printf("  %s", status);
+            printf("\n");
         }
         if (t % 2 == 0) {
             game_render();
@@ -232,6 +258,8 @@ int main(int argc, char **argv)
             bench = 1;
         else if (arg_is(argv[i], "NOVSYNC", 0))
             plat_vsync = 0;
+        else if (arg_is(argv[i], "MISSION", &v))
+            mission_set(atoi(v));
         else if (arg_is(argv[i], "MENU", 0))
             menu = 1;
         else if (arg_is(argv[i], "TRACE", 0))
@@ -240,6 +268,7 @@ int main(int argc, char **argv)
             printf("Blueprint " BLUEPRINT_VERSION "\n\n"
                    "  BLUEPRT                      choose a level, and play\n"
                    "  BLUEPRT /LEVEL=FILE.TXT      play that level\n"
+                   "  BLUEPRT ... /MISSION=n       as mission n: 1 clear, 2 clock, 3 reach, 4 retrieve\n"
                    "  BLUEPRT /DEMO=n /DUMP=F.BIN  play scripted scene n (0-%d), write the screen\n"
                    "  BLUEPRT /BENCH [/NOVSYNC]    time the busiest scenes\n", DEMO_COUNT - 1);
             return 1;

@@ -62,7 +62,8 @@ enum { DMG_BULLET, DMG_BLAST, DMG_FIRE };
 #define GAS_IGNITE 6        /* gas at least this dense catches fire */
 #define GAS_BLAST  40       /* and at least this dense explodes when it does */
 
-typedef struct { char kind; int tx, ty; } Spawn;    /* 'P' player, 'g' grunt, 'b' brute */
+typedef struct { char kind; int tx, ty; } Spawn;    /* 'P' player, 'g' grunt, 'b' brute, 'T' the walker, TW-1,
+                                                     * '2'-'6' a weapon, '+' health, '=' shield (pickup.h) */
 #define MAX_SPAWNS 64
 extern Spawn spawns[MAX_SPAWNS];
 extern int spawn_count;
@@ -73,6 +74,11 @@ typedef struct {
     char title[20], number[16], sheet[16], scale[16], rev[8], date[16];
     int ruler;                      /* pixels in one unit of the scale bar; 0: no bar */
     char unit[8];                   /* that unit, such as M */
+    /* For the missions (mission.h): "@REACH x y THE ROOF" is a place to get to, "@ITEM x y
+     * HARD DRIVE" a thing to fetch and bring back to the start, "@CLOCK 240" the seconds
+     * allowed against the clock. x 0 means there's none (the edges are always bedrock). */
+    int reach_x, reach_y, item_x, item_y, clock;
+    char reach[16], item[16];
 } LevelInfo;
 extern LevelInfo level_info;
 
