@@ -10,6 +10,7 @@
  *                                 writing every other frame to R.BIN: 35 a second, for a video
  *   BLUEPRT /BENCH                time the logic and the drawing on the busiest scenes
  *   BLUEPRT /BENCH /NOVSYNC       the same without waiting for the screen: the raw speed
+ *   ... /NOSCROLL                 no hardware scrolling, even on a 256 KB EGA or a VGA
  *   ... /CHECKCELLS               check every frame marked all it drew (screen.h), for the
  *                                 scenes and tours: says how many cells weren't
  *   BLUEPRT /BENCH=n              time scripted scene n alone
@@ -42,7 +43,7 @@
 #include "screen.h"
 
 #define MAX_TICKS_A_FRAME 4
-#define BENCH_SCENES 8
+#define BENCH_SCENES 9
 
 static int arg_is(const char *arg, const char *name, const char **value)
 {
@@ -283,7 +284,7 @@ int main(int argc, char **argv)
     Bench results[BENCH_SCENES];
     /* Level 1 (the start, gas burning, the door), the office block, the jumbo, the rig, the
      * walker and the factory. */
-    static int bench_demos[BENCH_SCENES] = {0, 6, 7, 20, 27, 31, 32, 33};
+    static int bench_demos[BENCH_SCENES] = {0, 6, 7, 20, 27, 31, 32, 33, 15};  /* 15: moving */
 
     for (i = 1; i < argc; i++) {
         if (arg_is(argv[i], "LEVEL", &v))
@@ -310,6 +311,8 @@ int main(int argc, char **argv)
             screen_check = 1;
         else if (arg_is(argv[i], "FULL", 0))
             plat_full = 1;                      /* the whole frame to the EGA, every frame */
+        else if (arg_is(argv[i], "NOSCROLL", 0))
+            plat_noscroll = 1;                  /* no hardware scrolling, to compare */
         else if (arg_is(argv[i], "MISSION", &v))
             mission_set(atoi(v));
         else if (arg_is(argv[i], "MENU", 0))
@@ -386,6 +389,8 @@ int main(int argc, char **argv)
     if (played > 0)
         printf("Blueprint: played for %lu seconds; sound: %s.\n", played / TICK_HZ,
                sound_device_names[sound_device()]);
+    if (bench)
+        printf("Blueprint %s; video: %s\n", BLUEPRINT_VERSION, plat_video());
     for (i = 0; i < bench; i++)
         print_bench(&results[i]);
     if (screen_check) {

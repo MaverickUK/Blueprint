@@ -8,10 +8,12 @@
 ;
 ;   to_planes(fb in esi, planes in edi, pairs in ebx, pixels in ecx)
 ;
-; fb: that many pixels (a multiple of 8); planes: 4 x 8,000 bytes, one after another, edi
+; fb: that many pixels (a multiple of 8); planes: 4 x 8,400 bytes, one after another, edi
 ; pointing at the first byte to write in plane 0; pairs: 4,096 longs. So it can do a whole
 ; frame, or a strip of one. Changes eax, ecx, edx, esi, edi (see the #pragma aux in
 ; plat_dos.c).
+
+PLANE_STRIDE    equ     8400            ; planes[] in plat_dos.c: 42 bytes a line x 200
 
         .386
         .model  flat
@@ -39,10 +41,10 @@ next:
         or      edx, ecx
         or      edx, eax                ; the four plane bytes, plane 0 lowest
         mov     [edi], dl
-        mov     [edi+8000], dh
+        mov     [edi+PLANE_STRIDE], dh
         shr     edx, 16
-        mov     [edi+16000], dl
-        mov     [edi+24000], dh
+        mov     [edi+PLANE_STRIDE*2], dl
+        mov     [edi+PLANE_STRIDE*3], dh
         add     esi, 8
         inc     edi
         cmp     esi, [esp]

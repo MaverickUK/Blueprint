@@ -14,6 +14,7 @@
 
 int plat_vsync = 1;
 int plat_full;
+int plat_noscroll;
 void (*plat_trace)(const char *step);
 
 int plat_init(void)
@@ -93,6 +94,11 @@ void plat_shutdown(void)
 unsigned long plat_ticks(void)
 {
     return (unsigned long)((double)clock() * TICK_HZ / CLOCKS_PER_SEC);
+}
+
+const char *plat_video(void)
+{
+    return "none (host)";
 }
 
 unsigned long plat_clock(void)

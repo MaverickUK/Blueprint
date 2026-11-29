@@ -200,6 +200,8 @@ Smears and ghosts are the typical bugs, so:
 
 ### Steps
 
+*Step 3, hardware scrolling, is in 0.18.0-alpha.2 (design.md, "Hardware scrolling"): 42-byte lines, an origin per page that moves with the camera, pel panning, and only what's new or drawn on sent. Relocating is a whole frame from the middle of the page's third; shake is just the camera moving; the HUD is sent because it differs from the old frame shifted. Still to do from step 4: crawling without a whole frame, and recording the sheet's changes in the world rather than on the screen, so a tile breaking while the camera moves doesn't cost a whole frame.*
+
 *Steps 1 and 2 are in 0.18.0-alpha.1, on the `perf/keen-scrolling` branch, with two changes from the plan below. Cells are marked by the drawing calls themselves (`gfx.c`), not by each thing that moves, so marking can't be forgotten; `/CHECKCELLS` checks it. And marking alone sent too much: the HUD, labels and dimension lines are drawn again in the same place every frame. So the marks only say which cells can differ, and those are compared with what the page shows; only the cells that differ are sent. In 86Box (386DX-33, IBM EGA) it's about even with 0.17.3 with still cameras (−7% to +11% a frame): it's the ground for step 3, where the gain is.*
 
 Each step leaves the game working and the screenshots matching:

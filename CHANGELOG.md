@@ -2,6 +2,25 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.18.0-alpha.2] - 2026-11-29
+
+Hardware scrolling, on the `perf/keen-scrolling` branch: with the camera moving, only what's new is sent to the EGA.
+
+### Added
+
+- **Hardware scrolling** on an EGA with 256 KB, or any VGA (design.md, "Hardware scrolling"). Lines of video memory are 42 bytes (the CRT controller's Offset register); each page has an origin that moves with the camera, a line or a byte at a time, and the pel panning shifts the picture the last 0-7 pixels. When the camera moves, only the new lines, the edge bytes, and the cells drawn on that differ from the old frame where that part of the world was are sent. Each page has a third of video memory to wander in; at its end, or after a jump, the frame is sent whole from the middle again.
+- `BLUEPRT /NOSCROLL` sends frames without it, on any card. `BLUEPRT /BENCH` says which it used, and times a ninth scene, the jetpack climb, with the camera moving.
+
+### Changed
+
+- The frame buffers have 8 bytes spare at each end, and `planes.asm` writes planes 8,400 bytes apart (42 x 200).
+- Choosing the cells to send is cheaper: the cell compare is written out with no loop or call, and runs are built from the cells in one pass.
+
+### Measured
+
+- 86Box, 386DX-33 with an IBM EGA, against 0.17.3: the jetpack climb, camera moving, 48.5 ms a frame to 39.8 (20 to 25 fps): converting 9.4 to 2.4 ms, sending 15.2 to 4.7. The still scenes from 4% faster (level 1's start) to 10% slower (gas burning): choosing the cells costs more than the comparison it replaced.
+- DOS frames read back from the EGA match the host's in all 35 scenes, and at 24 moments in the middle of scenes where the camera moves. Watched in DOSBox-X through level 2's tour, without a glitch.
+
 ## [0.18.0-alpha.1] - 2026-11-29
 
 The first step towards Keen-style hardware scrolling, on the `perf/keen-scrolling` branch: frames are drawn and sent a cell at a time.

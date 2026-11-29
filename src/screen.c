@@ -4,7 +4,7 @@
 #include "gfx.h"
 #include "screen.h"
 
-unsigned char screen_buffers[SCREEN_FRAMES][SCREEN_W * SCREEN_H];
+unsigned char screen_buffers[SCREEN_FRAMES][SCREEN_PAD + SCREEN_W * SCREEN_H + SCREEN_PAD];
 ScreenFrame screen_frames[SCREEN_FRAMES];
 int screen_current;
 unsigned char screen_restore[CELLS];
@@ -58,7 +58,7 @@ int screen_begin(int camx, int camy)
 
     screen_current = (screen_current + 1) % SCREEN_FRAMES;
     f = &screen_frames[screen_current];
-    f->fb = screen_buffers[screen_current];
+    f->fb = screen_buffers[screen_current] + SCREEN_PAD;
     gfx_fb = f->fb;
     same = f->valid && f->camx == camx && f->camy == camy;
     if (same) {                                 /* what it showed over the sheet, and where */
@@ -113,7 +113,7 @@ int screen_frame_of(const unsigned char *fb)
     int j;
 
     for (j = 0; j < SCREEN_FRAMES; j++)
-        if (fb == screen_buffers[j])
+        if (fb == screen_buffers[j] + SCREEN_PAD)
             return j;
     return -1;
 }

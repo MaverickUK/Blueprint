@@ -38,7 +38,11 @@ typedef struct {
     unsigned char owed[CELLS];
 } ScreenFrame;
 
-extern unsigned char screen_buffers[SCREEN_FRAMES][SCREEN_W * SCREEN_H];
+/* The buffers, with SCREEN_PAD bytes spare before and after: with the camera between two
+ * bytes of the EGA's (hardware scrolling, plat_dos.c), a run is converted from up to 7
+ * pixels before a line's start, or after its end, into the part pel panning hides. */
+#define SCREEN_PAD 8
+extern unsigned char screen_buffers[SCREEN_FRAMES][SCREEN_PAD + SCREEN_W * SCREEN_H + SCREEN_PAD];
 extern ScreenFrame screen_frames[SCREEN_FRAMES];
 extern int screen_current;                  /* the frame being drawn: gfx_fb is its fb */
 
