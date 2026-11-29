@@ -328,6 +328,7 @@ void plat_input(Input *in)
     in->quit = pressed(K_ESC);
     in->up = pressed(K_W) || pressed(K_UP);
     in->down = pressed(K_S) || pressed(K_DOWN);
+    in->crouch = held(K_S) || held(K_DOWN);
     in->enter = pressed(K_ENTER) || pressed(K_SPACE);
     if (have_mouse) {
         mouse_call(3, 0, 0, &buttons, &x, &y);

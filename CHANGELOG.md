@@ -2,6 +2,23 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.15.0] - 2026-11-29
+
+Ducking, for you and the grunts; and gas that chokes.
+
+### Added
+
+- Ducking: hold S or Down.
+  - **Lower:** you're 14 pixels tall instead of 22, at a slow walk.
+  - **Under things:** you can crawl under anything two tiles up, such as the block on the yacht's bridge. Underneath, you stay down, and can't jump, until you're out.
+  - **Hidden:** right up against a wall a tile high, enemies can't see you or hit you, and you can't shoot over it either.
+  - **Shown:** it's drawn as a squat.
+  - **Tuning:** a new *crouch* speed column in `kinds[]`.
+  - **Tours:** a D key, to duck.
+- Grunts take cover. Fighting you with a low wall just ahead, a grunt ducks behind it, comes up to shoot, then ducks again. Hit, it ducks at once. Its timings are new *cover down* and *cover up* columns in `kinds[]`. Brutes still charge.
+- Gas chokes. With your head in gas you lose health, faster the denser it is: about 15–20 from a holed canister you're standing by. It's the same for enemies.
+- Gas going up kills whoever is in it, the player too.
+
 ## [0.14.0] - 2026-11-29
 
 ### Added

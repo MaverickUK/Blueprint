@@ -119,6 +119,8 @@ When a tile is removed, the reaches are worked out again over the whole map (a b
 
 - A burning wooden tile throws flames and smoke, loses a hit point now and then (about 4 seconds to burn through), and lights the wood next to it: upwards most readily, down least. Burnt through, it leaves flames in the air for a moment.
 - Gas spreads into the air around it, upwards a little faster, and slowly thins away. Fire particles, flames, the flamer and explosions light it. Burning gas flashes through the cloud cell by cell; where it was dense (40 or more) it explodes, damaging walls and throwing bodies, up to 3 blasts a sweep.
+- Gas chokes. A body with its head in gas at least `GAS_CHOKE` (4) dense loses 1 + density / `GAS_CHOKE_PER` (12) hit points every `GAS_CHOKE_EVERY` (10) ticks: from 7 to over 30 a second. A holed canister in the open thins out in about two seconds and costs someone standing by it 15 to 20. In a closed room it lingers, and kills.
+- Anyone in a cell of gas when it explodes takes `GAS_KILL` (200) damage there and then, the player too: no surviving it. Bodies outside the cloud only get the blast.
 - Bodies standing in or against fire catch fire: they burn for a while, take damage, and (enemies) run about.
 
 ## The level register
@@ -206,13 +208,19 @@ The player and the enemies are the same thing, a `Body`: a 6x22 box for physics,
 
 Each kind's movement is a row of `kinds[]` in [body.c](../src/body.c):
 
-| | speed | jump | skid | jet | jet rise | shield |
-|---|---|---|---|---|---|---|
-| player | 410 (1.6 px/tick) | 922 | 36 | 100 | 448 (1.75 px/tick) | 100 |
-| grunt | 180 | 800 | 0 | 0 | 0 | 0 |
-| brute | 140 | 700 | 0 | 0 | 0 | 0 |
+| | speed | jump | skid | jet | jet rise | shield | crouch | cover down, up |
+|---|---|---|---|---|---|---|---|---|
+| player | 410 (1.6 px/tick) | 922 | 36 | 100 | 448 (1.75 px/tick) | 100 | 160 (0.6 px/tick) | |
+| grunt | 180 | 800 | 0 | 0 | 0 | 0 | 100 | 80, 50 ticks |
+| brute | 140 | 700 | 0 | 0 | 0 | 0 | 0 | 0, 0 |
 
 **The shield.** Hold the right mouse button (or Left Shift) and it comes up: a plate in front of you, the way you face, from the top of your head to your knees, drawn edge on with the arm that holds it. Behind it you can't fire (the gun's put away, and the aim line goes), and you walk at half speed. It stops whatever reaches it from the front: a bullet or a flame loses its damage from the shield's strength, and pushes you back half as hard as it would have; a rocket or a grenade goes off against it, and a blast from in front is taken by the shield, damage and all. From behind, everything gets through. Its strength is a bar on the right of the HUD; hit, it flashes red, and with a third left it's drawn dashed. At none it breaks, in a burst of pieces, and can't be raised again: it doesn't recharge (yet). For a projectile stepping 3 pixels at a time not to slip through, the plate counts as 5 pixels deep (`body_shield_at`).
+
+**Ducking.** Hold S or Down on the ground and you duck: the top of what can be hit comes down 8 pixels (`CROUCH_DROP`), so you're 14 tall, and the shoulder comes down with it. You aim from the shoulder, and enemies look for it and aim at it. Your feet stay where they are, and the box you move with is shorter too, so you can crawl under anything two tiles up or more, such as the block on the yacht's bridge. Ducked, you walk at *crouch* at most. A jump stands you up, if there's room: under something low you stay down, and can't jump, until you're out from under it.
+- *Behind a wall a tile high,* right up against it, your shoulder is below its top: enemies can't see you, so they stop shooting once they've lost you, and you can't shoot over it either. Stand to shoot, duck again.
+- *Further back,* an enemy taller than you sees over the wall to your lowered shoulder, as it would.
+
+It's drawn as a deep squat, the knees up by the hips, the body shortened. Brutes (*crouch* 0) don't duck; grunts duck behind cover (below).
 
 **The jetpack.** Press jump again in the air (a double tap, or a single press after walking off a ledge) and it lights; it burns while jump is held, and goes out when you let go or land. It pushes up by *jet* a tick, against gravity's 46, so it climbs at up to *jet rise*; it doesn't slow a faster rise, so lighting it early in a jump keeps the jump's speed. Its flame is short-lived fire particles, so it lights gas you fly through, but doesn't reach the floor to set the wood you stand on alight. There's no fuel yet: it's a column to add to the table. Only a new press of jump lights it: a key held down repeats its press about ten times a second (the keyboard's *typematic* repeat), and the keyboard handler ignores the repeats.
 
@@ -227,6 +235,8 @@ A bullet that hits a body hurts it and pushes it. If the body can lose parts (en
 A body that dies bursts apart: every part left on it, and its gun, becomes its own gib, thrown up and out the way it was hit at up to 3 px/tick (4 from a blast). That spreads them across a room, so the exploded view has room to number them. Gibs vanish after 5 or 6 seconds, flickering for the last half second. Each gib remembers which body it came off and its number, for the exploded view.
 
 Enemies patrol, turning at walls and edges, and look for you every 8 ticks along a line of sight (walls and glass block it). Once they see you they wait for their reaction time, then shoot. Brutes come at you; grunts stand. On fire, they run about.
+
+**Enemies in cover.** A grunt fighting you with low cover just ahead of it (a wall one tile high with air above, within 3 tiles the way it faces, so a shot that knocks it back doesn't lose it the wall) uses it. It ducks for *cover down* ticks (and up to half as many again), then stands for *cover up* ticks (and up to half again) to shoot, and repeats. Hit while standing, it ducks at once. Ducked, it doesn't shoot. Brutes (0) don't take cover; they come at you. Against a grunt behind a low wall, the pistol takes about five seconds, against one in the open less than one: you time your shots for when it comes up.
 
 ## The boss: the walker
 

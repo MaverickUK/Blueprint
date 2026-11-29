@@ -8,6 +8,7 @@
 |---|---|
 | A / D or ← → | walk |
 | W, ↑ or Space | jump (let go early for a lower jump) |
+| S or ↓ | duck, while held: behind low cover, out of sight |
 | jump again in the air | jetpack, while held |
 | mouse | aim |
 | left button or Ctrl | fire |
@@ -20,6 +21,10 @@
 Every shot pushes you back, so each weapon handles differently:
 - *The shotgun* fired at the floor lifts you.
 - *A rocket* at your feet is a jump. It costs you a quarter of the damage it does to anyone else.
+
+**Gas** from a holed canister chokes whoever's in it, you too: it drains your health while your head is in it. Lit, it explodes, and anyone in it dies. Grunts **take cover** behind low walls: they duck, and come up to shoot.
+
+**Ducking** lowers you from 22 pixels tall to 14, and you walk slowly. Behind a wall a tile high, right up against it, enemies can't see you or hit you, and you can't shoot over it either: stand up to shoot, and duck again. Ducked, you can crawl under anything two tiles up, such as the block on the yacht's bridge. A jump stands you up, once you're out from under it.
 
 Your aim is a dashed line, labelled with what it will hit and how much is left of it. For grenades it's the arc the shell will fly.
 

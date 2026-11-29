@@ -11,6 +11,7 @@ typedef struct {
     int left, right, jump, fire;   /* held: 1 or 0 */
     int jump_hit;                  /* jump pressed this tick (a new press, not a repeat) */
     int shield;                    /* held: 1 or 0 */
+    int crouch;                    /* held: duck */
     int weapon;                    /* 1..WEAPON_COUNT pressed this tick, else 0 */
     int mouse_x, mouse_y;          /* screen pixels: 0..319, 0..199 */
     int have_mouse;

@@ -155,6 +155,7 @@ static void control_player(const Input *in)
     player->want_jump = in->jump;
     player->want_jump_hit = in->jump_hit;
     player->want_shield = in->shield;
+    player->want_crouch = in->crouch;
     player->want_fire = in->fire;
     if (in->weapon >= 1 && in->weapon <= WEAPON_COUNT && player_ammo[in->weapon - 1] != 0)
         player->weapon = in->weapon - 1;

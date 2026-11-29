@@ -8,6 +8,7 @@
 #include "world.h"
 #include "mission.h"
 #include "sound.h"
+#include "body.h"
 #include "particle.h"
 #include "gib.h"
 #include "fx.h"
@@ -995,6 +996,15 @@ void world_add_gas(int tx, int ty, int amount)
     activate(tx, ty);
 }
 
+int world_gas_px(int px, int py)
+{
+    int tx = px >> 3, ty = py >> 3;
+
+    if (tx < 0 || ty < 0 || tx >= world_w || ty >= world_h)
+        return 0;
+    return world[ty][tx].gas;
+}
+
 int world_fire_px(int px, int py)
 {
     int tx = px >> 3, ty = py >> 3;
@@ -1058,6 +1068,7 @@ static int burn_air(int tx, int ty, Cell *c, int blasts_left)
     if (c->gas >= GAS_BLAST && blasts_left > 0) {
         fx_explode(FIX(tx * TILE + 4), FIX(ty * TILE + 4), 14, 30, FIX(3), 6);
         sound_play(SND_GAS, tx * TILE + 4, ty * TILE + 4);
+        bodies_in_blast(tx * TILE, ty * TILE, TILE, GAS_KILL);     /* in it: no surviving that */
         blew = 1;
     }
     if (c->gas > 0) {                           /* the gas burns up all at once */

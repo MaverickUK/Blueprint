@@ -166,7 +166,7 @@ static void draw_aim(int camx, int camy)
             }
             for (i = 0; i < nearby_count; i++) {
                 b = nearby[i];
-                if (ABS(px - UNFIX(b->x)) <= BODY_HW && ABS(py - UNFIX(b->y)) <= BODY_HH) {
+                if (ABS(px - UNFIX(b->x)) <= BODY_HW && py >= UNFIX(BODY_TOP(b)) && py <= UNFIX(b->y) + BODY_HH) {
                     hit = 2;
                     break;
                 }
@@ -189,7 +189,7 @@ static void draw_aim(int camx, int camy)
             }
             for (i = 0; i < nearby_count; i++) {
                 b = nearby[i];
-                if (ABS(px - UNFIX(b->x)) <= BODY_HW && ABS(py - UNFIX(b->y)) <= BODY_HH) {
+                if (ABS(px - UNFIX(b->x)) <= BODY_HW && py >= UNFIX(BODY_TOP(b)) && py <= UNFIX(b->y) + BODY_HH) {
                     hit = 2;
                     break;
                 }

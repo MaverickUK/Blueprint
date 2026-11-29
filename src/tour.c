@@ -99,6 +99,7 @@ int tour_input(Input *in)
         case 'J': in->jump = 1; in->jump_hit = first; break;
         case 'F': in->fire = 1; break;
         case 'S': in->shield = 1; break;
+        case 'D': in->crouch = 1; break;
         default:
             if (*k >= '1' && *k <= '6' && first)
                 in->weapon = *k - '0';

@@ -31,12 +31,19 @@ typedef struct {
     int sight;                  /* pixels it can see */
     int reaction;               /* ticks from seeing you to shooting */
     int aim_error;              /* out of 256 */
+    int crouch;                 /* fastest walk ducking, fixed px/tick; 0: it can't duck */
+    int cover_down, cover_up;   /* behind low cover, fighting: ticks ducked, then up to shoot */
 } Kind;
 
 extern const Kind kinds[KIND_COUNT];
 
 #define BODY_HW 3               /* the box: 6 by 22 pixels */
 #define BODY_HH 11
+/* Ducking lowers the top of what can be hit (and the shoulder, where it aims from and is
+ * aimed at) by this many pixels: 14 tall, under the top of two tiles of cover. The box it
+ * moves with, and its feet, stay where they are. */
+#define CROUCH_DROP 8
+#define BODY_TOP(b) ((b)->y - FIX(BODY_HH) + ((b)->crouch ? FIX(CROUCH_DROP) : 0))
 
 typedef struct Body {
     int active;
@@ -52,6 +59,7 @@ typedef struct Body {
     int shield;                 /* what's left of its shield's strength */
     int shielding;              /* the shield is up: in front, the way it faces */
     int shield_hit;             /* ticks to flash, hit */
+    int crouch;                 /* ducking, on the ground */
     int facing;                 /* -1 left, 1 right */
     int aim_x, aim_y;           /* unit vector * 256 */
     int weapon, cooldown;
@@ -60,12 +68,15 @@ typedef struct Body {
     int walk;                   /* walk cycle, a byte angle */
     int hurt;                   /* ticks to flash white */
     int ai_state, ai_timer, ai_seen, ai_wait;
+    int ai_ducked, ai_cover;    /* behind cover: ducked now, and ticks until it changes */
+    int choke;                  /* ticks with its head in gas: every GAS_CHOKE_EVERY, it hurts */
     int serial;                 /* unique to this spawning: its gibs carry it */
     int lost;                   /* parts lost so far: their numbers in the exploded view */
     /* What it wants to do this tick: set by the player's input or the AI. */
     int want_move, want_jump, want_fire;
     int want_jump_hit;          /* jump newly pressed: in the air, it lights the jetpack */
     int want_shield;
+    int want_crouch;
 } Body;
 
 #define MAX_BODIES 48
@@ -77,6 +88,9 @@ Body *body_spawn(int kind, int x, int y);       /* x, y the centre, fixed point 
 /* A hit at (hx, hy), fixed point, pushing (ivx, ivy) fixed px/tick. */
 void  body_hit(Body *b, int dmg, int hx, int hy, int ivx, int ivy, int kind);
 void  bodies_blast(int x, int y, int radius, int damage, int force);
+/* Every body touching the square (x, y) to (x + size, y + size), pixels, takes damage
+ * there and then: in exploding gas. */
+void  bodies_in_blast(int x, int y, int size, int damage);
 Body *body_at(int x, int y, int not_team);      /* who's at (x, y) fixed; not_team -1: anyone */
 void  bodies_update(void);
 void  bodies_draw(int camx, int camy, int frame);
@@ -85,7 +99,7 @@ Body *body_shield_at(int x, int y, int not_team);
 /* The shield takes a hit of dmg, pushing it (ivx, ivy). */
 void  body_shield_hit(Body *b, int dmg, int ivx, int ivy);
 
-/* Where its gun is held from (the shoulder), fixed point. */
-#define SHOULDER_Y(b) ((b)->y - FIX(4))
+/* Where its gun is held from (the shoulder), fixed point: lower, ducking. */
+#define SHOULDER_Y(b) ((b)->y - FIX(4) + ((b)->crouch ? FIX(CROUCH_DROP) : 0))
 
 #endif

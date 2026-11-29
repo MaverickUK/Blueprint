@@ -13,9 +13,9 @@
 
 /*  name      hp  weapon       speed  jump skid  jet rise shield ink        sight react error */
 const Kind kinds[KIND_COUNT] = {
-    {"player", 100, W_PISTOL,    410,  922,  36, 100, 448, 100, C_WHITE,        0,   0,  0},
-    {"grunt",   30, W_PISTOL,    180,  800,   0,   0,   0,   0, C_LCYAN,      150,  35, 30},
-    {"brute",   80, W_SHOTGUN,   140,  700,   0,   0,   0,   0, C_LMAGENTA,   120,  50, 20},
+    {"player", 100, W_PISTOL,    410,  922,  36, 100, 448, 100, C_WHITE,        0,   0,  0, 160,  0,  0},
+    {"grunt",   30, W_PISTOL,    180,  800,   0,   0,   0,   0, C_LCYAN,      150,  35, 30, 100, 80, 50},
+    {"brute",   80, W_SHOTGUN,   140,  700,   0,   0,   0,   0, C_LMAGENTA,   120,  50, 20,   0,  0,  0},
 };
 
 static int next_serial;         /* every body spawned gets its own number */
@@ -96,7 +96,7 @@ Body *body_at(int x, int y, int not_team)
             continue;
         bx = UNFIX(b->x);
         by = UNFIX(b->y);
-        if (px >= bx - BODY_HW && px < bx + BODY_HW && py >= by - BODY_HH && py < by + BODY_HH)
+        if (px >= bx - BODY_HW && px < bx + BODY_HW && py >= UNFIX(BODY_TOP(b)) && py < by + BODY_HH)
             return b;
     }
     return 0;
@@ -123,7 +123,7 @@ Body *body_shield_at(int x, int y, int not_team)
             continue;
         dx = (UNFIX(x) - UNFIX(b->x)) * b->facing;
         dy = UNFIX(y) - UNFIX(b->y);
-        if (dx >= SHIELD_NEAR && dx <= SHIELD_FAR && dy >= -BODY_HH && dy <= 5)
+        if (dx >= SHIELD_NEAR && dx <= SHIELD_FAR && UNFIX(y) >= UNFIX(BODY_TOP(b)) && dy <= 5)
             return b;
     }
     return 0;
@@ -260,7 +260,8 @@ void body_hit(Body *b, int dmg, int hx, int hy, int ivx, int ivy, int kind)
     /* Enemies come apart easily; you only at critical health. */
     can_lose = b->team != TEAM_PLAYER || b->hp <= b->maxhp / 4;
     if (can_lose && kind == DMG_BULLET) {
-        ly = UNFIX(hy - b->y) + BODY_HH;        /* 0 at the top of the head, 21 at the feet */
+        /* 0 at the top of the head, 21 at the feet (ducking, squeezed into 14) */
+        ly = UNFIX(hy - BODY_TOP(b)) * (BODY_HH * 2) / (BODY_HH * 2 - (b->crouch ? CROUCH_DROP : 0));
         if (ly < 6)
             part = PART_HEAD;
         else if (ly < 13)
@@ -280,6 +281,23 @@ void body_hit(Body *b, int dmg, int hx, int hy, int ivx, int ivy, int kind)
         b->hp = 0;
     if (b->hp <= 0)
         kill(b, ivx, ivy, kind == DMG_BLAST);
+}
+
+void bodies_in_blast(int x, int y, int size, int damage)
+{
+    int i, bx, by;
+    Body *b;
+
+    for (i = 0; i < MAX_BODIES; i++) {
+        b = &bodies[i];
+        if (!b->active)
+            continue;
+        bx = UNFIX(b->x);
+        by = UNFIX(b->y);
+        if (bx + BODY_HW > x && bx - BODY_HW < x + size
+                && by + BODY_HH > y && UNFIX(BODY_TOP(b)) < y + size)
+            body_hit(b, damage, b->x, b->y, 0, -FIX(2), DMG_BLAST);
+    }
 }
 
 void bodies_blast(int x, int y, int radius, int damage, int force)
@@ -322,6 +340,20 @@ static int line_clear(int x0, int y0, int x1, int y1)
     return 1;
 }
 
+/* Low cover just ahead, the way it faces (within 3 tiles: a shot can knock it back from
+ * the wall): a wall one tile high, with air above it. */
+static int cover_ahead(const Body *b)
+{
+    int bx = UNFIX(b->x), feet = UNFIX(b->y) + BODY_HH - 1, d, tx, ty = feet >> 3;
+
+    for (d = BODY_HW + 2; d <= BODY_HW + 22; d += 4) {   /* knocked back a little, still */
+        tx = (bx + b->facing * d) >> 3;
+        if (world_solid(tx, ty))
+            return !world_solid(tx, ty - 1);
+    }
+    return 0;
+}
+
 static void think(Body *b)
 {
     const Kind *k = &kinds[b->kind];
@@ -330,6 +362,7 @@ static void think(Body *b)
 
     b->want_jump = 0;
     b->want_fire = 0;
+    b->want_crouch = 0;
     ahead = bx + b->facing * (BODY_HW + 2);
     wall = world_solid_px(ahead, by);
     floor = world_solid_px(ahead, by + BODY_HH + 2);
@@ -371,6 +404,22 @@ static void think(Body *b)
             b->ai_wait--;
         else if (b->parts & PART_ARM_FRONT)
             b->want_fire = b->cooldown == 0 && rnd(4) == 0;
+        /* Behind low cover it ducks, then comes up to shoot, then ducks again; hit, it
+         * ducks at once. Ducked, it doesn't shoot: it would only hit the wall. */
+        if (k->cover_down > 0 && cover_ahead(b)) {
+            if (b->hurt == 3 && !b->ai_ducked)
+                b->ai_cover = 0;
+            if (--b->ai_cover <= 0) {
+                b->ai_ducked = !b->ai_ducked;
+                b->ai_cover = b->ai_ducked ? k->cover_down + rnd(k->cover_down / 2)
+                                           : k->cover_up + rnd(k->cover_up / 2);
+            }
+            b->want_crouch = b->ai_ducked;
+            if (b->ai_ducked)
+                b->want_fire = 0;
+        } else {
+            b->ai_ducked = 0;
+        }
         if (b->want_fire) {                     /* nobody's a perfect shot */
             b->aim_x += rnd_pm(k->aim_error);
             b->aim_y += rnd_pm(k->aim_error);
@@ -399,10 +448,16 @@ static void exhaust(Body *b)
         particle_spawn(P_SMOKE, x, y + FIX(2), rnd_pm(64), 64 + rnd(64), 20 + rnd(20), 0);
 }
 
+/* Is there room to stand up: the whole box free where it is? */
+static int room_to_stand(const Body *b)
+{
+    return world_box_free(UNFIX(b->x), UNFIX(b->y), BODY_HW, BODY_HH);
+}
+
 static void move(Body *b)
 {
     const Kind *k = &kinds[b->kind];
-    int max = k->speed, jump = k->jump, legs = 0, hit, accel, fall, was_on_ground;
+    int max = k->speed, jump = k->jump, legs = 0, hit, accel, fall, was_on_ground, hh, off;
 
     if (b->parts & PART_LEG_BACK) legs++;
     if (b->parts & PART_LEG_FRONT) legs++;
@@ -412,6 +467,14 @@ static void move(Body *b)
     }
     if (b->shielding)                           /* behind a shield: slowly */
         max /= 2;
+    /* Ducking: on the ground, holding it, not jumping. A jump stands you up, if there's
+     * room: under something low you stay down until you're out from under it. */
+    if (b->crouch && !room_to_stand(b))
+        b->want_jump = b->want_jump_hit = 0;
+    else
+        b->crouch = k->crouch > 0 && b->on_ground && b->want_crouch && !b->want_jump;
+    if (b->crouch)
+        max = MIN(max, k->crouch);
 
     accel = b->on_ground ? GROUND_ACCEL : AIR_ACCEL;
     /* Turning round at a run: a short skid, slowing by k->skid a tick instead, with dust. */
@@ -465,11 +528,17 @@ static void move(Body *b)
 
     fall = b->vy;
     was_on_ground = b->on_ground;
-    hit = world_move_box(&b->x, &b->y, &b->vx, &b->vy, BODY_HW, BODY_HH);
+    /* Ducking, it moves as the shorter box it is (the same feet, the top lower), so it
+     * fits under anything two tiles up or more. */
+    hh = b->crouch ? BODY_HH - CROUCH_DROP / 2 : BODY_HH;
+    off = b->crouch ? FIX(CROUCH_DROP / 2) : 0;
+    b->y += off;
+    hit = world_move_box(&b->x, &b->y, &b->vx, &b->vy, BODY_HW, hh);
     /* Standing: it hit the floor, or is right on it (gravity moves it less than a pixel a
      * tick, so on many ticks it doesn't reach the floor's tile). */
     b->on_ground = (hit & HIT_DOWN) != 0
-        || (b->vy >= 0 && !world_box_free(UNFIX(b->x), UNFIX(b->y) + 1, BODY_HW, BODY_HH));
+        || (b->vy >= 0 && !world_box_free(UNFIX(b->x), UNFIX(b->y) + 1, BODY_HW, hh));
+    b->y -= off;
     /* Landing: a squat, longer the harder it came down. Only drawn: it doesn't slow you. */
     if (b->on_ground && !was_on_ground && fall > FIX(1))
         b->land = MIN(fall * LAND_TICKS / MAX_FALL + 2, LAND_TICKS);
@@ -490,7 +559,7 @@ static void move(Body *b)
 
 static void burn_and_bleed(Body *b)
 {
-    int bx = UNFIX(b->x), by = UNFIX(b->y);
+    int bx = UNFIX(b->x), by = UNFIX(b->y), g;
 
     if (world_fire_px(bx, by + BODY_HH - 2) || world_fire_px(bx, by)
             || world_fire_px(bx + BODY_HW + 1, by) || world_fire_px(bx - BODY_HW - 1, by)
@@ -506,6 +575,18 @@ static void burn_and_bleed(Body *b)
             if (!b->active)
                 return;
         }
+    }
+    /* Gas chokes: its head in it, every so often it hurts, more the denser. Ducking can
+     * keep your head under a thin layer. */
+    g = world_gas_px(bx, UNFIX(BODY_TOP(b)) + 3);
+    if (g >= GAS_CHOKE) {
+        if (++b->choke % GAS_CHOKE_EVERY == 0) {
+            body_hit(b, 1 + g / GAS_CHOKE_PER, b->x, b->y, 0, 0, DMG_FIRE);
+            if (!b->active)
+                return;
+        }
+    } else {
+        b->choke = 0;
     }
     if (b->bleed > 0) {
         b->bleed--;
@@ -616,6 +697,8 @@ static void draw_one(const Body *b, int sx, int sy, int frame)
     }
     knee = dip;                                         /* bent knees stick out forwards */
     top = sy + dip;                                     /* the body's centre, as drawn */
+    if (b->crouch)
+        top = sy + CROUCH_DROP;                         /* ducking: all of it lower */
 
     if (k->jet > 0) {                                   /* the jetpack, on the back */
         gfx_rect(sx - f * 4 - (f < 0 ? 1 : 0) + lean, top - 5, 2, 6, ink);
@@ -625,11 +708,25 @@ static void draw_one(const Body *b, int sx, int sy, int frame)
     }
     if (b->parts & PART_ARM_BACK)
         gfx_line(sx + lean, top - 4, sx + lean - f * 2, top + 1, ink);
-    if (b->parts & PART_LEG_BACK)
-        draw_leg(sx, top + 3, back_foot, foot_y, f * knee, ink);
-    if (b->parts & PART_LEG_FRONT)
-        draw_leg(sx, top + 3, front_foot, foot_y, f * knee, ink);
-    gfx_box(sx - 2 + lean, top - 5, 5, 8, ink);
+    if (b->crouch) {
+        /* Ducking: a deep squat, the knees up by the hips and forward, the feet under, and
+         * the body shortened. */
+        if (b->parts & PART_LEG_BACK) {
+            gfx_line(sx, top - 1, sx - f, top - 2, ink);
+            gfx_line(sx - f, top - 2, sx - f * 2 - swing, sy + 10, ink);
+        }
+        if (b->parts & PART_LEG_FRONT) {
+            gfx_line(sx, top - 1, sx + f * 3, top - 2, ink);
+            gfx_line(sx + f * 3, top - 2, sx + f * 2 + swing, sy + 10, ink);
+        }
+        gfx_box(sx - 2 + lean, top - 5, 5, 5, ink);
+    } else {
+        if (b->parts & PART_LEG_BACK)
+            draw_leg(sx, top + 3, back_foot, foot_y, f * knee, ink);
+        if (b->parts & PART_LEG_FRONT)
+            draw_leg(sx, top + 3, front_foot, foot_y, f * knee, ink);
+        gfx_box(sx - 2 + lean, top - 5, 5, 8, ink);
+    }
     if (b->parts & PART_HEAD) {
         gfx_box(sx - 2 + lean, top - 10, 5, 5, ink);
         gfx_pixel(sx + lean + f, top - 8, ink);         /* an eye */

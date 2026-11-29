@@ -64,6 +64,13 @@ enum { DMG_BULLET, DMG_BLAST, DMG_FIRE };
 
 #define GAS_IGNITE 6        /* gas at least this dense catches fire */
 #define GAS_BLAST  40       /* and at least this dense explodes when it does */
+/* Gas chokes: a body with its head in gas at least GAS_CHOKE dense loses
+ * 1 + density / GAS_CHOKE_PER hit points every GAS_CHOKE_EVERY ticks. Going up, it kills
+ * whoever is in it: GAS_KILL damage to a body in a cell that explodes. */
+#define GAS_CHOKE        4
+#define GAS_CHOKE_EVERY 10
+#define GAS_CHOKE_PER   12
+#define GAS_KILL        200
 
 typedef struct { char kind; int tx, ty; } Spawn;    /* 'P' player, 'g' grunt, 'b' brute, 'T' the walker, TW-1,
                                                      * '2'-'6' a weapon, '+' health, '=' shield (pickup.h) */
@@ -120,6 +127,7 @@ int  world_damage(int tx, int ty, int dmg, int kind, int ivx, int ivy);
 void world_ignite(int tx, int ty);
 void world_add_gas(int tx, int ty, int amount);
 int  world_fire_px(int px, int py);  /* the fire in the cell at a pixel */
+int  world_gas_px(int px, int py);   /* the gas in the cell at a pixel: how dense */
 
 /* A span in danger: tile (tx, ty) has been damaged (something beside it broke, or its
  * support is now further away) and reaches as far as it can. */
