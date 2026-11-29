@@ -7,6 +7,7 @@
 #include "gfx.h"
 #include "world.h"
 #include "mission.h"
+#include "sound.h"
 #include "particle.h"
 #include "gib.h"
 #include "fx.h"
@@ -378,6 +379,7 @@ static void start_creak(int x, int y)
     if (!BEARS(c->mat) || c->creaking || falling_count >= MAX_FALLING)
         return;
     c->creaking = 1;
+    sound_play(SND_CREAK, x * TILE + 4, y * TILE + 4);
     falling[falling_count].tx = (short)x;
     falling[falling_count].ty = (short)y;
     falling[falling_count].ticks = (short)(CREAK_TICKS + rnd(TICK_HZ));
@@ -523,6 +525,8 @@ void world_shatter(int x, int y, int m, int vx)
 {
     int q, tx = UNFIX(x) >> 3, ty = UNFIX(y) >> 3;
     const Material *mat = &materials[m];
+
+    sound_play(SND_COLLAPSE, UNFIX(x), UNFIX(y));
 
     for (q = 0; q < 4; q++)
         particle_spawn(P_CHUNK, x + FIX((q & 1) * 4 - 2), y + FIX((q >> 1) * 4 - 2),
@@ -820,6 +824,7 @@ static void release_gas(int tx, int ty)
     world_add_gas(tx + 1, ty, 160);
     world_add_gas(tx, ty - 1, 200);
     world_add_gas(tx, ty + 1, 120);
+    sound_play(SND_CANISTER, tx * TILE + 4, ty * TILE + 4);
 }
 
 /* The tiles of the same material joined to (tx, ty) (a door, or a pane of glass), found by
@@ -857,6 +862,8 @@ static void break_door(int n, const int *xs, const int *ys, int ivx, int ivy)
     int i, q, x, y;
     const Material *m = &materials[M_DOOR];
 
+    sound_play(SND_DOOR, xs[0] * TILE + 4, ys[0] * TILE + 4);
+
     for (i = 0; i < n; i++) {
         for (q = 0; q < 4; q++) {
             x = FIX(xs[i] * TILE + (q & 1) * 4 + 2);
@@ -875,6 +882,8 @@ static void break_door(int n, const int *xs, const int *ys, int ivx, int ivy)
 static void shatter_pane(int n, const int *xs, const int *ys, int dvx, int dvy)
 {
     int i, k;
+
+    sound_play(SND_GLASS, xs[0] * TILE + 4, ys[0] * TILE + 4);
 
     for (i = 0; i < n; i++) {
         for (k = 0; k < 7; k++)
@@ -1048,6 +1057,7 @@ static int burn_air(int tx, int ty, Cell *c, int blasts_left)
 
     if (c->gas >= GAS_BLAST && blasts_left > 0) {
         fx_explode(FIX(tx * TILE + 4), FIX(ty * TILE + 4), 14, 30, FIX(3), 6);
+        sound_play(SND_GAS, tx * TILE + 4, ty * TILE + 4);
         blew = 1;
     }
     if (c->gas > 0) {                           /* the gas burns up all at once */

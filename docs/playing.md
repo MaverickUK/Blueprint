@@ -28,6 +28,7 @@ Your aim is a dashed line, labelled with what it will hit and how much is left o
 The game starts at the drawing register: the levels, listed as the sheets of a drawing set.
 - *Choosing:* up and down (or W and S, or the mouse) choose a sheet, left and right choose a mission, and Enter, Space or a click opens it.
 - *Leaving:* Esc in a level comes back to the register.
+- *Sound:* down past the last sheet is the SOUND row: left and right choose off, the PC speaker, or a Sound Blaster (if you have one). It starts on the Blaster if there is one.
 
 | | |
 |---|---|

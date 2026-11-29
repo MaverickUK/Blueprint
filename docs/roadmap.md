@@ -2,7 +2,7 @@
 
 ## Where things stand (28 November 2026)
 
-**0.13.0 is the latest: local damage, and frames, so shooting the jumbo's door no longer brings the aircraft down. 0.12.0 brought missions with pickups and an approved sheet, and the first boss, the walker.** Since 0.3.0: the title block, a sense of weight and the jetpack (0.4.0); collapse with spans (0.5.0) and spans in danger, which give way under anyone standing on them (0.6.0); glass in panes, a background layer, furniture and level 2, an office block (0.7.0); longer creaking and trailing jetpack legs (0.7.1); clouds, birds, room labels and level markers (0.8.0); drawing level 2 faster (0.8.1); the shield (0.9.0); the register with levels 3 to 5 (0.10.0); tours and videos (0.11.0); and the walker (0.12.0). The changelog has the details.
+**0.14.0 is the latest: sound effects, on the PC speaker or a Sound Blaster. 0.13.0 made damage local, and added frames, so shooting the jumbo's door no longer brings the aircraft down. 0.12.0 brought missions with pickups and an approved sheet, and the first boss, the walker.** Since 0.3.0: the title block, a sense of weight and the jetpack (0.4.0); collapse with spans (0.5.0) and spans in danger, which give way under anyone standing on them (0.6.0); glass in panes, a background layer, furniture and level 2, an office block (0.7.0); longer creaking and trailing jetpack legs (0.7.1); clouds, birds, room labels and level markers (0.8.0); drawing level 2 faster (0.8.1); the shield (0.9.0); the register with levels 3 to 5 (0.10.0); tours and videos (0.11.0); and the walker (0.12.0). The changelog has the details.
 
 **Speed.** `make bench` now times the office block too. On a 386DX-33 in DOSBox-X: level 1 draws 10–14 frames a second, the inside of the office block 10 (8 before 0.8.1). The office costs more because it draws more: every light, picture and piece of furniture is lines. [2](#2-redrawing-only-what-changed) is the real cure.
 
@@ -20,7 +20,7 @@
 
 **Seen once: `make bench` stuck for 49 minutes** at 386 speed with nothing written, and its 300-second watchdog (`dosbox_run` in tools/dosbox.sh) didn't stop it. Run again, the same build finished normally, so it's DOSBox-X or the watchdog, not the game. If it happens again, check whether the watchdog's `sleep` loop runs at all.
 
-**Asked for next:** play the walker and the missions (in 0.12.0), and tune them from how they feel. Then sound ([6](#6-sound)); a kill cam ([4](#4-later)) is on the list.
+**Asked for next:** listen to the sounds (0.14.0) and tune them. Then speed: the quick fixes and settings in [1](#1-cheap-speed-ups), then the Commander Keen approach in [2](#2-redrawing-only-what-changed).
 
 What's next, roughly in order. How things work now is in [design.md](design.md).
 
@@ -43,7 +43,50 @@ Done in 0.1.2, taking a 386 from 11–12 frames a second to 14–17:
 
 Tried and dropped: not clearing the frame, drawing empty tiles instead. It was slower, because one 64 KB clear beats hundreds of small copies.
 
-Still to do:
+### Measured, 29 November 2026
+
+`make bench` in DOSBox-X, frames a second:
+
+| | 386DX-33 | 486DX-33 | 486DX2-66 |
+|---|---|---|---|
+| level 1, the start | 14 | 28 | 57 |
+| level 1, the door | 14 | 28 | 56 |
+| level 1, gas burning | 10 | 21 | 42 |
+| level 2, the office inside | 9 | 19 | 38 |
+
+The game's logic is 2–4% of a frame (16% with gas burning). Drawing is 46–63%, and getting the frame to the EGA is 34–50%. The benchmark doesn't time levels 3 to 6 yet: add a scene from each, the walker's above all.
+
+What the drawing is spent on, from the host build with each layer left out in turn (as a share of drawing alone):
+
+| | tiles | paper and back wall | furniture and drawings | annotations | HUD and title | particles |
+|---|---|---|---|---|---|---|
+| level 1, the start | 35% | 14% | 0% | 28% | 14% | 0% |
+| level 1, gas burning | 40% | 10% | 0% | 21% | 10% | 13% |
+| level 2, the office | 39% | 18% | 24% | 6% | 9% | 0% |
+| level 3, the jumbo | 39% | 23% | 10% | 10% | 14% | 0% |
+| level 5, the rig | 26% | 23% | 15% | 16% | 14% | 0% |
+| level 6, the walker | 12% | 6% | 0% | 58% | 6% | 5% |
+
+### Quick fixes: no change to what you see
+
+- **The walker's pose, once a tick.** Its annotations are 58% of drawing in level 6. The aim line asks "is this pixel the walker?" every 2 pixels along its length. Each question works out the walker's legs again from scratch, with a square root and a scan for the ground under each foot. Work the pose out once in `boss_update` (hips, knees, feet, the hull's corners, each part's box), and have `boss_part_at`, `boss_annotate` and `boss_draw` read it.
+- **Dimension lines, kept.** Work out the ledges and walls to measure only when the structure changes (`world_version`) or the camera moves a whole tile, not every frame.
+- **The paper, by the row.** The dot grid and the back wall's finer dots are set a pixel at a time. Precompute a row of each and copy it (with `memcpy`, or 32 bits at a time) into each line that needs it.
+
+### Settings: the player trades looks for speed
+
+A row of settings on the register, beside the sound and mission, kept in `BLUEPRT.CFG`. Each changes only what's drawn, never the game, so the tours, the scripted scenes and `make shots` don't change with them.
+
+| Setting | Choices | What it saves |
+|---|---|---|
+| Detail | full; essential; off | *Essential* keeps the aim line and enemy tags, but drops the dimension lines, the labels on tiles and the level markers. *Off* is for speed, at the cost of the look. Up to a quarter of drawing in level 1, more with the walker |
+| Background | full; plain | *Plain* drops the back wall's finer dots and the background drawings (lights, pictures, clouds), but keeps the furniture, which is cover. A fifth to two fifths of drawing indoors |
+| Screen size | full; letterbox | 320 × 168, the HUD on its own strip: 16% less to draw and to copy to the EGA. Copying is a third to a half of a 386's frame, so this helps a 386 more than any other setting |
+| Particles | full; half | Draw every other particle (they still all exist, and still light gas). Small: up to 13% of drawing with gas burning, mostly in explosions |
+
+Choose the defaults by machine: on a 386 (`make bench`'s speeds, measured as the game starts), essential detail, a plain background and a letterbox; on a 486, everything full.
+
+### Still to do
 - **Four-colour styles draw in half the planes.** If the style uses four colours (see [3](#3-a-visual-style)), draw with indices 0–3 and set the attribute controller's palette registers so those show the colours wanted. Planes 2 and 3 are then always zero: convert and copy only planes 0 and 1, half the work to the screen.
 
 ## 2. Redrawing only what changed
@@ -266,6 +309,13 @@ Ideas from 27 November 2026, not yet in order. Most take a convention of technic
 ## 6. Sound
 
 Ideas from 28 November 2026. Effects through either the PC speaker (gritty, and every PC has one) or a Sound Blaster (sampled, and several at once), whichever the player chooses. Music on an AdLib, which most Sound Blasters include.
+
+*Effects are in 0.14.0:*
+- *28 sounds, on the speaker or the Blaster, chosen on the register;*
+- *recorded under the tour videos;*
+- *designed on the [sound sheet](https://claude.ai/artifact/CooU3x5nHmjq3CrgesZyZ4) and made by `tools/soundgen.py`.*
+
+*design.md has how they work. Still to come: AdLib music, FM effects for an AdLib-only machine, `BLUEPRT.CFG` to remember the choice, and real hardware (DOSBox-X has been the only Blaster so far).*
 
 ### The shape of it
 

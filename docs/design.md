@@ -16,6 +16,7 @@ annotate.c  the blueprint's annotations: aim line, tags, dimensions, exploded vi
 boss.c      the boss: the walker, an assembly of parts with its own hit points each
 pickup.c    weapons, health and the item, to walk into
 mission.c   the missions: objectives as notes, stats, and the approved sheet
+sound.c     sound effects: which device, priorities, distance, the Blaster's mixer
 gfx.c       drawing into the frame buffer (320x200, a byte a pixel), and a 3x5 font
 demo.c      scripted scenes, for screenshots and timing
 menu.c      the level register: choose a level
@@ -147,6 +148,41 @@ A level without a place to reach or an item falls back to clearing the sheet. Th
 - *The item:* it rides on your back once taken, and goes back where it was if you die.
 
 **The end.** When every note is done, the game runs on for 1.5 seconds (so the last explosion finishes), then stops under a sheet: the level's title, the notes struck through, and how it went: time, kills, shots fired, accuracy (hits by your bullets and rockets on enemies, against shots fired, at most 100%), tiles destroyed and deaths, all counted as they happen in `stats`. A half second later it's stamped APPROVED, in red. Enter (or a click) goes on to the next sheet in the register, R plays it again, Esc goes back to the register. Against the clock, running out of time stamps it REJECTED instead, and Enter plays it again.
+
+## Sound
+
+The game raises a sound where something happens, with `sound_play(id, x, y)` ([sound.c](../src/sound.c)). Sound never feeds back into the game, so it plays the same with sound on or off, and the scripted scenes and tours stay deterministic.
+
+**The sounds** are made once, by [tools/soundgen.py](../tools/soundgen.py), into `data/SOUNDS.DAT`; `make sounds` makes them again after a change. The game does no floating point, and the recipes need it. They're the ones on the [sound sheet](https://claude.ai/artifact/CooU3x5nHmjq3CrgesZyZ4), where each can be heard both ways. Each sound has:
+- *a priority,* 2 for an impact up to 10 for death and the approved sheet;
+- *a gap:* the ticks before it can start again, so the flamer and jetpack play on instead of restarting each tick, and a burst of hits isn't a wall of noise;
+- *a speaker script:* a timer divisor for each tick, or 0 for silence;
+- *Blaster samples:* 8-bit, at 11,025 a second.
+
+| | events |
+|---|---|
+| weapons | each of the six, as it fires (for anyone) |
+| impacts | a bullet on steel or aluminium, on stone or brick, on wood or a door or furniture; on a body; on a shield (steel) |
+| explosions | any blast; gas going up; a canister holed |
+| structure | a span starting to creak; a falling block landing; a door bursting; a pane shattering |
+| the player | the jetpack; hurt; death; picking up a weapon, health or shield (or the item) |
+| the walker | a footstep; a mortar; the vent opening |
+| the mission | APPROVED or REJECTED, as the stamp comes down |
+
+**Distance.** A sound is placed in the level. Up to two thirds of a screen from the middle of the view it plays at full volume, to a screen away at half, then at a quarter. Beyond a screen and a half it isn't heard. The approved sheet and pickups are everywhere.
+
+**The PC speaker** ([plat_dos.c](../src/plat_dos.c)) is the timer chip's channel 2, gated to the speaker through port 61h. Our 70 Hz timer interrupt writes it the next divisor of the script playing, a new pitch each tick. It plays one sound at a time: a new one cuts in only if its priority is at least that of the one playing, and only if it's near the screen. That costs nothing measurable: three port writes a tick.
+
+**The Sound Blaster** is found from DOS's `BLASTER` setting (`A220 I5 D1`: port, IRQ, 8-bit DMA channel), and confirmed by resetting its DSP.
+- *The buffer:* 512 bytes in the first megabyte, from DPMI, placed so it doesn't cross a 64 KB boundary (which an 8-bit DMA channel can't).
+- *Playing it:* the DMA controller feeds the card round and round ("auto-init"), at 11 kHz, and the card interrupts at the end of each half. Our handler mixes the next 256 samples into the half that has just finished.
+- *Mixing:* up to six voices are added together, each halved for distance, then clipped to 8 bits. When all six are busy, a new sound takes the voice of the least important one playing (the oldest, of equals), if it matters at least as much.
+- *The cost:* the mixing is the only cost, a few per cent of a 386.
+- *Which cards:* it needs a DSP of version 2 or later (a Sound Blaster 2.0, Pro or 16, or compatible).
+
+**Choosing.** The register has a SOUND row (off, PC speaker, Sound Blaster). It starts on the Blaster if there is one, else the speaker, and plays a sound when you change it. The choice isn't remembered yet.
+
+**Recording.** The host build has no audio hardware. With `BP_WAV` set, it pretends to have a Blaster and writes what it would play to that file as a WAV, a game tick's worth at a time. So `tools/video.sh` gives the tour videos their sound.
 
 ## Particles
 

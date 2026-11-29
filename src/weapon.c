@@ -9,6 +9,7 @@
 #include "prop.h"
 #include "boss.h"
 #include "mission.h"
+#include "sound.h"
 
 /*  name           cool pel spread speed           var  dmg recoil proj         life knock shells len thick */
 const Weapon weapons[WEAPON_COUNT] = {
@@ -79,6 +80,7 @@ void weapon_fire(Body *b)
     b->vx -= b->aim_x * w->recoil / 256;
     b->vy -= b->aim_y * w->recoil / 256;
     b->cooldown = one_arm ? w->cooldown * 2 : w->cooldown;
+    sound_play(SND_PISTOL + b->weapon, UNFIX(b->x), UNFIX(b->y));   /* in weapon order */
     if (b == player) {
         stats.shots++;
         if (player_ammo[b->weapon] > 0 && --player_ammo[b->weapon] == 0)
@@ -101,10 +103,23 @@ void weapon_fire(Body *b)
 }
 
 /* A projectile reaching a solid tile; (sx, sy) is the step it was taking. */
+/* What a bullet sounds like on material m: glass makes its own when it breaks. */
+static int hit_sound(int m)
+{
+    switch (m) {
+    case M_STEEL: case M_ALUMINIUM: return SND_HIT_STEEL;
+    case M_WOOD: case M_DOOR: return SND_HIT_WOOD;
+    case M_GLASS: case M_PANE: case M_THICK_GLASS: case M_CANISTER: return -1;
+    }
+    return SND_HIT_STONE;
+}
+
 static void hit_tile(Proj *p, int tx, int ty, int sx, int sy)
 {
     switch (p->kind) {
     case PROJ_BULLET:
+        if (tx >= 0 && ty >= 0 && tx < world_w && ty < world_h)
+            sound_play(hit_sound(world[ty][tx].mat), UNFIX(p->x), UNFIX(p->y));
         world_damage(tx, ty, p->damage, DMG_BULLET, p->vx, p->vy);
         fx_sparks(p->x - sx, p->y - sy, -sx / 2, -sy / 2, 3 + rnd(3), C_YELLOW);
         break;
@@ -123,6 +138,7 @@ static void hit_body(Proj *p, Body *b)
 {
     switch (p->kind) {
     case PROJ_BULLET:
+        sound_play(SND_HIT_BODY, UNFIX(p->x), UNFIX(p->y));
         fx_blood(p->x, p->y, p->vx / 3, p->vy / 3, 4 + p->damage / 2);
         fx_sparks(p->x, p->y, p->vx / 3, p->vy / 3, 2, C_LRED);
         body_hit(b, p->damage, p->x, p->y, p->vx * p->knock / 256, p->vy * p->knock / 256,
@@ -147,6 +163,7 @@ static void hit_shield(Proj *p, Body *b)
 {
     switch (p->kind) {
     case PROJ_BULLET:
+        sound_play(SND_HIT_STEEL, UNFIX(p->x), UNFIX(p->y));
         body_shield_hit(b, p->damage, p->vx * p->knock / 256, p->vy * p->knock / 256);
         break;
     case PROJ_ROCKET:
@@ -166,6 +183,7 @@ static void hit_prop(Proj *p, int n, int sx, int sy)
 {
     switch (p->kind) {
     case PROJ_BULLET:
+        sound_play(SND_HIT_WOOD, UNFIX(p->x), UNFIX(p->y));
         prop_damage(n, p->damage, p->vx, p->vy);
         fx_sparks(p->x - sx, p->y - sy, -sx / 2, -sy / 2, 2, C_YELLOW);
         break;

@@ -10,6 +10,7 @@ if [ -z "${DOSBOX:-}" ]; then
 fi
 
 dosbox_run() { # conf seconds: run headless, killing it if it takes longer than that
+    # (-silent also leaves out the sound devices: no Sound Blaster here, only the speaker)
     local conf=$1 limit=$2 pid i
     "$DOSBOX" -silent -nogui -nomenu -conf "$(hostpath "$conf")" > "$(dirname "$conf")/dosbox.log" 2>&1 &
     pid=$!

@@ -2,6 +2,26 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.14.0] - 2026-11-29
+
+### Added
+
+- Sound effects, on the PC speaker or a Sound Blaster:
+  - **The sounds:** 28 of them, for weapons, impacts on each material, explosions, gas, creaking and collapsing structure, doors, glass, the jetpack, being hurt and dying, pickups, the walker, and the mission's APPROVED and REJECTED stamps.
+  - **The speaker** plays one at a time, a new pitch each tick; the more important sound cuts in.
+  - **The Blaster** mixes up to six, 8-bit at 11 kHz.
+  - **Distance:** sounds further from the screen are quieter.
+  - **Choosing:** a SOUND row on the register picks the device, starting on the Blaster if there is one.
+- `tools/soundgen.py`, which makes the sounds into `data/SOUNDS.DAT` (`make sounds`), from the recipes on the sound sheet.
+- The tour videos have sound: the host build records what a Blaster would play (`BP_WAV`).
+- docs/roadmap.md: the performance measured, quick fixes, and settings to trade looks for speed.
+
+### Changed
+
+- Frames are drawn as pillars, two lines, so they can be seen.
+- `make` copies all the levels into `build/`, and `SOUNDS.DAT` with them; the smoke test runs with sound.
+- `tools/run.sh` gives DOSBox-X a Sound Blaster 16 and the PC speaker, and copies the sounds. On quitting, the game says which sound device it used.
+
 ## [0.13.0] - 2026-11-29
 
 ### Added

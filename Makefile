@@ -31,11 +31,11 @@ export INCLUDE := $(WATCOM)/h
 # don't belong in interrupt handlers); -w4: all warnings; -zq: quiet.
 CFLAGS = -bt=dos -mf -3r -ox -s -w4 -zq
 
-SRC = main.c common.c gfx.c world.c particle.c gib.c fx.c body.c weapon.c prop.c annotate.c boss.c pickup.c mission.c game.c demo.c menu.c tour.c plat_dos.c
+SRC = main.c common.c gfx.c world.c particle.c gib.c fx.c body.c weapon.c prop.c annotate.c boss.c pickup.c mission.c sound.c game.c demo.c menu.c tour.c plat_dos.c
 OBJ = $(patsubst %.c,build/%.obj,$(SRC)) build/planes.obj
 HDR = $(wildcard src/*.h)
 
-all: build/BLUEPRT.EXE build/DOS32A.EXE build/LEVEL1.TXT build/LEVEL2.TXT
+all: build/BLUEPRT.EXE build/DOS32A.EXE $(patsubst levels/%,build/%,$(wildcard levels/LEVEL*.TXT)) build/SOUNDS.DAT
 
 # system dos4g: a DOS/4G-style ("LE") program; DOS/32A runs those and is quicker to start.
 build/BLUEPRT.EXE: $(OBJ)
@@ -53,6 +53,14 @@ build/DOS32A.EXE: | build
 
 build/%.TXT: levels/%.TXT | build
 	cp $< $@
+
+# The sounds, made by tools/soundgen.py (kept in data/, so building needs no Python;
+# "make sounds" makes them again after a change to the recipes).
+build/SOUNDS.DAT: data/SOUNDS.DAT | build
+	cp $< $@
+
+sounds:
+	python3 tools/soundgen.py data/SOUNDS.DAT
 
 build:
 	mkdir -p build
@@ -72,4 +80,4 @@ bench: all
 clean:
 	rm -rf build
 
-.PHONY: all host shots dosshots bench clean
+.PHONY: all host shots dosshots bench clean sounds

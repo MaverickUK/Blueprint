@@ -6,6 +6,8 @@
 #include "world.h"
 #include "menu.h"
 #include "mission.h"
+#include "sound.h"
+#include "plat.h"
 #include "version.h"
 
 #define MAX_LEVELS 9
@@ -32,7 +34,9 @@ static int was_left = 1, was_right = 1;
 #define COL_DRG   (TABLE_X + 34)
 #define COL_TITLE (TABLE_X + 82)
 #define COL_SCALE (TABLE_X + 222)
-#define MODE_Y    (TABLE_Y + level_count * ROW_H + 12)     /* the mission, below the table */
+#define MODE_Y    (TABLE_Y + level_count * ROW_H + 8)      /* the mission, below the table */
+#define SOUND_Y   (MODE_Y + 18)                            /* and the sound, below that */
+#define SOUND_ROW level_count                              /* chosen: the sound, not a sheet */
 
 void menu_start(void)
 {
@@ -76,6 +80,18 @@ static int row_at(int y)
     return (y - TABLE_Y) / ROW_H;
 }
 
+/* The next sound device that can play (dir: -1 back, 1 on), and a sound to hear it by. */
+static void next_sound(int dir)
+{
+    int d = sound_device();
+
+    do
+        d = (d + dir + SOUND_DEVICES) % SOUND_DEVICES;
+    while (d == SOUND_BLASTER && !plat_blaster());
+    sound_set_device(d);
+    sound_play(SND_PICKUP_WEAPON, -1, -1);
+}
+
 int menu_tick(const Input *in)
 {
     int row, click = in->fire && !was_firing, left = in->left && !was_left;
@@ -84,12 +100,25 @@ int menu_tick(const Input *in)
     was_firing = in->fire;
     was_left = in->left;
     was_right = in->right;
-    if (in->have_mouse && click && in->mouse_y >= MODE_Y - 2 && in->mouse_y < MODE_Y + 7) {
-        if (in->mouse_x < SCREEN_W / 2)         /* a click on the mission's arrows */
+    if (in->have_mouse && click && in->mouse_y >= SOUND_Y - 2 && in->mouse_y < SOUND_Y + 7) {
+        chosen = SOUND_ROW;                     /* a click on the sound's arrows */
+        if (in->mouse_x < SCREEN_W / 2)
             left = 1;
         else
             right = 1;
         click = 0;
+    } else if (in->have_mouse && click && in->mouse_y >= MODE_Y - 2 && in->mouse_y < MODE_Y + 7) {
+        if (chosen == SOUND_ROW)                /* a click on the mission's arrows */
+            chosen = 0;
+        if (in->mouse_x < SCREEN_W / 2)
+            left = 1;
+        else
+            right = 1;
+        click = 0;
+    }
+    if (chosen == SOUND_ROW && (left || right || in->enter)) {
+        next_sound(left ? -1 : 1);
+        return MENU_NONE;
     }
     if (left)
         mode = (mode + MISSION_COUNT - 1) % MISSION_COUNT;
@@ -99,10 +128,10 @@ int menu_tick(const Input *in)
         return MENU_QUIT;
     if (level_count == 0)
         return MENU_NONE;
-    if (in->up)
-        chosen = (chosen + level_count - 1) % level_count;
+    if (in->up)                                 /* the sheets, then the sound */
+        chosen = (chosen + level_count) % (level_count + 1);
     if (in->down)
-        chosen = (chosen + 1) % level_count;
+        chosen = (chosen + 1) % (level_count + 1);
     if (in->have_mouse) {
         row = row_at(in->mouse_y);
         if (in->mouse_y != last_mouse_y && row >= 0)
@@ -111,7 +140,7 @@ int menu_tick(const Input *in)
         if (click && row >= 0)
             return row;
     }
-    if (in->enter)
+    if (in->enter && chosen < level_count)
         return chosen;
     return MENU_NONE;
 }
@@ -173,17 +202,26 @@ void menu_render(int frame)
 
     /* The mission, with arrows either side, and what it means. */
     y = MODE_Y;
-    gfx_rect(TABLE_X, y - 3, TABLE_W, 22, C_BLUE);
-    gfx_box(TABLE_X, y - 3, TABLE_W, 22, C_WHITE);
+    gfx_rect(TABLE_X, y - 3, TABLE_W, 31, C_BLUE);
+    gfx_box(TABLE_X, y - 3, TABLE_W, 31, C_WHITE);
     gfx_text(COL_SHEET, y, "MISSION", C_LBLUE);
     sprintf(buf, "< %s >", mission_names[mode]);
     gfx_text(COL_TITLE, y, buf, C_YELLOW);
     gfx_text(COL_SHEET, y + 9, mission_blurbs[mode], C_LCYAN);
+    y = SOUND_Y;
+    gfx_text(COL_SHEET, y, "SOUND", C_LBLUE);
+    sprintf(buf, "< %s >", sound_device_names[sound_device()]);
+    gfx_text(COL_TITLE, y, buf, chosen == SOUND_ROW ? C_YELLOW : C_WHITE);
+    if (chosen == SOUND_ROW) {
+        gfx_box(TABLE_X + 2, y - 2, TABLE_W - 4, 9, C_YELLOW);
+        if (frame & 16)
+            gfx_text(TABLE_X - 8, y, ">", C_YELLOW);
+    }
 
     /* How to use it, and the version, as notes at the foot of the sheet. */
-    y = SCREEN_H - 30;
+    y = SCREEN_H - 26;
     gfx_rect(TABLE_X, y - 2, TABLE_W, 19, C_BLUE);
-    centred(y, "UP DOWN: SHEET   LEFT RIGHT: MISSION   ENTER: OPEN", C_LCYAN);
+    centred(y, "UP DOWN: SHEET OR SOUND   LEFT RIGHT: CHANGE   ENTER: OPEN", C_LCYAN);
     centred(y + 8, "ESC: BACK HERE FROM A LEVEL, OR QUIT FROM HERE", C_LCYAN);
     sprintf(buf, "REV %s", BLUEPRINT_VERSION);
     gfx_text(SCREEN_W - 12 - gfx_text_width(buf), SCREEN_H - 13, buf, C_LBLUE);

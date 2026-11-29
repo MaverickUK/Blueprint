@@ -30,6 +30,7 @@
 #include "body.h"
 #include "boss.h"
 #include "mission.h"
+#include "sound.h"
 #include "version.h"
 
 #define MAX_TICKS_A_FRAME 4
@@ -116,6 +117,7 @@ static unsigned long play(int from_menu)
             }
             TRACE("tick");
             game_tick(&in);
+            plat_sound_tick();
             if (game_next()) {                  /* approved: on to the next sheet */
                 choice = from_menu ? menu_next(current) : -1;
                 rnd_seed((unsigned)plat_ticks());
@@ -174,6 +176,7 @@ static int run_tour(const char *path, const char *record)
         return 0;
     for (t = 0; tour_input(&in); t++) {
         game_tick(&in);
+        plat_sound_tick();
         if (t % TICK_HZ == 0) {
             for (i = 1, left = 0; i < MAX_BODIES; i++)
                 left += bodies[i].active && bodies[i].team != player->team;
@@ -284,6 +287,11 @@ int main(int argc, char **argv)
         return 1;
     if (!plat_init())
         return 1;
+    /* Sound: the Blaster if there is one, else the speaker; none for the scripted scenes,
+     * or for a tour unless it's recording (when the host build records the Blaster). */
+    sound_load("SOUNDS.DAT");
+    if (demo < 0 && !bench && (tour == 0 || record != 0))
+        sound_set_device(plat_blaster() ? SOUND_BLASTER : SOUND_SPEAKER);
     if (menu) {
         menu_start();
         menu_render(0);
@@ -301,7 +309,8 @@ int main(int argc, char **argv)
         played = play(level == 0);
     plat_shutdown();
     if (played > 0)
-        printf("Blueprint: played for %lu seconds.\n", played / TICK_HZ);
+        printf("Blueprint: played for %lu seconds; sound: %s.\n", played / TICK_HZ,
+               sound_device_names[sound_device()]);
     if (bench)
         for (i = 0; i < BENCH_SCENES; i++)
             print_bench(&results[i]);

@@ -27,4 +27,15 @@ extern int plat_vsync;
 extern void (*plat_trace)(const char *step);    /* /TRACE: called at each step, if set */      /* 1: plat_present waits for the frame to be on the screen */
 int  plat_dump(const char *path, const unsigned char *fb);  /* the shown frame to a file */
 
+/* Sound (sound.h decides what plays; this is the hardware).
+ *  - The PC speaker plays a script, a timer divisor a tick (0: silent), stepped by the
+ *    70 Hz timer interrupt. A new script replaces the one playing; n 0 is quiet.
+ *  - The Sound Blaster plays what plat_mixer mixes, from the card's own interrupt.
+ * plat_sound_tick is called once a game tick: the host build records the mix there. */
+int  plat_blaster(void);                         /* 1 if a Sound Blaster was found */
+void plat_sound_start(int device);               /* sound.h's SOUND_OFF, _SPEAKER, _BLASTER */
+void plat_speaker(const unsigned short *divisors, int n);
+extern void (*plat_mixer)(unsigned char *buf, int n);
+void plat_sound_tick(void);
+
 #endif

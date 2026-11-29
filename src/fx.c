@@ -8,6 +8,7 @@
 #include "fx.h"
 #include "prop.h"
 #include "boss.h"
+#include "sound.h"
 
 #define MAX_FLASHES 12
 typedef struct { int x, y, r, life, max; } Flash;
@@ -52,6 +53,8 @@ void fx_sparks(int x, int y, int vx, int vy, int count, int colour)
 void fx_explode(int x, int y, int radius, int damage, int force, int sparks)
 {
     int px = UNFIX(x), py = UNFIX(y), tx, ty, dx, dy, d, dmg, i, a, sp;
+
+    sound_play(SND_EXPLOSION, px, py);
 
     /* Tiles: full damage at the centre, none at the edge. Wood and gas catch fire. */
     for (ty = (py - radius) >> 3; ty <= (py + radius) >> 3; ty++) {

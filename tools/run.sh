@@ -23,7 +23,7 @@ case "${1:-486dx2}" in
 esac
 
 work=$(mktemp -d)
-cp build/BLUEPRT.EXE build/DOS32A.EXE levels/*.TXT "$work/"
+cp build/BLUEPRT.EXE build/DOS32A.EXE build/SOUNDS.DAT levels/*.TXT "$work/"
 level=${2:+/LEVEL=$2}
 cat > "$work/run.conf" <<CONF
 [sdl]
@@ -38,6 +38,14 @@ scaler=normal3x
 [cpu]
 cputype=$cpu
 cycles=$cycles
+[sblaster]
+sbtype=sb16
+sbbase=220
+irq=7
+dma=1
+hdma=5
+[speaker]
+pcspeaker=true
 [autoexec]
 mount c "$(hostpath "$work")"
 c:

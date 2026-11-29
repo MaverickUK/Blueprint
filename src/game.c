@@ -14,6 +14,7 @@
 #include "boss.h"
 #include "mission.h"
 #include "pickup.h"
+#include "sound.h"
 #include "game.h"
 
 int cam_x, cam_y;
@@ -80,6 +81,7 @@ int game_init(const char *level)
 
 void game_restart(void)
 {
+    sound_silence();
     mission_start();
     {
         int i;
@@ -200,6 +202,7 @@ void game_tick(const Input *in)
         return;
     }
     was_firing = 1;
+    sound_tick();
     control_player(in);
     bodies_update();
     boss_update();

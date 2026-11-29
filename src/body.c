@@ -8,6 +8,7 @@
 #include "weapon.h"
 #include "body.h"
 #include "mission.h"
+#include "sound.h"
 #include "annotate.h"
 
 /*  name      hp  weapon       speed  jump skid  jet rise shield ink        sight react error */
@@ -238,6 +239,8 @@ static void kill(Body *b, int ivx, int ivy, int violent)
     b->hp = 0;
     if (b->team != TEAM_PLAYER)
         stats.kills++;
+    else
+        sound_play(SND_DEATH, -1, -1);
     annotate_death(b->serial, b == player ? "you" : k->name);
 }
 
@@ -251,6 +254,8 @@ void body_hit(Body *b, int dmg, int hx, int hy, int ivx, int ivy, int kind)
     b->vx += ivx;
     b->vy += ivy;
     b->hurt = 4;
+    if (b == player && dmg > 0 && b->hp > 0)
+        sound_play(SND_HURT, UNFIX(b->x), UNFIX(b->y));
 
     /* Enemies come apart easily; you only at critical health. */
     can_lose = b->team != TEAM_PLAYER || b->hp <= b->maxhp / 4;
@@ -388,6 +393,7 @@ static void exhaust(Body *b)
 {
     int x = b->x - b->facing * FIX(4), y = b->y + FIX(1);
 
+    sound_play(SND_JETPACK, UNFIX(x), UNFIX(y));
     particle_spawn(P_FIRE, x, y, rnd_pm(48), FIX(1) + rnd(160), 4 + rnd(5), 0);
     if (rnd(3) == 0)
         particle_spawn(P_SMOKE, x, y + FIX(2), rnd_pm(64), 64 + rnd(64), 20 + rnd(20), 0);

@@ -29,6 +29,7 @@ Gameplay and the physics engine first. The look is an annotated blueprint (docs/
 - `make bench`: before and after anything meant to make it faster. DOSBox counts instructions, not memory timing, so a change that saves memory accesses may show little there, and the reverse (see docs/design.md, Speed).
 - `src/planes.asm` (Watcom's `wasm`, MASM syntax) is the planar conversion; its registers are declared by the `#pragma aux` in `plat_dos.c`.
 - `tools/run.sh [386|486|486dx2|fast]`: play it.
+- `make sounds` (`tools/soundgen.py`): the sound effects, into `data/SOUNDS.DAT`, which is committed so building needs no Python. Change a sound there, and keep the order of `SND_` in `src/sound.h` the same as the file's. Sound never feeds back into the game.
 - `tools/video.sh [n]`: MP4s of the levels played by the scripted tours in `tools/tours/` (format in `src/tour.h`), in `build/video/`. Tours are chaotic: change one step and everything after it plays out differently, so check the progress it prints (and a contact sheet) after any change to a tour, or to the physics.
 - From Git Bash on Windows, pass the host build `-DEMO=` rather than `/DEMO=` (MSYS turns `/…` into a path).
 

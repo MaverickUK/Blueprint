@@ -10,6 +10,7 @@
 #include "game.h"
 #include "mission.h"
 #include "pickup.h"
+#include "sound.h"
 
 enum { PK_WEAPON, PK_HEALTH, PK_SHIELD, PK_ITEM };
 
@@ -139,18 +140,22 @@ void pickups_update(void)
         switch (p->kind) {
         case PK_WEAPON:
             game_give_ammo(p->weapon, weapons[p->weapon].pickup);
+            sound_play(SND_PICKUP_WEAPON, -1, -1);
             sparkle(p->x, p->y, C_YELLOW);
             break;
         case PK_SHIELD:                         /* mended, even if it was broken */
             player->shield = MIN(kinds[player->kind].shield, player->shield + SHIELD_PICKUP);
+            sound_play(SND_PICKUP_SHIELD, -1, -1);
             sparkle(p->x, p->y, C_LCYAN);
             break;
         case PK_HEALTH:
             player->hp = MIN(player->maxhp, player->hp + HEALTH_PICKUP);
+            sound_play(SND_PICKUP_HEALTH, -1, -1);
             sparkle(p->x, p->y, C_WHITE);
             break;
         case PK_ITEM:
             carrying = 1;
+            sound_play(SND_PICKUP_WEAPON, -1, -1);
             sparkle(p->x, p->y, C_LCYAN);
             break;
         }

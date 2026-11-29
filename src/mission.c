@@ -9,6 +9,7 @@
 #include "game.h"
 #include "pickup.h"
 #include "mission.h"
+#include "sound.h"
 
 const char *const mission_names[MISSION_COUNT] = {
     "FREE PLAY", "CLEAR THE SHEET", "AGAINST THE CLOCK", "REACH", "RETRIEVE"
@@ -112,6 +113,8 @@ void mission_tick(void)
 
     if (state != MISSION_PLAYING) {
         end_ticks++;
+        if (end_ticks == GAME_END_SETTLE + 35)  /* as the stamp comes down */
+            sound_play(state == MISSION_APPROVED ? SND_APPROVED : SND_REJECTED, -1, -1);
         return;
     }
     if (mode == MISSION_FREE)

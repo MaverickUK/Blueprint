@@ -18,6 +18,7 @@
 #include "annotate.h"
 #include "boss.h"
 #include "mission.h"
+#include "sound.h"
 
 enum { WP_HULL, WP_FRONT_LEG, WP_REAR_LEG, WP_GUN, WP_POD, WP_VENT, WP_COUNT };
 #define LOST(n) (w.lost & (1 << (n)))
@@ -585,6 +586,7 @@ static void footsteps(void)
         f = foot_of(i, hip, &lift);
         if (w.lift[i] > 0 && lift == 0 && w.fall == 0) {
             fx_shake = MAX(fx_shake, 1);
+            sound_play(SND_WALKER_STEP, f.x, f.y);
             particle_spawn(P_SMOKE, FIX(f.x - 4), FIX(f.y - 1), -96, -rnd(64), 25, 0);
             particle_spawn(P_SMOKE, FIX(f.x + 4), FIX(f.y - 1), 96, -rnd(64), 25, 0);
             feet = UNFIX(player->y) + BODY_HH;
@@ -663,6 +665,7 @@ static void shoot(void)
             w.salvo_timer = 0;
         } else {
             w.vent = SPEC.vent_open;
+            sound_play(SND_WALKER_VENT, to_world(31, -17).x, to_world(31, -17).y);
         }
     }
     if (w.salvo > 0 && --w.salvo_timer <= 0) {
@@ -675,10 +678,13 @@ static void shoot(void)
         proj_spawn(PROJ_GRENADE, TEAM_ENEMY, FIX(pod.x), FIX(pod.y), vx, vy, t + 40,
                    SPEC.mortar_damage, 0);
         particle_spawn(P_SMOKE, FIX(pod.x), FIX(pod.y), rnd_pm(64), -128, 30, 0);
+        sound_play(SND_WALKER_MORTAR, pod.x, pod.y);
         fx_flash(FIX(pod.x), FIX(pod.y), 3, 2);
         w.salvo_timer = SPEC.salvo_gap;
-        if (--w.salvo == 0)
+        if (--w.salvo == 0) {
             w.vent = SPEC.vent_open;
+            sound_play(SND_WALKER_VENT, to_world(31, -17).x, to_world(31, -17).y);
+        }
     }
 }
 

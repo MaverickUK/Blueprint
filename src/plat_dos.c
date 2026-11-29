@@ -15,8 +15,17 @@
  * Timer: the PIT is sped up from 18.2 to 70 ticks a second, and our INT 8 handler counts
  * them; it passes on every 18.2th of a second to the BIOS, so DOS's clock still keeps time.
  * Mouse: the INT 33h driver, read once a tick; we draw our own crosshair.
+ *
+ * Sound: the PC speaker is the timer chip's channel 2 gated to the speaker; our timer
+ * handler writes it a new divisor (a new pitch) each tick from the script sound.c gave it.
+ * A Sound Blaster (found from the BLASTER setting DOS keeps, "A220 I5 D1") plays 8-bit
+ * samples at 11 kHz from a buffer in the first megabyte, fetched by the DMA controller
+ * without the CPU: "auto-init", round and round, interrupting at each half so we can mix
+ * the next while the other plays. It needs a DSP of version 2 or later (a Sound Blaster
+ * 2.0, Pro or 16, or anything compatible).
  */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <conio.h>
 #include <dos.h>
@@ -64,6 +73,7 @@ static volatile unsigned char key_hit[128];     /* pressed since plat_input last
 static unsigned char hit[128];                  /* key_hit, as plat_input took it */
 static int have_mouse;
 static int started;
+static void speaker_step(void);
 int plat_vsync = 1;
 void (*plat_trace)(const char *step);
 #define STEP(s) do { if (plat_trace) plat_trace(s); } while (0)
@@ -73,6 +83,7 @@ void (*plat_trace)(const char *step);
 static void __interrupt __far timer_handler(void)
 {
     ticks++;
+    speaker_step();
     chain_count += PIT_DIVISOR;
     if (chain_count >= 0x10000L) {          /* the BIOS's own 18.2 Hz tick is due */
         chain_count -= 0x10000L;
@@ -374,9 +385,218 @@ void plat_shutdown(void)
 {
     if (!started)
         return;
+    plat_sound_start(0);
     set_pit(0x36, 0);                       /* 0 means 65536: the BIOS's 18.2 Hz */
     _dos_setvect(0x08, old_timer);
     _dos_setvect(0x09, old_keyboard);
     set_mode(0x03);
     started = 0;
+}
+
+/* ---- Sound ---- */
+
+void (*plat_mixer)(unsigned char *buf, int n);
+static int sound_device;                /* sound.h's SOUND_OFF, _SPEAKER, _BLASTER */
+
+/* The speaker: a script of divisors, a tick each, stepped by the timer interrupt. */
+static const unsigned short *volatile spk_script;
+static volatile int spk_left;
+static int spk_on;
+
+static void speaker_step(void)          /* in the timer interrupt */
+{
+    unsigned d;
+
+    if (spk_left > 0) {
+        d = *spk_script++;
+        spk_left--;
+        if (d != 0) {
+            outp(0x43, 0xB6);           /* channel 2, low byte then high, square wave */
+            outp(0x42, d & 0xFF);
+            outp(0x42, (d >> 8) & 0xFF);
+            if (!spk_on) {
+                outp(0x61, inp(0x61) | 3);      /* gate the timer to the speaker, and on */
+                spk_on = 1;
+            }
+            return;
+        }
+    }
+    if (spk_on) {
+        outp(0x61, inp(0x61) & 0xFC);
+        spk_on = 0;
+    }
+}
+
+void plat_speaker(const unsigned short *divisors, int n)
+{
+    _disable();
+    spk_script = divisors;
+    spk_left = sound_device == 1 ? n : 0;
+    _enable();
+}
+
+/* The Sound Blaster. */
+#define SB_HALF 256                     /* samples in half the buffer: 23 ms */
+static int sb_port, sb_irq = -1, sb_dma = -1, sb_checked, sb_found, sb_running;
+static unsigned char *dma_buf;
+static unsigned long dma_lin;
+static unsigned short dma_selector;
+static volatile int fill_half;
+static unsigned char old_pic_mask[2];
+static void (__interrupt __far *old_sb)(void);
+
+static int dsp_reset(int port)
+{
+    int i;
+
+    outp(port + 6, 1);
+    for (i = 0; i < 100; i++)           /* at least 3 microseconds */
+        inp(port + 6);
+    outp(port + 6, 0);
+    for (i = 0; i < 20000; i++)
+        if ((inp(port + 0xE) & 0x80) && inp(port + 0xA) == 0xAA)
+            return 1;
+    return 0;
+}
+
+static void dsp_write(int v)
+{
+    int i;
+
+    for (i = 0; i < 20000 && (inp(sb_port + 0xC) & 0x80); i++)
+        ;
+    outp(sb_port + 0xC, v);
+}
+
+static int sb_vector(void)
+{
+    return sb_irq < 8 ? 8 + sb_irq : 0x70 + sb_irq - 8;
+}
+
+int plat_blaster(void)
+{
+    const char *e;
+
+    if (sb_checked)
+        return sb_found;
+    sb_checked = 1;
+    e = getenv("BLASTER");              /* "A220 I5 D1 ...": port, IRQ, 8-bit DMA */
+    if (e == 0)
+        return 0;
+    for (; *e != 0; e++) {
+        if (*e == 'A' || *e == 'a')
+            sb_port = (int)strtol(e + 1, 0, 16);
+        else if (*e == 'I' || *e == 'i')
+            sb_irq = (int)strtol(e + 1, 0, 10);
+        else if (*e == 'D' || *e == 'd')
+            sb_dma = (int)strtol(e + 1, 0, 10);
+    }
+    if (sb_port == 0 || sb_irq < 2 || sb_irq > 15 || sb_dma < 0 || sb_dma > 3 || sb_dma == 2)
+        return 0;
+    sb_found = dsp_reset(sb_port);
+    return sb_found;
+}
+
+static void __interrupt __far sb_handler(void)
+{
+    inp(sb_port + 0xE);                 /* the DSP's interrupt, acknowledged */
+    if (plat_mixer != 0)                /* the half that just finished: the next to play */
+        plat_mixer(dma_buf + fill_half * SB_HALF, SB_HALF);
+    fill_half ^= 1;
+    if (sb_irq >= 8)
+        outp(0xA0, 0x20);
+    outp(0x20, 0x20);
+}
+
+/* A buffer for the DMA controller: in the first megabyte (DOS memory, from DPMI), and not
+ * across a 64 KB boundary, which an 8-bit channel can't cross: so twice the size, and
+ * whichever half doesn't. In DOS/32A's flat model a linear address is a pointer. */
+static int sb_buffer(void)
+{
+    union REGS r;
+
+    if (dma_buf != 0)
+        return 1;
+    memset(&r, 0, sizeof r);
+    r.w.ax = 0x0100;
+    r.w.bx = (SB_HALF * 4 + 15) / 16;   /* paragraphs */
+    int386(0x31, &r, &r);
+    if (r.x.cflag)
+        return 0;
+    dma_selector = r.w.dx;
+    dma_lin = (unsigned long)r.w.ax << 4;
+    if ((dma_lin & 0xFFFF) + SB_HALF * 2 > 0x10000)
+        dma_lin += SB_HALF * 2;
+    dma_buf = (unsigned char *)dma_lin;
+    return 1;
+}
+
+static void sb_start(void)
+{
+    static const int page_port[4] = { 0x87, 0x83, 0x81, 0x82 };
+    unsigned count = SB_HALF * 2 - 1;
+
+    if (!plat_blaster() || !sb_buffer() || !dsp_reset(sb_port))
+        return;
+    memset(dma_buf, 128, SB_HALF * 2);
+    fill_half = 0;
+    old_sb = _dos_getvect(sb_vector());
+    _dos_setvect(sb_vector(), sb_handler);
+    old_pic_mask[0] = (unsigned char)inp(0x21);
+    old_pic_mask[1] = (unsigned char)inp(0xA1);
+    if (sb_irq < 8) {
+        outp(0x21, old_pic_mask[0] & ~(1 << sb_irq));
+    } else {
+        outp(0xA1, old_pic_mask[1] & ~(1 << (sb_irq - 8)));
+        outp(0x21, old_pic_mask[0] & ~4);       /* the second controller's cascade */
+    }
+    outp(0x0A, 4 | sb_dma);             /* the DMA channel: masked while it's set up */
+    outp(0x0C, 0);                      /* clear the byte flip-flop */
+    outp(0x0B, 0x58 | sb_dma);          /* single, auto-init, memory to the card */
+    outp(sb_dma * 2, (int)(dma_lin & 0xFF));
+    outp(sb_dma * 2, (int)((dma_lin >> 8) & 0xFF));
+    outp(page_port[sb_dma], (int)((dma_lin >> 16) & 0xFF));
+    outp(sb_dma * 2 + 1, count & 0xFF);
+    outp(sb_dma * 2 + 1, (count >> 8) & 0xFF);
+    outp(0x0A, sb_dma);                 /* unmasked */
+    dsp_write(0xD1);                    /* the speaker output on */
+    dsp_write(0x40);                    /* the rate: 256 - 1,000,000 / 11,025 */
+    dsp_write(165);
+    dsp_write(0x48);                    /* the block: half the buffer */
+    dsp_write((SB_HALF - 1) & 0xFF);
+    dsp_write(((SB_HALF - 1) >> 8) & 0xFF);
+    dsp_write(0x1C);                    /* 8-bit output, auto-init: go */
+    sb_running = 1;
+}
+
+static void sb_stop(void)
+{
+    if (!sb_running)
+        return;
+    dsp_write(0xDA);                    /* out of auto-init */
+    dsp_write(0xD3);                    /* the speaker output off */
+    dsp_reset(sb_port);
+    outp(0x0A, 4 | sb_dma);
+    outp(0x21, old_pic_mask[0]);
+    outp(0xA1, old_pic_mask[1]);
+    _dos_setvect(sb_vector(), old_sb);
+    sb_running = 0;
+}
+
+void plat_sound_start(int device)
+{
+    plat_speaker(0, 0);
+    sb_stop();
+    _disable();
+    spk_left = 0;
+    outp(0x61, inp(0x61) & 0xFC);       /* the speaker off now: left on, it would whine on */
+    spk_on = 0;
+    _enable();
+    sound_device = device;
+    if (device == 2)
+        sb_start();
+}
+
+void plat_sound_tick(void)
+{
 }
