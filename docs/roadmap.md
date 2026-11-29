@@ -200,6 +200,8 @@ Smears and ghosts are the typical bugs, so:
 
 ### Steps
 
+*Steps 1 and 2 are in 0.18.0-alpha.1, on the `perf/keen-scrolling` branch, with two changes from the plan below. Cells are marked by the drawing calls themselves (`gfx.c`), not by each thing that moves, so marking can't be forgotten; `/CHECKCELLS` checks it. And marking alone sent too much: the HUD, labels and dimension lines are drawn again in the same place every frame. So the marks only say which cells can differ, and those are compared with what the page shows; only the cells that differ are sent. In 86Box (386DX-33, IBM EGA) it's about even with 0.17.3 with still cameras (−7% to +11% a frame): it's the ground for step 3, where the gain is.*
+
 Each step leaves the game working and the screenshots matching:
 
 1. `screen.c`: dirty-cell bookkeeping and marking, still presenting the full frame. Check the marked cells cover everything that changed (the debug tint).

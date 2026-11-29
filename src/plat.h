@@ -34,7 +34,7 @@ enum {
     PROF_WORLD,                 /* fire, gas, creaking, props, machines, the boss */
     PROF_ACTORS,                /* gibs, bodies, projectiles, particles, flashes, pickups */
     PROF_NOTES,                 /* annotations, notes, title block, HUD */
-    PROF_COMPARE,               /* plat_present: finding the strips that changed */
+    PROF_CELLS,                 /* plat_present: which cells to send (screen.h) */
     PROF_CONVERT,               /* ... turning them into the EGA's four planes */
     PROF_WAIT,                  /* ... waiting for a retrace, if the page might still show */
     PROF_SEND,                  /* ... copying them to video memory, and the flip */

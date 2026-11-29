@@ -10,6 +10,8 @@
  *                                 writing every other frame to R.BIN: 35 a second, for a video
  *   BLUEPRT /BENCH                time the logic and the drawing on the busiest scenes
  *   BLUEPRT /BENCH /NOVSYNC       the same without waiting for the screen: the raw speed
+ *   ... /CHECKCELLS               check every frame marked all it drew (screen.h), for the
+ *                                 scenes and tours: says how many cells weren't
  *   BLUEPRT /BENCH=n              time scripted scene n alone
  *   BLUEPRT /MENU=SETTINGS /DUMP=F.BIN   the settings sheet, written to F.BIN
  *   ... /DETAIL=FULL|ESSENTIAL|OFF /LETTERBOX /HALF   settings (settings.h) for the scenes,
@@ -37,6 +39,7 @@
 #include "sound.h"
 #include "settings.h"
 #include "version.h"
+#include "screen.h"
 
 #define MAX_TICKS_A_FRAME 4
 #define BENCH_SCENES 8
@@ -234,7 +237,7 @@ static void run_bench(int n, Bench *b)
         game_tick(&in);
         prof_mark(PROF_LOGIC);
         game_render();                          /* marks SHEET, WORLD, ACTORS, NOTES */
-        plat_present(gfx_fb);                   /* marks COMPARE, CONVERT, WAIT, SEND */
+        plat_present(gfx_fb);                   /* marks CELLS, CONVERT, WAIT, SEND */
         b->frames++;
     }
     b->total = plat_clock() - start;
@@ -255,7 +258,7 @@ static long tenths(const Bench *b, unsigned long clocks)
 static void print_bench(const Bench *b)
 {
     static const char *const names[PROF_COUNT] = {
-        "logic", "sheet", "world", "actors", "notes", "compare", "convert", "wait", "send"
+        "logic", "sheet", "world", "actors", "notes", "cells", "convert", "wait", "send"
     };
     long frame = tenths(b, b->total), t;
     int i;
@@ -264,7 +267,7 @@ static void print_bench(const Bench *b)
            frame / 10, frame % 10, frame > 0 ? 10000 / frame : 0);
     /* Two lines under 80 columns: drawing, then sending it to the EGA. */
     for (i = 0; i < PROF_COUNT; i++) {
-        if (i == PROF_COMPARE)
+        if (i == PROF_CELLS)
             printf("\n");
         t = tenths(b, b->part[i]);
         printf("  %-7s%4ld.%ld", names[i], t / 10, t % 10);
@@ -303,6 +306,8 @@ int main(int argc, char **argv)
         }
         else if (arg_is(argv[i], "NOVSYNC", 0))
             plat_vsync = 0;
+        else if (arg_is(argv[i], "CHECKCELLS", 0))
+            screen_check = 1;
         else if (arg_is(argv[i], "FULL", 0))
             plat_full = 1;                      /* the whole frame to the EGA, every frame */
         else if (arg_is(argv[i], "MISSION", &v))
@@ -383,5 +388,10 @@ int main(int argc, char **argv)
                sound_device_names[sound_device()]);
     for (i = 0; i < bench; i++)
         print_bench(&results[i]);
+    if (screen_check) {
+        printf("cells drawn on but not marked: %ld\n", screen_check_failures);
+        if (screen_check_failures > 0)
+            ok = 0;
+    }
     return ok ? 0 : 1;
 }

@@ -12,16 +12,15 @@ enum {
     C_DGREY, C_LBLUE, C_LGREEN, C_LCYAN, C_LRED, C_LMAGENTA, C_YELLOW, C_WHITE
 };
 
-/* The frame being drawn. A pointer, because the DOS build keeps a few frames and draws each
- * new one into whichever isn't still needed (see plat_present); every frame is drawn whole. */
+/* The frame being drawn. It's kept from one frame to the next: a frame begins as the last
+ * one, with what was drawn over the sheet put back (screen.h). Every drawing call here
+ * marks the cells it draws on. A pointer, so the sheet can be drawn somewhere else. */
 extern unsigned char *gfx_fb;
-/* Where the camera was for this frame, world pixels (0, 0 for screens that don't scroll).
- * Only a hint for plat_present: when it has moved, nearly everything has, so comparing
- * the frame with the last one is no use. It never changes what's shown. */
+/* Where the camera was for this frame, world pixels (0, 0 for screens that don't scroll). */
 extern int gfx_camx, gfx_camy;
 /* The rows that show the level, top to bottom - 1: the rest is the HUD, or the letterbox's
  * bands, which don't move with the camera (all of it, for screens that don't scroll). Labels
- * keep inside them, and plat_present still compares the rest when the camera moves. */
+ * keep inside them. */
 extern int gfx_view_top, gfx_view_bottom;
 
 void gfx_clear(int c);

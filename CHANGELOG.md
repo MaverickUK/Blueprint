@@ -2,6 +2,25 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.18.0-alpha.1] - 2026-11-29
+
+The first step towards Keen-style hardware scrolling, on the `perf/keen-scrolling` branch: frames are drawn and sent a cell at a time.
+
+### Changed
+
+- **Cells** (`src/screen.c`): the screen is 40 x 25 cells of 8 x 8 pixels, a byte wide in each EGA plane. Every drawing call in `gfx.c` marks the cells it draws on, so nothing that draws has to remember to.
+- **A frame begins as its buffer's last frame.** The four frame buffers moved from `plat_dos.c` to `screen.c`, each with its books: the cells drawn on, the cells whose sheet changed since (a tile broke), and its camera. With the camera still, only those cells are copied back from the sheet, not all 64,000 bytes. The sheet's own redrawing goes into a scratch screen.
+- **Only cells that can have changed are compared** with what the page shows, and only those that differ are converted and sent. The strip comparison (`first_diff`) is gone.
+- `BLUEPRT /BENCH`: *compare* is now *cells*: choosing and comparing them.
+
+### Added
+
+- `BLUEPRT /CHECKCELLS` checks the marking: after every frame, it counts the cells that differ from the sheet without being marked (each would be a ghost on the screen). Every scene and tour counts 0.
+
+### Measured
+
+- 86Box, 386DX-33 with an IBM EGA, still cameras: 6–7% faster at level 1's start and door, 2–11% slower in the other six scenes. Sending and converting are cheaper; marking and the books cost about 2 ms a frame. DOSBox-X: about 10% slower. Worth it as the ground for hardware scrolling; to be measured on a real 386.
+
 ## [0.17.3] - 2026-11-29
 
 ### Changed

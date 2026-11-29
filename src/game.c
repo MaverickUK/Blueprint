@@ -18,6 +18,7 @@
 #include "sound.h"
 #include "machine.h"
 #include "sheet.h"
+#include "screen.h"
 #include "game.h"
 
 int cam_x, cam_y;
@@ -414,8 +415,14 @@ void game_render(void)
     gfx_camy = cy;
     gfx_view_top = settings.letterbox ? LETTERBOX_BAND : 9;     /* below the HUD */
     gfx_view_bottom = settings.letterbox ? SCREEN_H - LETTERBOX_BAND : SCREEN_H;
-    sheet_refresh();                            /* tiles that have changed, drawn again */
-    sheet_draw(cx, cy);                         /* the paper, the background, the tiles */
+    /* The frame begins as the one its buffer last held, with what was drawn over the sheet
+     * then taken away: only those cells, and where tiles have changed since, are put back
+     * (screen.h). When the camera has moved, everything has: the sheet is copied whole. */
+    sheet_refresh(cx, cy);                      /* tiles that have changed, drawn again */
+    if (screen_begin(cx, cy) && sheet_covers(cx, cy))
+        sheet_draw_cells(cx, cy, screen_restore);
+    else
+        sheet_draw(cx, cy);                     /* the paper, the background, the tiles */
     prof_mark(PROF_SHEET);
     props_draw(cx, cy, PROPS_MOVING, (int)game_ticks);  /* clouds and birds */
     world_draw_overlay(cx, cy, (int)game_ticks);        /* creaking, fire, gas, belts */
@@ -434,6 +441,7 @@ void game_render(void)
         mission_draw_end();                     /* over: the sheet, and nothing else */
         draw_hud();
         prof_mark(PROF_NOTES);
+        screen_end(sheet_covers(cx, cy));
         return;
     }
     annotate_draw(cx, cy);
@@ -444,4 +452,7 @@ void game_render(void)
         draw_bands();
     draw_hud();
     prof_mark(PROF_NOTES);
+    if (screen_check)
+        screen_check_failures += sheet_check_cells(cx, cy, screen_frames[screen_current].drawn);
+    screen_end(sheet_covers(cx, cy));
 }

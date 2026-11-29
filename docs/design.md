@@ -306,7 +306,7 @@ Recoil is a velocity: firing pushes the shooter back along the line of fire by t
 
 Each frame is drawn into `gfx_fb`, 320x200 at a byte a pixel. Each material at each damage stage, with each of the 16 combinations of outlined sides, is made once into an 8x8 block (27 KB in all), so a tile is a copy of 8 rows.
 
-**The sheet.** Most of a frame is the same every time: the paper and its grid, the back walls, the room labels, the background drawings that don't move, and the tiles. So as a level starts, all of that is drawn once for the whole level into the *sheet* ([sheet.c](../src/sheet.c)), a picture the size of the level at a byte a pixel (up to 640 KB, which the flat 32-bit memory makes easy). A frame starts as a copy of the 320x200 window of it the camera sees: 200 `memcpy`s of a row, instead of thousands of small drawings. Then, over that:
+**The sheet.** Most of a frame is the same every time: the paper and its grid, the back walls, the room labels, the background drawings that don't move, and the tiles. So as a level starts, all of that is drawn once for the whole level into the *sheet* ([sheet.c](../src/sheet.c)), a picture the size of the level at a byte a pixel (up to 640 KB, which the flat 32-bit memory makes easy). A frame starts as a copy of the 320x200 window of it the camera sees: 200 `memcpy`s of a row, instead of thousands of small drawings (or, with the camera still, only the cells drawn over last time: below). Then, over that:
 - the moving background: clouds, birds, the flare's flame (`props_draw(..., PROPS_MOVING)`), with the tiles in front of them copied back from the sheet (`sheet_restore`), so a cloud passes behind a building;
 - what changes on the tiles (`world_draw_overlay`): creaking tiles shaking, belt chevrons, fire, gas;
 - furniture, then gas, gibs, bodies, projectiles, particles, flashes, the annotations, the crosshair, the HUD, as before.
@@ -320,15 +320,17 @@ The EGA doesn't store pixels as bytes. In mode 0Dh its memory is four *planes*, 
 
 The loop is the hottest code in the game, so it's written by hand in [planes.asm](../src/planes.asm). Watcom's version of the same C ran out of registers and spilled to the stack. Then each plane is copied to video memory, picking the plane with the sequencer's map mask.
 
-**Only what changed goes to the screen.** When the camera is still, most of a frame is the same as the one three frames ago, which the page about to be drawn still holds. So `plat_present` sends only what differs:
-- **The frames are kept, not copied.** The game draws into one of four frame buffers that plat_dos.c owns (`gfx_fb` is a pointer). After a frame is shown, the next is drawn into a buffer no page holds, so each page's last frame is still there to compare with.
-- **Strips:** the frame is 800 strips of 80 pixels, a quarter of a line. `first_diff` ([planes.asm](../src/planes.asm)) finds the next word that differs from the page's last frame with one `repe cmpsd`, which compares while the words are the same. Its strip is marked, the rest of the strip is skipped, and the search goes on from the next. Typically 15–25% of strips have changed.
-- **Runs:** neighbouring changed strips are converted with one call, and copied to each plane with one copy.
-- **When the camera has moved** since the page was drawn (the game says where it was, in `gfx_camx` and `gfx_camy`), almost everything has changed, so nothing is compared: the whole frame is sent, at the old cost.
+**Only what changed goes to the screen.** When the camera is still, most of a frame is the same as the one three frames ago, which the page about to be drawn still holds. So only what differs is sent, and the frame isn't even drawn whole ([screen.c](../src/screen.c)):
+- **Cells.** The screen is 40 x 25 cells of 8 x 8 pixels; a cell is one byte wide in each plane. Every drawing call in gfx.c marks the cells it draws on, so nothing that draws has to remember to. (Small rectangles and tiles mark their four corners, text its whole string, lines each pixel's cell.) The few places that write to the frame without gfx (the walker's cached parts list) mark by hand.
+- **Four frame buffers, in turn.** With three pages (or two), the buffer a page last showed is never the one being drawn, so it's still there to compare with. Each buffer keeps its books: the cells drawn on when it was drawn (*drawn*), the cells whose sheet changed since (*owed*: a tile broke), and the camera it was drawn from.
+- **A frame begins as its buffer's last frame.** With the camera where it was then, only the cells drawn on then, and owed, are copied back from the sheet (`sheet_draw_cells`), instead of all 64,000 bytes. The sheet's own redrawing goes into a scratch screen, not the frame.
+- **Only some cells can differ** from what the page shows: those drawn on in this frame or in the page's last one, or owed by it. `plat_present` compares just those with the page's last frame, two 32-bit words a row, and converts and sends only the cells that differ. Marking alone would send too much: the HUD, the labels and the dimension lines are drawn again every frame in the same place, and come out the same. Comparing alone reads the whole frame twice.
+- **Runs:** neighbouring cells along a row are converted with one call a line, and a run of whole rows with one call.
+- **When the camera has moved**, or another screen was showing, the sheet is copied whole and the whole frame sent, at the old cost. Hardware scrolling is the cure for that ([roadmap](roadmap.md#2-redrawing-only-what-changed)).
+
+`BLUEPRT /CHECKCELLS` checks the marking: after every frame, any 8 x 8 cell that differs from the sheet but isn't marked drawn on is counted. Something drawn without marking would leave a ghost on the screen; this finds it the frame it happens. Every scripted scene and tour should count 0.
 
 `BLUEPRT /FULL` sends every frame whole, to compare against. A frame must look the same either way, and `make dosshots` checks it: each scene's last frame is read back from the EGA, and every frame before it was sent the same way.
-
-The conversion is cheap for each pixel (the pairs table), so comparing must be cheaper still. A comparison loop in C cost about as much as converting everything; `repe cmpsd` costs a fraction of it.
 
 There's room in video memory for several frames, so it draws into one while another is shown (*page flipping*), and then tells the CRT controller where the new one starts. The controller takes the new address only at the next vertical retrace, and a page can't be drawn on while it might still be on the screen, or you'd see it being drawn.
 

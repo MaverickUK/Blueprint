@@ -20,6 +20,7 @@
 #include "boss.h"
 #include "mission.h"
 #include "sound.h"
+#include "screen.h"
 
 enum { WP_HULL, WP_FRONT_LEG, WP_REAR_LEG, WP_GUN, WP_POD, WP_VENT, WP_COUNT };
 #define LOST(n) (w.lost & (1 << (n)))
@@ -954,6 +955,7 @@ static void parts_list(void)
             && memcmp(list_cache.hp, w.hp, sizeof w.hp) == 0) {
         for (i = 0; i < h; i++)
             memcpy(gfx_fb + (y + i) * SCREEN_W + x, list_cache.img[i], wd);
+        screen_mark(x, y, wd, h);               /* drawn without gfx: so marked by hand */
         annotate_claim(x, y, wd, h);
         return;
     }

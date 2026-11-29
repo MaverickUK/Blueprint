@@ -1,21 +1,24 @@
 /* gfx.c: drawing primitives on the frame buffer. Pure C: no hardware here. */
 #include <string.h>
 #include "gfx.h"
+#include "screen.h"
 
-static unsigned char frame[SCREEN_W * SCREEN_H];
-unsigned char *gfx_fb = frame;
+unsigned char *gfx_fb = screen_buffers[0];     /* screen_begin moves it on, a frame at a time */
 int gfx_camx, gfx_camy;
 int gfx_view_top, gfx_view_bottom = SCREEN_H;
 
 void gfx_clear(int c)
 {
     memset(gfx_fb, c, SCREEN_W * SCREEN_H);
+    memset(screen_marks, 1, CELLS);
 }
 
 void gfx_pixel(int x, int y, int c)
 {
-    if ((unsigned)x < SCREEN_W && (unsigned)y < SCREEN_H)
+    if ((unsigned)x < SCREEN_W && (unsigned)y < SCREEN_H) {
         gfx_fb[y * SCREEN_W + x] = (unsigned char)c;
+        SCREEN_MARK(x, y);
+    }
 }
 
 void gfx_rect(int x, int y, int w, int h, int c)
@@ -28,6 +31,14 @@ void gfx_rect(int x, int y, int w, int h, int c)
     if (y + h > SCREEN_H) h = SCREEN_H - y;
     if (w <= 0 || h <= 0)
         return;
+    if (w <= 8 && h <= 8) {         /* at most 2 x 2 cells: its corners mark them all */
+        SCREEN_MARK(x, y);
+        SCREEN_MARK(x + w - 1, y);
+        SCREEN_MARK(x, y + h - 1);
+        SCREEN_MARK(x + w - 1, y + h - 1);
+    } else {
+        screen_mark(x, y, w, h);
+    }
     p = gfx_fb + y * SCREEN_W + x;
     if (w <= 8) {                   /* small (most of them: line points, particles): */
         int i;                      /* a call to memset per row costs more than the row */
@@ -67,6 +78,10 @@ static void walk_line(int x0, int y0, int x1, int y1, int thick, int c)
         if (thick == 2 && (unsigned)(x0 - 1) < SCREEN_W - 1 && (unsigned)(y0 - 1) < SCREEN_H - 1) {
             p = gfx_fb + (y0 - 1) * SCREEN_W + x0 - 1;      /* the common case: 2x2, on screen */
             p[0] = p[1] = p[SCREEN_W] = p[SCREEN_W + 1] = (unsigned char)c;
+            SCREEN_MARK(x0 - 1, y0 - 1);                    /* its corners mark every cell */
+            SCREEN_MARK(x0, y0 - 1);                        /* it touches */
+            SCREEN_MARK(x0 - 1, y0);
+            SCREEN_MARK(x0, y0);
         } else if (thick <= 1) {
             gfx_pixel(x0, y0, c);
         } else {
@@ -106,6 +121,7 @@ void gfx_line(int x0, int y0, int x1, int y1, int c)
         p = gfx_fb + y0 * SCREEN_W + x0;
         for (;;) {
             *p = (unsigned char)c;
+            SCREEN_MARK(x0, y0);
             if (x0 == x1 && y0 == y1)
                 break;
             e2 = 2 * err;
@@ -191,6 +207,10 @@ void gfx_tile(int x, int y, const unsigned char *src)
          * doesn't mind that p isn't on a 4-byte boundary when the camera isn't. unsigned
          * int, not long: int is 32 bits on both builds, but a long is 64 on a 64-bit host,
          * which copied 16 bytes a row and smeared each tile into the next. */
+        SCREEN_MARK(x, y);
+        SCREEN_MARK(x + 7, y);
+        SCREEN_MARK(x, y + 7);
+        SCREEN_MARK(x + 7, y + 7);
         p = gfx_fb + y * SCREEN_W + x;
         for (row = 0; row < 8; row++) {
             ((unsigned int *)p)[0] = ((const unsigned int *)src)[0];
@@ -267,6 +287,7 @@ int gfx_text(int x, int y, const char *s, int c)
     unsigned bits;
     unsigned char *p;
 
+    screen_mark(x, y, gfx_text_width(s), 5);   /* once for the string: cheaper than a glyph at a time */
     for (; *s != 0; s++, x += 4) {
         bits = glyph(*s);
         if (bits == 0)
