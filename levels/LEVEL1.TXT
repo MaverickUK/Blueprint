@@ -3,6 +3,7 @@
 ;   s  stone        B  brick       W  wood (burns)   G  glass (one shot)
 ;   D  door: shoot it until it falls (all touching D tiles share the damage)
 ;   C  gas canister: shoot it to let the gas out, then light it
+;   A  aluminium (a skin of riveted plate)    F  frame: holds things up, but you pass through it
 ;   P  player start    g  grunt (pistol)    b  brute (shotgun)    T  the walker (a boss)
 ;   2 to 6  a spot for a weapon to pick up (which, and how many, is chosen each game)
 ;   +  health to pick up (35 HP)     =  shield to pick up (50, mending it if broken)

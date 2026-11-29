@@ -39,6 +39,8 @@ const Material materials[M_COUNT] = {
         {0x38}},                                                /* laminated: three thick */
     {"aluminium", 'A', C_LBLUE,   C_WHITE,   30,  2,  8, MF_SOLID,
         {0xFF, 0x00, 0x00, 0x22, 0x00, 0x00, 0x00, 0x00}},      /* riveted plate: a seam, rivets */
+    {"frame",    'F', C_BLUE,    C_LBLUE,   30,  4,  8, MF_FRAME | MF_NOEDGE,
+        {0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24}},      /* a pillar: two lines */
 };
 
 /* Cracks over a damaged tile: past a third gone, then past two thirds. */
@@ -210,6 +212,16 @@ static void set_edges_around(int tx, int ty)
  * tiles too far from support creak for a moment, then fall as blocks that crush what they
  * land on and shatter.
  *
+ * Damage is local. A break weakens the structure only within WEAK_RADIUS tiles of it (the
+ * *weak zone*): there tiles are held to their span, or their reach as built, and lose the
+ * allowance as above. Further away the structure takes up the load: a tile still stands if
+ * it's reached no more than DETOUR tiles further round than it was as built. So a hole in
+ * a fuselage (a short way round) brings down the panels round it, not the whole aircraft;
+ * but a roof that's lost a wall (now reached from the far wall, twice as far) comes down. Tiles that fall don't weaken what's
+ * round them; only tiles broken (by a shot, a blast, a falling block landing) do. Breaking
+ * glass or a door weakens nothing: glass holds nothing up, and a doorway is made to be
+ * open (though what stood only on the door itself still falls).
+ *
  * A span in danger: a damaged tile (one beside a break, or reached the long way round
  * since) that's now exactly as far out as it can reach is *stressed*. A body standing on a
  * span with a stressed tile in it is the last straw: the span, between its supports,
@@ -217,24 +229,33 @@ static void set_edges_around(int tx, int ty)
 
 #define NO_REACH 255
 
-/* Does material m bear loads? Solid, but not glass: a window holds nothing up, and nothing
- * holds it up but its frame, so it never falls; it can only be broken. */
-#define BEARS(m) ((materials[m].flags & (MF_SOLID | MF_PANE)) == MF_SOLID)
+/* Does material m bear loads? Solid, or a frame; but not glass: a window holds nothing up,
+ * and nothing holds it up but its frame, so it never falls; it can only be broken. */
+#define BEARS(m) ((materials[m].flags & (MF_SOLID | MF_FRAME)) && !(materials[m].flags & MF_PANE))
+
+/* How far round a break the structure is weakened, in tiles; and how much further than as
+ * built the load can go round outside that. */
+#define WEAK_RADIUS 6
+#define DETOUR      4
 
 static unsigned char reach[MAX_MAP_H][MAX_MAP_W];      /* as worked out last; NO_REACH: none */
 static unsigned char built[MAX_MAP_H][MAX_MAP_W];      /* the reach when the level loaded */
 static unsigned char damaged[MAX_MAP_H][MAX_MAP_W];    /* something it relied on has broken */
 static unsigned char before[MAX_MAP_H][MAX_MAP_W];     /* the reaches before the last check */
+static unsigned char weak[MAX_MAP_H][MAX_MAP_W];       /* in the weak zone round a break */
 static int any_damaged;
 static short queue_x[MAX_MAP_W * MAX_MAP_H], queue_y[MAX_MAP_W * MAX_MAP_H];
 static short next_x[MAX_MAP_W * MAX_MAP_H], next_y[MAX_MAP_W * MAX_MAP_H];
 
-/* How far tile (x, y) may reach: its span, or its reach as built if that was longer.
- * unlimited: as far as it likes (to find the level's reach as built). */
+/* How far tile (x, y) may reach: its span, or its reach as built if that was longer; and
+ * DETOUR tiles further outside the weak zone. unlimited: as far as it likes anywhere (to find the
+ * level's reach as built). */
 static int allowed(int x, int y, int unlimited)
 {
     if (unlimited)
         return NO_REACH - 1;
+    if (!weak[y][x])                            /* away from any break: the load goes round */
+        return MAX(materials[world[y][x].mat].span, built[y][x]) + DETOUR;
     return MAX(materials[world[y][x].mat].span, built[y][x]);
 }
 
@@ -335,8 +356,9 @@ static void lose_allowance(int x, int y)
         for (i = 0; i < 4; i++) {
             nx = next_x[head] + dx[i];
             ny = next_y[head] + dy[i];
-            if (nx < 0 || ny < 0 || nx >= world_w || ny >= world_h || !over_span(nx, ny))
-                continue;
+            if (nx < 0 || ny < 0 || nx >= world_w || ny >= world_h || !over_span(nx, ny)
+                    || !weak[ny][nx])
+                continue;                       /* only in the weak zone */
             built[ny][nx] = 0;
             damaged[ny][nx] = 1;
             next_x[n] = (short)nx;
@@ -374,7 +396,7 @@ static void check_support(void)
         changed = 0;
         for (y = 0; y < world_h; y++)
             for (x = 0; x < world_w; x++)
-                if (over_span(x, y) && reach[y][x] != built[y][x]) {
+                if (weak[y][x] && over_span(x, y) && reach[y][x] != built[y][x]) {
                     lose_allowance(x, y);
                     changed = 1;
                 }
@@ -385,7 +407,7 @@ static void check_support(void)
                 continue;
             if (reach[y][x] == NO_REACH)
                 start_creak(x, y);
-            else if (reach[y][x] != before[y][x]) {     /* reached the long way round now */
+            else if (reach[y][x] != before[y][x] && weak[y][x]) {  /* the long way round now */
                 damaged[y][x] = 1;
                 any_damaged = 1;
             }
@@ -442,18 +464,33 @@ void world_stand(int px, int py)
             start_creak(x, ty);
 }
 
+/* Marks the weak zone round a break at (tx, ty). */
+static void weaken(int tx, int ty)
+{
+    int x, y;
+
+    for (y = MAX(0, ty - WEAK_RADIUS); y <= MIN(world_h - 1, ty + WEAK_RADIUS); y++)
+        for (x = MAX(0, tx - WEAK_RADIUS); x <= MIN(world_w - 1, tx + WEAK_RADIUS); x++)
+            weak[y][x] = 1;
+}
+
 /* Empties a tile, keeping everything that depends on it up to date. */
 static void remove_tile(int tx, int ty)
 {
     Cell *c = &world[ty][tx];
+    int bore = BEARS(c->mat), door = (materials[c->mat].flags & MF_DOOR) != 0;
 
     c->mat = M_EMPTY;
     c->hp = 0;
     c->creaking = 0;
     c->anchor = 0;
     set_edges_around(tx, ty);
-    structure_changed = 1;
     world_version++;
+    if (!bore)
+        return;                                 /* glass: the structure doesn't notice */
+    structure_changed = 1;                      /* what stood on it is worked out again */
+    if (door)
+        return;                                 /* a doorway is made to be open: nothing's weakened */
     /* Whatever was beside it is damaged now. */
     if (ty > 0) damaged[ty - 1][tx] = 1;
     if (ty < world_h - 1) damaged[ty + 1][tx] = 1;
@@ -473,7 +510,7 @@ static void let_fall(int tx, int ty)
     int m = c->mat;
     Gib *g;
 
-    if (!c->creaking || !(materials[m].flags & MF_SOLID))
+    if (!c->creaking || !BEARS(m))
         return;                                 /* already broken some other way */
     remove_tile(tx, ty);
     g = gib_spawn(FIX(tx * TILE + 4), FIX(ty * TILE + 4), rnd_pm(48), 0, 0, rnd_pm(24),
@@ -692,6 +729,7 @@ void world_reset(void)
     as_built();
     world_version++;
     memset(damaged, 0, sizeof damaged);
+    memset(weak, 0, sizeof weak);
     any_damaged = 0;
     act_x0 = 1;
     act_x1 = 0;
@@ -857,6 +895,8 @@ static void destroy_tile(int tx, int ty, int dvx, int dvy)
     int m = c->mat, burning = c->fire, i;
 
     stats.tiles++;
+    if (BEARS(m))
+        weaken(tx, ty);                         /* broken, not fallen: it weakens round it */
     debris(tx, ty, 6, dvx, dvy);
     for (i = 0; i < 2; i++)
         particle_spawn(P_SMOKE, FIX(tx * TILE + rnd(TILE)), FIX(ty * TILE + rnd(TILE)),
@@ -880,8 +920,10 @@ int world_damage(int tx, int ty, int dmg, int kind, int ivx, int ivy)
         return 0;                               /* the edge of the world never breaks */
     c = &world[ty][tx];
     m = &materials[c->mat];
-    if (!(m->flags & MF_SOLID) || m->armour == 0)
+    if (!(m->flags & (MF_SOLID | MF_FRAME)) || m->armour == 0)
         return 0;
+    if ((m->flags & MF_FRAME) && kind != DMG_BLAST)
+        return 0;                               /* bullets go through a frame */
     if (kind == DMG_FIRE)
         eff = (m->flags & MF_BURNS) ? dmg : 0;  /* fire ignores armour, but only burns wood */
     else
@@ -1208,7 +1250,7 @@ void world_draw_paper(int camx, int camy)
     for (ty = MAX(ty0, 0); ty <= ty0 + SCREEN_H / TILE && ty < world_h; ty++) {
         sy = oy + (ty - ty0) * TILE;
         for (tx = MAX(tx0, 0); tx <= tx0 + SCREEN_W / TILE && tx < world_w; tx++) {
-            if (!inside[ty][tx] || world[ty][tx].mat != M_EMPTY)
+            if (!inside[ty][tx] || (world[ty][tx].mat != M_EMPTY && world[ty][tx].mat != M_FRAME))
                 continue;
             sx = ox + (tx - tx0) * TILE;
             if (inside[ty][tx] == WATER) {          /* a little wave, every other one along */
@@ -1232,6 +1274,18 @@ void world_draw_paper(int camx, int camy)
     }
 }
 
+/* A frame: a pillar, two lines down its tile; light red and shaking if it's creaking.
+ * Only its own pixels: what's behind shows between them. */
+static void draw_frame(int sx, int sy, int creaking)
+{
+    int c = creaking ? C_LRED : C_LBLUE;
+
+    if (creaking)
+        sx += vrnd_pm(1);
+    gfx_rect(sx + 2, sy, 1, TILE, c);
+    gfx_rect(sx + 5, sy, 1, TILE, c);
+}
+
 void world_draw(int camx, int camy, int frame)
 {
     int tx, ty, tx0 = camx >> 3, ty0 = camy >> 3, sx, sy, stage, k;
@@ -1250,6 +1304,10 @@ void world_draw(int camx, int camy, int frame)
                 continue;
             sx = ox + (tx - tx0) * TILE;
             c = &world[ty][tx];
+            if (c->mat == M_FRAME) {                /* a hidden line, over what's behind */
+                draw_frame(sx, sy, c->creaking);
+                continue;
+            }
             if (c->mat != M_EMPTY) {
                 stage = 0;
                 if (materials[c->mat].armour != 0) {

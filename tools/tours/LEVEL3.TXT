@@ -22,7 +22,7 @@
 ; the hold's floor gives way: down onto the apron, under the fuselage
 150 3RAF 80   0
 ; back, and a rocket up into the fuel canisters, shield up
-60  L   -80   0
+120 L   -80   0
 30  4    64 -30
 12  F    64 -30
 200 S    64   0

@@ -1,0 +1,36 @@
+# Building Blueprint
+
+[← Back to the README](../README.md)
+
+## What you need
+
+- **[Open Watcom v2](https://github.com/open-watcom/open-watcom-v2):** unpacked in `~/opt/openwatcom`, or say where with `WATCOM=`.
+- **GNU make:** `mingw32-make` on Windows.
+- **[DOSBox-X](https://dosbox-x.com),** to run it.
+- **For the scripted scenes and videos:** a C compiler for the machine you're on (gcc or clang), Python 3, and ffmpeg.
+
+```sh
+make                # build/BLUEPRT.EXE, with DOS32A.EXE and the levels next to it
+tools/run.sh        # play it in DOSBox-X, as a 486DX2-66 (or: tools/run.sh 386)
+```
+
+It's a 32-bit protected-mode program: Open Watcom C, running under the DOS/32A extender, for a 386 or later. It plays smoothly on a 486; a 386 manages 12 to 14 frames a second for now (see [Speed](design.md#speed)).
+
+## On a real PC
+
+Copy `BLUEPRT.EXE`, `DOS32A.EXE` and the `LEVEL*.TXT` files to one directory and run `DOS32A BLUEPRT`. It needs an EGA or VGA card, and a mouse driver for aiming; without one, you aim straight ahead. Each [release](https://github.com/MaverickUK/Blueprint/releases) has these files zipped, ready to run.
+
+## Tools
+
+| | |
+|---|---|
+| `make host` | the same game built with this machine's C compiler (gcc or clang): no screen, for the scripted scenes |
+| `make shots` | screenshots of the scripted scenes (`BLUEPRT /DEMO=n`), from the host build, in `build/shots/` |
+| `make dosshots` | the same through DOSBox-X, read back from the EGA's memory; they should match the host's byte for byte |
+| `make bench` | the frame rate at 386 and 486 speeds, and where the time goes |
+| `tools/smoke.sh` | plays the real loop in DOSBox-X with typed keys, through the register, and checks Esc gets back to DOS |
+| `tools/video.sh [n]` | a video of each level (or level n) being played, from a scripted tour in `tools/tours/`, in `build/video/` (needs ffmpeg) |
+| `tools/check_levels.py` | checks level files for spawns and furniture with nothing under them |
+| `tools/levelgen/` | the scripts that made levels 2 to 5 (they overwrite them: edit the levels by hand after) |
+
+How the game works inside is in [design.md](design.md).

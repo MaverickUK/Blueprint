@@ -2,7 +2,7 @@
 
 ## Where things stand (28 November 2026)
 
-**0.12.0 is the latest: missions (clear, against the clock, reach, retrieve) with pickups and an approved sheet at the end, and the first boss, the walker, on level 6.** Since 0.3.0: the title block, a sense of weight and the jetpack (0.4.0); collapse with spans (0.5.0) and spans in danger, which give way under anyone standing on them (0.6.0); glass in panes, a background layer, furniture and level 2, an office block (0.7.0); longer creaking and trailing jetpack legs (0.7.1); clouds, birds, room labels and level markers (0.8.0); drawing level 2 faster (0.8.1); the shield (0.9.0); the register with levels 3 to 5 (0.10.0); tours and videos (0.11.0); and the walker (0.12.0). The changelog has the details.
+**0.13.0 is the latest: local damage, and frames, so shooting the jumbo's door no longer brings the aircraft down. 0.12.0 brought missions with pickups and an approved sheet, and the first boss, the walker.** Since 0.3.0: the title block, a sense of weight and the jetpack (0.4.0); collapse with spans (0.5.0) and spans in danger, which give way under anyone standing on them (0.6.0); glass in panes, a background layer, furniture and level 2, an office block (0.7.0); longer creaking and trailing jetpack legs (0.7.1); clouds, birds, room labels and level markers (0.8.0); drawing level 2 faster (0.8.1); the shield (0.9.0); the register with levels 3 to 5 (0.10.0); tours and videos (0.11.0); and the walker (0.12.0). The changelog has the details.
 
 **Speed.** `make bench` now times the office block too. On a 386DX-33 in DOSBox-X: level 1 draws 10–14 frames a second, the inside of the office block 10 (8 before 0.8.1). The office costs more because it draws more: every light, picture and piece of furniture is lines. [2](#2-redrawing-only-what-changed) is the real cure.
 
@@ -30,6 +30,7 @@ What's next, roughly in order. How things work now is in [design.md](design.md).
 4. [Later](#4-later): fix the exploded view; spawns plotted in, by difficulty; a tutorial with notes as objectives.
 5. [Gameplay ideas](#5-gameplay-ideas): objectives per level, bosses, enemy revisions, the shield, fall damage, a rope, jetpack fuel, levels at other scales, more for buildings, drawing platforms, hidden lines, layers and water.
 6. [Sound](#6-sound): effects on the PC speaker or a Sound Blaster, the player's choice, and AdLib music.
+7. [A level editor](#7-a-level-editor): in the browser, hosted on GitHub Pages, for anyone to make levels.
 
 Measure everything with `make bench` before and after. In 0.2.0, in DOSBox-X, a 386DX-33 drew 12–14 frames a second, a 486DX-33 25–29, and a 486DX2-66 49–58; level 1 is much the same now (above). The game logic is 1–15% of a frame; the rest is drawing pixels (45–60%) and getting them to the EGA (35–50%).
 
@@ -329,3 +330,62 @@ The mood fits the drawing office: sparse, mechanical and a little tense. One loo
 4. The Sound Blaster: DSP reset, DMA buffer, IRQ, mixer and generated samples. Run `make bench` before and after.
 5. The AdLib player and a first piece of music. Then FM effects, if wanted.
 6. `tools/smoke.sh` after each DOS step, and checks on real hardware or 86Box. DOSBox-X is forgiving about DMA and IRQ timing.
+
+## 7. A level editor
+
+Ideas from 29 November 2026. Levels are text files today, written by hand or by the scripts in `tools/levelgen/`. An editor in the browser would let anyone make one: a single static page in the repo, served by GitHub Pages, with no server and nothing to install.
+
+### What it edits
+
+Exactly the level file the game reads, so a level made in it plays as it is, and one written by hand opens in it:
+- **The map:** a character a tile, at the level's size, up to 160 by 64.
+- **The background layer** after `@BACK`: rooms (`:`), water (`~`), furniture and drawings.
+- **The `@` lines:**
+  - the title block (title, number, sheet, scale, ruler);
+  - labels and datums;
+  - the missions' `@REACH`, `@ITEM` and `@CLOCK`.
+
+It opens a `.TXT` (from disk, or pasted) and saves one as a download. The six levels in the repo are there to open as examples.
+
+### How it works
+
+- **A palette** of everything there is, each drawn as the game draws it:
+  - materials;
+  - spawns: the player, grunts, brutes, the walker;
+  - pickups: weapon spots, health, shield;
+  - background pieces.
+
+  Paint with the mouse, with a rectangle or line tool for walls and floors, flood fill, and undo.
+- **Drawn as the game draws it.** The same EGA colours on blue paper, the materials' 8×8 patterns, outlines on the faces that meet air. Layers can be turned on and off: tiles, background, spawns, notes.
+- **One source for what things are.** The tables it needs (each material's symbol, colours, pattern, hit points, armour and span; what each background character draws) are generated from `materials[]` in world.c and the drawings in prop.c into a JSON file by a small script. It runs as part of the build, so the editor can't drift from the game.
+- **Checks as you go.** The same as `tools/check_levels.py`, and more:
+  - a spawn or pickup with nothing to stand on;
+  - furniture with no floor under it;
+  - a tile beyond its material's span from support, which would fall as soon as the level starts;
+  - a mission place or item that can't be stood on;
+  - no player start.
+
+  Each is marked on the map and listed.
+- **Annotations, as in the game.** Dimensions between floors in the level's units, the span each material reaches from its support, and the jump and jetpack heights next to a ledge, so you can see what's reachable.
+
+### Playing it
+
+- **Play-test in the page.** Better than download-then-DOSBox, and two ways to do it:
+  - *The real game:* the DOS build in [js-dos](https://js-dos.com) (DOSBox compiled to WebAssembly), with the level dropped into its file system as `LEVEL1.TXT` and the game started on it. It's exactly the DOS build, though slow to start, and needs the release zip.
+  - *A web build:* the game compiled to WebAssembly with Emscripten. It already builds without DOS (`make host`): a `plat_web.c` would draw `gfx_fb` to a canvas and read the keyboard and mouse. It starts at once, at any size, and could play from the cursor's position.
+
+  The web build is the better editor. It also makes Blueprint playable on the project's page.
+- **Sharing.** A level small enough could go in the page's address (compressed into the `#`), so a link opens it. Otherwise a download, or a pull request adding it to `levels/`.
+
+### Hosting
+
+- **The editor lives in the repo** (say `editor/`: an `index.html`, its script, the generated tables, the example levels), served by GitHub Pages.
+- **A GitHub Actions workflow** regenerates the tables, builds the web version of the game if there is one, and publishes the page on every push to `main`. The README links to it.
+
+### Steps
+
+1. The generated tables, and a page that opens a level and draws it as the game does. A viewer, which checks the drawing matches.
+2. Painting and saving: tiles first, then spawns and pickups, then the background layer and the `@` lines.
+3. The checks and the annotations.
+4. GitHub Pages and the workflow.
+5. Play-testing: js-dos first (no changes to the game), then the WebAssembly build.

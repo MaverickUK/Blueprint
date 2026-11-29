@@ -2,6 +2,23 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.13.0] - 2026-11-29
+
+### Added
+
+- Frames (`F`): structure you walk and shoot through. They carry load like aluminium, but bodies, bullets, gas and the aim line pass through, only a blast breaks them, and they're drawn as pillars: two lines. The jumbo and the yacht have one every 8 tiles between decks, as a fuselage's ring frames.
+- The level editor in docs/roadmap.md.
+- A logo: the wordmark in the game's own 3×5 font, on a drawing sheet with its title block (`docs/img/logo.svg`).
+
+### Changed
+
+- The README is short now: the logo, what the game is, a few screenshots, how to play and build. The detail has moved to new pages: [playing](docs/playing.md), [building](docs/building.md), [making levels](docs/levels.md) and a [gallery](docs/gallery.md).
+- **Damage is local.** A broken tile weakens the structure only within 6 tiles of it. Further away, the load can go up to 4 tiles further round than it did as built before anything falls.
+  - Shooting open the jumbo's door used to bring down its roof and tail. Now it only takes the door and the wall round it.
+  - A rocket through the test range house's wall still brings the house down.
+- Breaking glass or a door no longer weakens the structure round it.
+- The jumbo's tour backs further off before it fires into the fuel canisters.
+
 ## [0.12.0] - 2026-11-28
 
 ### Added

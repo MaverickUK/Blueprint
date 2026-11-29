@@ -75,6 +75,7 @@ The level is a grid of 8x8 tiles, read from a text file: one character a tile, w
 | `G` | glass | 4 | 1 | | double glazed: one shot |
 | `H` | thick glass | 30 | 2 | | laminated: five pistol shots |
 | `A` | aluminium | 30 | 2 | 8 | riveted plate: an airliner's skin, a yacht's upper decks |
+| `F` | frame | 30 | 4 | 8 | structure you pass through: ring frames in the jumbo, the yacht's frames. Only blasts break it |
 | `D` | door | 90 | 2 | 2 | the whole door shares the damage, and bursts into chunks |
 | `C` | canister | 6 | 1 | 1 | lets out gas |
 
@@ -98,6 +99,14 @@ Bullet and blast damage is divided by the armour (rounding down), so a weak weap
 **Structural collapse.** A solid tile needs support, and only reaches so far from it. Each solid tile has a *reach*: how many tiles sideways or hanging down it is from something that holds it up from below. Bedrock is reach 0; resting on top of a supported tile costs nothing (so a tower, or a canister on a bridge, needs no span of its own); each step sideways or down costs one. A tile reached sideways or hanging must be within its material's *span*: a stone ledge reaches 6 tiles out from its wall, a wooden one 3. A beam held at both ends reaches from whichever end is nearer, so a wooden bridge can be 7 tiles long.
 
 Levels aren't always built to code: in the first level, a 50-tile stone ceiling hangs from one steel column, and a 17-tile wooden bridge crosses the pit. So a tile further out than its span when the level loads keeps that reach as an *allowance*, and the level stands as built. But such tiles stand together: when a tile beside one breaks, or one of them is reached the long way round because something it relied on has gone, every tile joined to it that's over its span loses the allowance. Cut the bridge near one end and everything more than 3 tiles from the other end falls, not just the cut; put a hole in the house's roof and only the 4 tiles nearest its wall stay up.
+
+**Damage is local.** A tile broken by a shot, a blast or a falling block weakens the structure only within 6 tiles of it (`WEAK_RADIUS`). There, tiles are held to their span or their allowance, and lose the allowance as above. Further away, the load can go round: a tile stands if it's now reached no more than 4 tiles (`DETOUR`) further than it was as built.
+- *A hole in a fuselage's side* only lengthens the way round a little, so it brings down the panels round it, not the whole aircraft.
+- *A roof that's lost one of its two walls* is suddenly twice as far from support, so it comes down: a rocket through the test range house's wall still brings the house down.
+
+Tiles that fall don't weaken what's round them, or a collapse would run on for ever. Breaking glass, or a door, weakens nothing: glass holds nothing up, and a doorway is made to be open. A door still holds up what stands only on it.
+
+**Frames** (`F`) are structure you pass through. A fuselage is a tube, and in tiles its roof is one long beam between the nose and the tail; without something between them, shooting out the door's frame at the tail would leave the roof hanging from the nose alone, and it fell. A real fuselage has ring frames every metre or so that carry the roof down to the floor. A frame tile bears load like aluminium (span 8), but bodies, bullets, gas and the aim line go through it as if it were air, and only a blast breaks it. It's drawn as a pillar, two light blue lines down its tile with what's behind showing between them, and in red while it creaks. The jumbo and the yacht have a frame every 8 tiles between each deck and the one above it.
 
 **Spans in danger.** A tile is *damaged* once something beside it breaks, or its path to support gets longer. A damaged tile that's now exactly as far out as it can reach (its span, or its allowance) is *stressed*: the structure is at its limit. Weight is the last straw: a body standing on a span with a stressed tile in it (the run of tiles between its supports, under whatever rests on it) sets the whole span creaking, and it falls a few seconds later, taking the body with it if it hasn't got off. Enemies count, so a grunt can walk onto a weakened ledge and bring it down. Nothing is damaged as built, so a level never falls under the people standing on it at the start. The dimensions show it: a span in danger is measured in yellow, first, and however short.
 

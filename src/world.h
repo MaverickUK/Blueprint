@@ -14,7 +14,7 @@
 
 enum {
     M_EMPTY, M_BEDROCK, M_STEEL, M_STONE, M_BRICK, M_WOOD, M_GLASS, M_DOOR, M_CANISTER,
-    M_PANE, M_THICK_GLASS, M_ALUMINIUM, M_COUNT
+    M_PANE, M_THICK_GLASS, M_ALUMINIUM, M_FRAME, M_COUNT
 };
 
 #define MF_SOLID  1
@@ -23,6 +23,9 @@ enum {
 #define MF_GAS    8     /* lets out gas when broken */
 #define MF_NOEDGE 16    /* drawn without an outline (a canister is round) */
 #define MF_PANE   32    /* glass: drawn as panes, and the whole pane shatters at once */
+#define MF_FRAME  64    /* structure you pass through: it bears load (as a ring frame in a
+                         * fuselage holds the roof up), but bodies, bullets and gas go
+                         * through it, and only a blast breaks it. Drawn as a pillar */
 
 typedef struct {
     const char *name;
