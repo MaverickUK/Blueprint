@@ -575,7 +575,7 @@ static void draw_captions(int camx, int camy)
             w = gfx_text_width(caption_text[i]);
             x = c->tx * TILE + TILE / 2 - w / 2 - camx;
             y = c->ty * TILE + 1 - camy;
-            if (x + w >= 0 && x < SCREEN_W && y + 6 >= 0 && y < SCREEN_H) {
+            if (GFX_NEEDED(x - 2, y - 1, x + w, y + 6)) {
                 gfx_rect(x - 2, y - 1, w + 3, 7, C_BLUE);   /* plain paper behind it */
                 gfx_text(x, y, caption_text[i], C_LBLUE);
             }
@@ -585,7 +585,7 @@ static void draw_captions(int camx, int camy)
         w = gfx_text_width(buf);
         x = c->tx * TILE - camx;
         y = c->ty * TILE - camy;
-        if (x + w + 12 < 0 || x >= SCREEN_W || y + 2 < 0 || y - 8 >= SCREEN_H)
+        if (!GFX_NEEDED(x, y - 8, x + w + 12, y + 2))
             continue;
         gfx_rect(x, y, w + 12, 1, C_LBLUE);     /* the line, and a triangle on it */
         gfx_rect(x + 1, y - 3, 7, 1, C_LBLUE);
@@ -624,8 +624,8 @@ static void draw_notes(int camx, int camy)
         y = n->ty * TILE - camy;
         ex = n->ax * TILE + TILE / 2 - camx;    /* the leader's end */
         ey = n->ay * TILE + TILE / 2 - camy;
-        if (MAX(x + w, n->ax ? ex : x) + 2 < 0 || MIN(x, n->ax ? ex : x) - 2 >= SCREEN_W
-                || MAX(y + h, n->ax ? ey : y) + 2 < 0 || MIN(y, n->ax ? ey : y) - 2 >= SCREEN_H)
+        if (!GFX_NEEDED(MIN(x, n->ax ? ex : x) - 2, MIN(y, n->ax ? ey : y) - 2,
+                        MAX(x + w, n->ax ? ex : x) + 2, MAX(y + h, n->ax ? ey : y) + 2))
             continue;
         if (n->ax != 0) {
             sx = CLAMP(ex, x - 2, x + w);
@@ -712,7 +712,7 @@ void props_draw(int camx, int camy, int which, int frame)
             }
             break;
         }
-        if (p->x1 < camx || p->x0 >= camx + SCREEN_W || p->y1 < camy || p->y0 >= camy + SCREEN_H)
+        if (!GFX_NEEDED(p->x0 - camx, p->y0 - camy, p->x1 - camx, p->y1 - camy))
             continue;
         if (front && p->hp * 3 <= kd->hp)
             c = C_LCYAN;                        /* badly damaged: fainter */

@@ -22,6 +22,14 @@ extern int gfx_camx, gfx_camy;
  * bands, which don't move with the camera (all of it, for screens that don't scroll). Labels
  * keep inside them. */
 extern int gfx_view_top, gfx_view_bottom;
+/* The part of the screen a drawing is needed for, x0 to x1 - 1 and y0 to y1 - 1: normally
+ * all of it. The background's drawing (sheet.c) skips what lies wholly outside it, so a few
+ * changed tiles can be drawn again without drawing a whole screenful. It isn't a clip: some
+ * of what's drawn spills outside it, and outside it the drawing is left unfinished. */
+extern int gfx_need_x0, gfx_need_y0, gfx_need_x1, gfx_need_y1;
+/* Whether something covering x0..x1, y0..y1 (screen pixels, inclusive) is needed. */
+#define GFX_NEEDED(x0, y0, x1, y1) \
+    ((x1) >= gfx_need_x0 && (x0) < gfx_need_x1 && (y1) >= gfx_need_y0 && (y0) < gfx_need_y1)
 
 void gfx_clear(int c);
 void gfx_pixel(int x, int y, int c);

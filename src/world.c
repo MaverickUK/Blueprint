@@ -1086,7 +1086,7 @@ static void fire_particle(int tx, int ty)
 /* A solid tile that's burning: it chars away and lights its neighbours. */
 static void burn_solid(int tx, int ty, Cell *c)
 {
-    int i, nx, ny;
+    int i, k, nx, ny;
     Cell *n;
 
     if (!(materials[c->mat].flags & MF_BURNS)) {
@@ -1103,7 +1103,10 @@ static void burn_solid(int tx, int ty, Cell *c)
             destroy_tile(tx, ty, 0, 0);
             return;
         }
+        k = stage_of(c);
         c->hp--;
+        if (stage_of(c) != k)
+            sheet_mark(tx, ty);                 /* charred further: it looks it */
     }
     for (i = 0; i < 4; i++) {
         nx = tx + nbr_x[i];
@@ -1242,20 +1245,42 @@ void world_update(void)
 
 /* The paper: blue, a dot every 8 pixels and a dotted line every 40, fixed to the world so
  * they scroll with it. Solid tiles have their grid dot in their own picture. */
+/* The first of from, from + 1, ... that is phase more than a multiple of step. */
+static int first_from(int from, int phase, int step)
+{
+    return from + ((phase - from) % step + step) % step;
+}
+
+/* The paper: blue, a dot every 8 pixels and a dotted line every 40, where it's needed
+ * (gfx.h). Not marked: it's the background (sheet.c draws it with marking off). */
 static void draw_paper(int camx, int camy)
 {
-    int x, y, x0 = (8 - (camx & 7)) & 7, y0 = (8 - (camy & 7)) & 7;
+    int x, y, nx0 = gfx_need_x0, nx1 = gfx_need_x1, ny0 = gfx_need_y0, ny1 = gfx_need_y1;
+    int dot_x = first_from(nx0, 8 - (camx & 7), 8), line_x = first_from(nx0, 40 - camx % 40, 40);
     unsigned char *p;
 
-    gfx_clear(C_BLUE);
-    for (y = y0; y < SCREEN_H; y += 8) {
+    for (y = ny0; y < ny1; y++)
+        memset(gfx_fb + y * SCREEN_W + nx0, C_BLUE, nx1 - nx0);
+    for (y = first_from(ny0, 8 - (camy & 7), 8); y < ny1; y += 8) {
         p = gfx_fb + y * SCREEN_W;
-        for (x = x0; x < SCREEN_W; x += 8)
+        for (x = dot_x; x < nx1; x += 8)
             p[x] = C_LBLUE;
     }
-    for (x = (40 - camx % 40) % 40; x < SCREEN_W; x += 40)
-        for (y = (camy & 1); y < SCREEN_H; y += 2)
+    for (x = line_x; x < nx1; x += 40)
+        for (y = first_from(ny0, camy & 1, 2); y < ny1; y += 2)
             gfx_fb[y * SCREEN_W + x] = C_LBLUE;
+}
+
+/* The tiles the camera at (camx, camy) sees that are needed (gfx.h), with a tile round
+ * them for what spills over its tile: columns *tx_a to *tx_b, rows *ty_a to *ty_b. */
+static void needed_tiles(int camx, int camy, int *tx_a, int *tx_b, int *ty_a, int *ty_b)
+{
+    int tx0 = camx >> 3, ty0 = camy >> 3;
+
+    *tx_a = MAX(MAX(tx0, 0), tx0 + (gfx_need_x0 + (camx & 7)) / TILE - 1);
+    *tx_b = MIN(MIN(tx0 + SCREEN_W / TILE, world_w - 1), tx0 + (gfx_need_x1 - 1 + (camx & 7)) / TILE + 1);
+    *ty_a = MAX(MAX(ty0, 0), ty0 + (gfx_need_y0 + (camy & 7)) / TILE - 1);
+    *ty_b = MIN(MIN(ty0 + SCREEN_H / TILE, world_h - 1), ty0 + (gfx_need_y1 - 1 + (camy & 7)) / TILE + 1);
 }
 
 /* A 4x4 ordered dither: gas is drawn as a scatter of dots, denser where there's more. */
@@ -1318,18 +1343,19 @@ static void draw_creak(int sx, int sy)
 
 void world_draw_paper(int camx, int camy)
 {
-    int tx, ty, tx0 = camx >> 3, ty0 = camy >> 3, sx, sy;
+    int tx, ty, tx0 = camx >> 3, ty0 = camy >> 3, sx, sy, tx_a, tx_b, ty_a, ty_b;
     int ox = -(camx & 7), oy = -(camy & 7);
     unsigned char *p;
 
     draw_paper(camx, camy);
     if (!any_inside)
         return;
+    needed_tiles(camx, camy, &tx_a, &tx_b, &ty_a, &ty_b);
     /* The back wall is the paper with a dot every 4 pixels rather than 8: three more dots
      * a tile, written straight in (a whole tile copied over the paper cost a 386 dearly). */
-    for (ty = MAX(ty0, 0); ty <= ty0 + SCREEN_H / TILE && ty < world_h; ty++) {
+    for (ty = ty_a; ty <= ty_b; ty++) {
         sy = oy + (ty - ty0) * TILE;
-        for (tx = MAX(tx0, 0); tx <= tx0 + SCREEN_W / TILE && tx < world_w; tx++) {
+        for (tx = tx_a; tx <= tx_b; tx++) {
             if (!inside[ty][tx] || (world[ty][tx].mat != M_EMPTY && world[ty][tx].mat != M_FRAME))
                 continue;
             sx = ox + (tx - tx0) * TILE;
@@ -1399,14 +1425,15 @@ int world_tile_opaque(int tx, int ty)
 
 void world_draw_tiles(int camx, int camy)
 {
-    int tx, ty, tx0 = camx >> 3, ty0 = camy >> 3, sx, sy;
+    int tx, ty, tx0 = camx >> 3, ty0 = camy >> 3, sx, sy, tx_a, tx_b, ty_a, ty_b;
     int ox = -(camx & 7), oy = -(camy & 7);
     const Cell *c;
 
     /* Empty tiles aren't drawn: the paper is already there. */
-    for (ty = MAX(ty0, 0); ty <= ty0 + SCREEN_H / TILE && ty < world_h; ty++) {
+    needed_tiles(camx, camy, &tx_a, &tx_b, &ty_a, &ty_b);
+    for (ty = ty_a; ty <= ty_b; ty++) {
         sy = oy + (ty - ty0) * TILE;
-        for (tx = MAX(tx0, 0); tx <= tx0 + SCREEN_W / TILE && tx < world_w; tx++) {
+        for (tx = tx_a; tx <= tx_b; tx++) {
             sx = ox + (tx - tx0) * TILE;
             c = &world[ty][tx];
             if (c->mat == M_FRAME)                  /* a pillar, over what's behind */

@@ -2,6 +2,23 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.20.0-alpha.1] - 2026-11-30
+
+Speed on a 386, on the `perf/386` branch, a step at a time. First: the worst frames, measured, and the biggest that wasn't explosions.
+
+### Faster
+
+- **A tile that changes no longer redraws a screenful of background.** The sheet (the level's kept background) was drawn again a whole screenful at a time for any tile that changed in it: paper, back walls, every tile, captions, notes and furniture, tens of milliseconds on a 386 for one cracked brick. Now only the changed tiles and a tile round them are drawn: the drawing skips what lies outside the part that's needed (`gfx_need_x0` and so on, gfx.h). In DOSBox-X at 386 speed the office's worst frame spent 56 ms on it, the rig's 41; now 4.
+
+### Fixed
+
+- Burning wood didn't show itself charring: the fire took its hit points without telling the sheet, so a plank kept its whole look until something else nearby changed. (Found by the new check below.)
+
+### Added
+
+- The bench breaks down each scene's worst frame as it does the average, with the tick it came on and how many particles and gibs there were.
+- `/CHECKCELLS` also draws each screenful the sheet changed in again whole, and counts the tiles that don't match: a tile changed without the sheet being told, or one the needed part left out. All scenes and tours: 0.
+
 ## [0.19.0] - 2026-11-30
 
 ### Changed

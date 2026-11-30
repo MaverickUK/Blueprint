@@ -95,9 +95,28 @@ void sheet_mark(int tx, int ty)
     mark(tx, ty + 1);
 }
 
+/* For /CHECKCELLS: the screenful at (camx, camy) drawn again whole, against the sheet.
+ * Every tile should match: a mismatch is a tile changed without sheet_mark, or one that
+ * the needed region (gfx.h) left out. Each is counted as a failure. */
+static void check_chunk(int camx, int camy)
+{
+    int tx, ty, y;
+
+    draw_scratch(camx, camy);
+    for (ty = camy / TILE; ty < MIN((camy + SCREEN_H) / TILE, world_h); ty++)
+        for (tx = camx / TILE; tx < MIN((camx + SCREEN_W) / TILE, world_w); tx++)
+            for (y = 0; y < TILE; y++)
+                if (memcmp(sheet + (size_t)(ty * TILE + y) * sheet_w + tx * TILE,
+                           scratch + (ty * TILE + y - camy) * SCREEN_W + tx * TILE - camx,
+                           TILE) != 0) {
+                    screen_check_failures++;
+                    break;
+                }
+}
+
 void sheet_refresh(int viewx, int viewy)
 {
-    int chx, chy, tx, ty, camx, camy, y;
+    int chx, chy, tx, ty, camx, camy, y, tx0, tx1, ty0, ty1;
     unsigned char *src, *dst;
 
     if (!any_marked)
@@ -108,11 +127,31 @@ void sheet_refresh(int viewx, int viewy)
             if (!chunk_marked[chy][chx])
                 continue;
             chunk_marked[chy][chx] = 0;
-            camx = chx * SCREEN_W;      /* this screenful drawn again, the marked tiles kept */
+            /* This screenful drawn again, the marked tiles kept: only around them, since
+             * a few tiles changing is the usual case, and a whole screenful of background
+             * costs a 386 tens of milliseconds. */
+            camx = chx * SCREEN_W;
             camy = chy * SCREEN_H;
-            draw_scratch(camx, camy);
+            tx0 = ty0 = 1000;
+            tx1 = ty1 = -1;
             for (ty = chy * CHUNK_TY; ty < MIN((chy + 1) * CHUNK_TY, world_h); ty++)
-                for (tx = chx * CHUNK_TX; tx < MIN((chx + 1) * CHUNK_TX, world_w); tx++) {
+                for (tx = chx * CHUNK_TX; tx < MIN((chx + 1) * CHUNK_TX, world_w); tx++)
+                    if (marked[ty][tx]) {
+                        tx0 = MIN(tx0, tx);
+                        tx1 = MAX(tx1, tx);
+                        ty0 = MIN(ty0, ty);
+                        ty1 = MAX(ty1, ty);
+                    }
+            gfx_need_x0 = tx0 * TILE - camx;
+            gfx_need_x1 = (tx1 + 1) * TILE - camx;
+            gfx_need_y0 = ty0 * TILE - camy;
+            gfx_need_y1 = (ty1 + 1) * TILE - camy;
+            draw_scratch(camx, camy);
+            gfx_need_x0 = gfx_need_y0 = 0;
+            gfx_need_x1 = SCREEN_W;
+            gfx_need_y1 = SCREEN_H;
+            for (ty = ty0; ty <= ty1; ty++)
+                for (tx = tx0; tx <= tx1; tx++) {
                     if (!marked[ty][tx])
                         continue;
                     marked[ty][tx] = 0;
@@ -122,6 +161,8 @@ void sheet_refresh(int viewx, int viewy)
                     for (y = 0; y < TILE; y++)
                         memcpy(dst + (size_t)y * sheet_w, src + y * SCREEN_W, TILE);
                 }
+            if (screen_check)
+                check_chunk(camx, camy);
         }
 }
 

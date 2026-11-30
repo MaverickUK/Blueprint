@@ -70,7 +70,9 @@ int  screen_frame_of(const unsigned char *fb);    /* which of the frames, or -1 
 
 /* /CHECKCELLS: after each frame, check that every pixel differing from the sheet is in a
  * cell marked drawn on. Something drawn without marking would leave a ghost on the
- * screen; this finds it the frame it happens. Counts the cells that fail. */
+ * screen; this finds it the frame it happens. Counts the cells that fail. It also draws
+ * each screenful of the sheet that tiles changed in again whole, and counts the tiles that
+ * don't match it (sheet.c). */
 extern int screen_check;
 extern long screen_check_failures;
 
