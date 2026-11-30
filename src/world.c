@@ -252,6 +252,7 @@ static void set_edges_around(int tx, int ty)
 /* Whether material m bears load: solid or a frame, and not a pane of glass. A table, made
  * by world_reset: the searches for support ask it of every tile they pass. */
 static unsigned char bears[M_COUNT];
+unsigned char world_solid_mat[M_COUNT];
 #define BEARS(m) (bears[m])
 
 /* How far round a break the structure is weakened, in tiles; and how much further than as
@@ -825,9 +826,11 @@ void world_reset(void)
 {
     int x, y;
 
-    for (x = 0; x < M_COUNT; x++)
+    for (x = 0; x < M_COUNT; x++) {
         bears[x] = (unsigned char)((materials[x].flags & (MF_SOLID | MF_FRAME))
                                    && !(materials[x].flags & MF_PANE));
+        world_solid_mat[x] = (unsigned char)((materials[x].flags & MF_SOLID) != 0);
+    }
     memcpy(world, original, sizeof world);
     bearing_count = 0;
     belt_x0 = belt_y0 = 1;
@@ -867,7 +870,7 @@ int world_solid(int tx, int ty)
 {
     if (tx < 0 || ty < 0 || tx >= world_w || ty >= world_h)
         return 1;
-    return materials[world[ty][tx].mat].flags & MF_SOLID;
+    return world_solid_mat[world[ty][tx].mat];
 }
 
 int world_box_free(int cx, int cy, int hw, int hh)

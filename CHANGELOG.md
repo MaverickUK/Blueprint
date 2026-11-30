@@ -2,6 +2,12 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.20.0-alpha.5] - 2026-11-30
+
+### Faster
+
+- **Particles:** measured first, in gas burning at 386 speed: 7.0 ms a tick moving them and 7.3 drawing them, with 600-800 about. A particle asks whether there's a wall where it's going with `WORLD_SOLID_PX` (world.h), inline, from a table of which materials are solid (`world_solid` uses the table too), rather than a call that looks in the materials; and on the screen, its pixels are written and their cells marked directly, rather than through `gfx_pixel`'s call and clipping. Gas burning from 64.2 ms a frame to 62.3; the rest, with few particles, a little. The same game and the same pixels.
+
 ## [0.20.0-alpha.4] - 2026-11-30
 
 ### Faster

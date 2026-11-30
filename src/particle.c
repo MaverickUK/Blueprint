@@ -5,6 +5,7 @@
 #include "world.h"
 #include "settings.h"
 #include "particle.h"
+#include "screen.h"
 
 typedef struct {
     int x, y, vx, vy;           /* fixed point */
@@ -106,12 +107,16 @@ static void update_one(Particle *p)
     p->vy = p->vy * t->drag / 256;
 
     nx = p->x + p->vx;
-    if (world_solid_px(UNFIX(nx), UNFIX(p->y)))
-        hit_wall(p, &p->vx, &p->vy, UNFIX(nx) >> 3, UNFIX(p->y) >> 3);
+    px = UNFIX(nx);
+    py = UNFIX(p->y);
+    if (WORLD_SOLID_PX(px, py))
+        hit_wall(p, &p->vx, &p->vy, px >> 3, py >> 3);
     else
         p->x = nx;
     ny = p->y + p->vy;
-    if (world_solid_px(UNFIX(p->x), UNFIX(ny)))
+    px = UNFIX(p->x);
+    py = UNFIX(ny);
+    if (WORLD_SOLID_PX(px, py))
         hit_wall(p, &p->vy, &p->vx, UNFIX(p->x) >> 3, UNFIX(ny) >> 3);
     else
         p->y = ny;
@@ -142,29 +147,41 @@ void particles_update(void)
         }
         if (!p->resting)
             update_one(p);
-        else if ((p->life & 7) == 0 && !world_solid_px(UNFIX(p->x), UNFIX(p->y) + 1)
+        else if ((p->life & 7) == 0 && !WORLD_SOLID_PX(UNFIX(p->x), UNFIX(p->y) + 1)
                  && p->type != P_BLOOD)
             p->resting = 0;                     /* the floor went: fall again */
         i++;
     }
 }
 
+/* A pixel at (x, y), known to be on the screen: written, and its cell marked, as gfx_pixel
+ * would, without its call and its clipping. There are hundreds of particles a frame. */
+#define PUT(x, y, c) (gfx_fb[(y) * SCREEN_W + (x)] = (unsigned char)(c), SCREEN_MARK(x, y))
+
 void particles_draw(int camx, int camy, int frame)
 {
-    int i, sx, sy, c;
+    int i, sx, sy, c, inside, half = settings.half_particles;
     const Particle *p;
 
     for (i = 0; i < count; i++) {
         p = &parts[i];
-        if (p->odd && settings.half_particles)
+        if (p->odd && half)
             continue;
         sx = UNFIX(p->x) - camx;
         sy = UNFIX(p->y) - camy;
         if ((unsigned)sx >= SCREEN_W || (unsigned)sy >= SCREEN_H)
             continue;
+        inside = sx >= 1 && sy >= 1 && sx < SCREEN_W - 1 && sy < SCREEN_H - 1;  /* and round it */
         switch (p->type) {
         case P_SMOKE:                           /* a little cross, like a plotted point */
             c = p->life > 25 ? C_LCYAN : C_LBLUE;
+            if (inside) {
+                PUT(sx - 1, sy, c);
+                PUT(sx + 1, sy, c);
+                PUT(sx, sy - 1, c);
+                PUT(sx, sy + 1, c);
+                break;
+            }
             gfx_pixel(sx - 1, sy, c);
             gfx_pixel(sx + 1, sy, c);
             gfx_pixel(sx, sy - 1, c);
@@ -172,9 +189,9 @@ void particles_draw(int camx, int camy, int frame)
             break;
         case P_FIRE:
             c = p->life > 14 ? C_YELLOW : C_LRED;
-            gfx_pixel(sx, sy, c);
-            if (p->life > 10)
-                gfx_pixel(sx, sy - 1, c);
+            PUT(sx, sy, c);
+            if (p->life > 10 && sy >= 1)        /* gfx_pixel would draw nothing above the top */
+                PUT(sx, sy - 1, c);
             break;
         case P_DEBRIS:
             if (p->life < 30 && (frame & 2))
@@ -190,10 +207,10 @@ void particles_draw(int camx, int camy, int frame)
             gfx_rect(sx, sy, 2, 1, p->colour);
             break;
         case P_SPARK:
-            gfx_pixel(sx, sy, p->life > 8 ? p->colour : C_LRED);
+            PUT(sx, sy, p->life > 8 ? p->colour : C_LRED);
             break;
         default:
-            gfx_pixel(sx, sy, p->colour);
+            PUT(sx, sy, p->colour);
             break;
         }
     }
