@@ -82,7 +82,12 @@ void pickups_reset(void)
         else if (s->kind == 'j' && mode != MISSION_FREE)   /* free play's fuel never runs out */
             add(PK_FUEL, 0, s->tx, s->ty);
     }
-    if (mode != MISSION_FREE && n > 0) {
+    if (mode != MISSION_FREE && level_info.fixed_weapons) {
+        for (i = 0; i < n; i++) {               /* each holds the weapon its digit names */
+            s = &spawns[spots[i]];
+            add(PK_WEAPON, W_SHOTGUN + (s->kind - '2'), s->tx, s->ty);
+        }
+    } else if (mode != MISSION_FREE && n > 0) {
         /* The level's weapon spots hold this game's weapons: each of them once, in spots
          * chosen at random, and in the spots left, another of them or nothing. */
         choose_weapons(chosen);

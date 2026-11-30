@@ -2,6 +2,91 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.18.0] - 2026-11-30
+
+The `perf/keen-scrolling` branch, merged: the five alphas below, together.
+
+- **Faster on a 386:** frames are drawn and sent a cell at a time, only the cells that changed (alpha.1); hardware scrolling on an EGA with 256 KB or any VGA, so a moving camera sends only what's new (alpha.2); the HUD kept as pixels (alpha.3); furniture in the background sheet, and the cells compared in assembler (alpha.4). On the owner's real 386, the jetpack climb went from 101.8 ms a frame to 80.3 at alpha.3; DOSBox-X at 386 speed puts alpha.4 at or better than 0.17.3 in every furnished level.
+- **Level 1 is a guided course,** with notes on the drawing (`@NOTE`) and the weapons handed out in order (`@WEAPONS FIXED`); the old first level is kept as `SCENES.TXT` for the scenes and the benchmark (alpha.5).
+- **Fixed:** standing against a door or a pane, you could shoot through it (alpha.5).
+
+## [0.18.0-alpha.5] - 2026-11-30
+
+### Changed
+
+- **Level 1 is a guided course.** The test range teaches the game a lesson at a time, each with a numbered note on the drawing and an obstacle that needs it: jump, duck, glass (thin, double, thick), wood, brick with the shotgun, a door with the machine gun, a wooden bridge longer than its span, the flamer, gas, the jetpack up a tower to the rockets, then down a shaft to a tunnel back underneath: a steel bulkhead, grenades, aluminium and frames, health and the shield. Enemies only at the end, behind a door: four grunts behind low walls and a brute. Up a shaft through a wooden hatch to the start. Made by `tools/levelgen/level1.py`; its tour (`tools/tours/LEVEL1.TXT`) finishes it in every mission, on only what it hands out.
+- The old first level is kept as `levels/SCENES.TXT`, off the register, for the scripted scenes and the benchmark, which load it now: their pictures and timings are as before, and still compare with earlier versions.
+
+### Added
+
+- `@NOTE x y ax ay TEXT` in a level: a note on the drawing, lines split by `|`, a white heading, and a leader line to what it's about. Drawn into the sheet, so free a frame.
+- `@WEAPONS FIXED` in a level: each weapon spot holds the weapon its digit names, rather than one chosen at random.
+
+### Fixed
+
+- Standing against a door or a pane, you could shoot straight through it: a shot starts at the muzzle, which reaches past the body by more than a tile, so it started on the far side. Now, with anything solid between the shoulder and the muzzle, it starts just short of that and hits it. The machine gun went through a single pane or door from up to 3 pixels away. Enemies get the same.
+
+## [0.18.0-alpha.4] - 2026-11-30
+
+### Changed
+
+- **Furniture is in the sheet.** It was drawn every frame; now it's drawn into the level's unchanging layer, over the tiles, as it looks now, and only its fire is drawn each frame. When a piece breaks, or gets badly damaged and fainter, its tiles are marked and the sheet drawn again there. Fire, gas and creaking tiles now draw over furniture rather than under it; no scene shows the difference.
+- **The cells are compared in assembler** (`compare_cells` in `planes.asm`): 16 compares a cell written out, for all 1,000 cells in one call, each flagged not to send, to compare, or to send. Watcom's C ran out of registers and reloaded its loop from the stack.
+
+### Measured
+
+- On the real 386, alpha.3 against 0.17.3: the jetpack climb, camera moving, 101.8 ms a frame to 80.3 (scrolling off and on); still scenes from 2% faster to 10% slower, choosing the cells costing 15-18 ms against the old comparison's 12. Now in design.md, Speed.
+- DOSBox-X, 386DX-33, alpha.3 to alpha.4: the office 40.7 ms a frame to 33.3, the jumbo's cabin 37.1 to 33.2, the rig 40.3 to 35.4, level 1's start 33.6 to 32.0.
+
+## [0.18.0-alpha.3] - 2026-11-29
+
+### Changed
+
+- The HUD's bar is kept as pixels, with everything it shows (health and its blink, the shield and its flash, the fuel and whether the jetpack is lit, the weapon in hand, the shots of each), and drawn again only when one of those changes. Drawing it a pixel at a time cost about 3.5 ms a frame on a 386; now it's a copy of 2,880 bytes. It looks exactly as before.
+
+### Measured
+
+- Timed part by part in DOSBox-X at 386 speed, the annotations cost: the HUD 3.5 ms in every scene; the aim line 1-3 ms, 7 ms with the walker (it tests the walker's parts at every step along it); the dimensions 1-4 ms; the tags up to 2 ms; the walker's own labels 4.7 ms.
+- DOSBox-X, 386DX-33: level 1's start 36.7 ms a frame to 33.6, the office 43.5 to 40.7, the jetpack climb 40.8.
+
+## [0.18.0-alpha.2] - 2026-11-29
+
+Hardware scrolling, on the `perf/keen-scrolling` branch: with the camera moving, only what's new is sent to the EGA.
+
+### Added
+
+- **Hardware scrolling** on an EGA with 256 KB, or any VGA (design.md, "Hardware scrolling"). Lines of video memory are 42 bytes (the CRT controller's Offset register); each page has an origin that moves with the camera, a line or a byte at a time, and the pel panning shifts the picture the last 0-7 pixels. When the camera moves, only the new lines, the edge bytes, and the cells drawn on that differ from the old frame where that part of the world was are sent. Each page has a third of video memory to wander in; at its end, or after a jump, the frame is sent whole from the middle again.
+- `BLUEPRT /NOSCROLL` sends frames without it, on any card. `BLUEPRT /BENCH` says which it used, and times a ninth scene, the jetpack climb, with the camera moving.
+
+### Changed
+
+- The frame buffers have 8 bytes spare at each end, and `planes.asm` writes planes 8,400 bytes apart (42 x 200).
+- Choosing the cells to send is cheaper: the cell compare is written out with no loop or call, and runs are built from the cells in one pass.
+
+### Measured
+
+- 86Box, 386DX-33 with an IBM EGA, against 0.17.3: the jetpack climb, camera moving, 48.5 ms a frame to 39.8 (20 to 25 fps): converting 9.4 to 2.4 ms, sending 15.2 to 4.7. The still scenes from 4% faster (level 1's start) to 10% slower (gas burning): choosing the cells costs more than the comparison it replaced.
+- DOS frames read back from the EGA match the host's in all 35 scenes, and at 24 moments in the middle of scenes where the camera moves. Watched in DOSBox-X through level 2's tour, without a glitch.
+
+## [0.18.0-alpha.1] - 2026-11-29
+
+The first step towards Keen-style hardware scrolling, on the `perf/keen-scrolling` branch: frames are drawn and sent a cell at a time.
+
+### Changed
+
+- **Cells** (`src/screen.c`): the screen is 40 x 25 cells of 8 x 8 pixels, a byte wide in each EGA plane. Every drawing call in `gfx.c` marks the cells it draws on, so nothing that draws has to remember to.
+- **A frame begins as its buffer's last frame.** The four frame buffers moved from `plat_dos.c` to `screen.c`, each with its books: the cells drawn on, the cells whose sheet changed since (a tile broke), and its camera. With the camera still, only those cells are copied back from the sheet, not all 64,000 bytes. The sheet's own redrawing goes into a scratch screen.
+- **Only cells that can have changed are compared** with what the page shows, and only those that differ are converted and sent. The strip comparison (`first_diff`) is gone.
+- `BLUEPRT /BENCH`: *compare* is now *cells*: choosing and comparing them.
+
+### Added
+
+- `BLUEPRT /CHECKCELLS` checks the marking: after every frame, it counts the cells that differ from the sheet without being marked (each would be a ghost on the screen). Every scene and tour counts 0.
+
+### Measured
+
+- 86Box, 386DX-33 with an IBM EGA, still cameras: 6–7% faster at level 1's start and door, 2–11% slower in the other six scenes. Sending and converting are cheaper; marking and the books cost about 2 ms a frame. DOSBox-X: about 10% slower. Worth it as the ground for hardware scrolling; to be measured on a real 386.
+
 ## [0.17.3] - 2026-11-29
 
 ### Changed

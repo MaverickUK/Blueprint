@@ -14,9 +14,15 @@
 
 void props_reset(void);                 /* everything from the background layer, as loaded */
 void props_update(void);                /* a tick: fire, and what's lost its floor */
-/* What to draw: the background that never changes (with the rooms' labels: what sheet.c
- * keeps), the background that moves (clouds, birds, the flare's flame), or the furniture. */
-enum { PROPS_STATIC, PROPS_MOVING, PROPS_FRONT };
+/* What to draw:
+ *   PROPS_STATIC     the background that never changes, with the rooms' labels;
+ *   PROPS_FURNITURE  the furniture, as it looks now: drawn over the tiles. Both of these
+ *                    are kept in the sheet (sheet.c): when a piece's look changes (it
+ *                    breaks, or gets badly damaged and fainter), its tiles are marked, and
+ *                    the sheet is drawn again there;
+ *   PROPS_MOVING     the background that moves (clouds, birds, the flare's flame);
+ *   PROPS_FRONT      what changes every frame on the furniture: its fire. */
+enum { PROPS_STATIC, PROPS_FURNITURE, PROPS_MOVING, PROPS_FRONT };
 void props_draw(int camx, int camy, int which, int frame);
 
 /* Furniture at pixel (px, py): its number + 1, or 0. */

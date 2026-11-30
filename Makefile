@@ -31,11 +31,11 @@ export INCLUDE := $(WATCOM)/h
 # don't belong in interrupt handlers); -w4: all warnings; -zq: quiet.
 CFLAGS = -bt=dos -mf -3r -ox -s -w4 -zq
 
-SRC = main.c common.c gfx.c world.c particle.c gib.c fx.c body.c weapon.c prop.c annotate.c boss.c pickup.c mission.c sound.c machine.c sheet.c settings.c game.c demo.c menu.c tour.c plat_dos.c
+SRC = main.c common.c gfx.c world.c particle.c gib.c fx.c body.c weapon.c prop.c annotate.c boss.c pickup.c mission.c sound.c machine.c sheet.c screen.c settings.c game.c demo.c menu.c tour.c plat_dos.c
 OBJ = $(patsubst %.c,build/%.obj,$(SRC)) build/planes.obj
 HDR = $(wildcard src/*.h)
 
-all: build/BLUEPRT.EXE $(patsubst levels/%,build/%,$(wildcard levels/LEVEL*.TXT)) build/SOUNDS.DAT
+all: build/BLUEPRT.EXE $(patsubst levels/%,build/%,$(wildcard levels/*.TXT)) build/SOUNDS.DAT
 
 # system dos32a: a DOS/4G-style ("LE") program with the DOS/32A extender bound in as its
 # stub, so BLUEPRT.EXE runs by itself. (With system dos4g the stub looks for DOS4GW.EXE,

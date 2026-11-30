@@ -10,6 +10,9 @@
  *                                 writing every other frame to R.BIN: 35 a second, for a video
  *   BLUEPRT /BENCH                time the logic and the drawing on the busiest scenes
  *   BLUEPRT /BENCH /NOVSYNC       the same without waiting for the screen: the raw speed
+ *   ... /NOSCROLL                 no hardware scrolling, even on a 256 KB EGA or a VGA
+ *   ... /CHECKCELLS               check every frame marked all it drew (screen.h), for the
+ *                                 scenes and tours: says how many cells weren't
  *   BLUEPRT /BENCH=n              time scripted scene n alone
  *   BLUEPRT /MENU=SETTINGS /DUMP=F.BIN   the settings sheet, written to F.BIN
  *   ... /DETAIL=FULL|ESSENTIAL|OFF /LETTERBOX /HALF   settings (settings.h) for the scenes,
@@ -37,9 +40,10 @@
 #include "sound.h"
 #include "settings.h"
 #include "version.h"
+#include "screen.h"
 
 #define MAX_TICKS_A_FRAME 4
-#define BENCH_SCENES 8
+#define BENCH_SCENES 9
 
 static int arg_is(const char *arg, const char *name, const char **value)
 {
@@ -234,7 +238,7 @@ static void run_bench(int n, Bench *b)
         game_tick(&in);
         prof_mark(PROF_LOGIC);
         game_render();                          /* marks SHEET, WORLD, ACTORS, NOTES */
-        plat_present(gfx_fb);                   /* marks COMPARE, CONVERT, WAIT, SEND */
+        plat_present(gfx_fb);                   /* marks CELLS, CONVERT, WAIT, SEND */
         b->frames++;
     }
     b->total = plat_clock() - start;
@@ -255,7 +259,7 @@ static long tenths(const Bench *b, unsigned long clocks)
 static void print_bench(const Bench *b)
 {
     static const char *const names[PROF_COUNT] = {
-        "logic", "sheet", "world", "actors", "notes", "compare", "convert", "wait", "send"
+        "logic", "sheet", "world", "actors", "notes", "cells", "convert", "wait", "send"
     };
     long frame = tenths(b, b->total), t;
     int i;
@@ -264,7 +268,7 @@ static void print_bench(const Bench *b)
            frame / 10, frame % 10, frame > 0 ? 10000 / frame : 0);
     /* Two lines under 80 columns: drawing, then sending it to the EGA. */
     for (i = 0; i < PROF_COUNT; i++) {
-        if (i == PROF_COMPARE)
+        if (i == PROF_CELLS)
             printf("\n");
         t = tenths(b, b->part[i]);
         printf("  %-7s%4ld.%ld", names[i], t / 10, t % 10);
@@ -278,9 +282,9 @@ int main(int argc, char **argv)
     int i, demo = -1, ticks = 0, bench = 0, ok = 1, menu = 0, chosen = 0;
     unsigned long played = 0;
     Bench results[BENCH_SCENES];
-    /* Level 1 (the start, gas burning, the door), the office block, the jumbo, the rig, the
+    /* SCENES.TXT (the start, gas burning, the door), the office block, the jumbo, the rig, the
      * walker and the factory. */
-    static int bench_demos[BENCH_SCENES] = {0, 6, 7, 20, 27, 31, 32, 33};
+    static int bench_demos[BENCH_SCENES] = {0, 6, 7, 20, 27, 31, 32, 33, 15};  /* 15: moving */
 
     for (i = 1; i < argc; i++) {
         if (arg_is(argv[i], "LEVEL", &v))
@@ -303,8 +307,12 @@ int main(int argc, char **argv)
         }
         else if (arg_is(argv[i], "NOVSYNC", 0))
             plat_vsync = 0;
+        else if (arg_is(argv[i], "CHECKCELLS", 0))
+            screen_check = 1;
         else if (arg_is(argv[i], "FULL", 0))
             plat_full = 1;                      /* the whole frame to the EGA, every frame */
+        else if (arg_is(argv[i], "NOSCROLL", 0))
+            plat_noscroll = 1;                  /* no hardware scrolling, to compare */
         else if (arg_is(argv[i], "MISSION", &v))
             mission_set(atoi(v));
         else if (arg_is(argv[i], "MENU", 0))
@@ -340,9 +348,9 @@ int main(int argc, char **argv)
         printf("There are demos 0 to %d\n", DEMO_COUNT - 1);
         return 1;
     }
-    /* The scripted scenes and the timing start in level 1, unless told otherwise; play
-     * starts at the register, unless given a level. */
-    if ((level != 0 || demo >= 0 || bench || tour != 0) && !game_init(level != 0 ? level : "LEVEL1.TXT"))
+    /* The scripted scenes and the timing start in SCENES.TXT (the first level as it was),
+     * unless told otherwise; play starts at the register, unless given a level. */
+    if ((level != 0 || demo >= 0 || bench || tour != 0) && !game_init(level != 0 ? level : "SCENES.TXT"))
         return 1;
     if (!plat_init())
         return 1;
@@ -381,7 +389,14 @@ int main(int argc, char **argv)
     if (played > 0)
         printf("Blueprint: played for %lu seconds; sound: %s.\n", played / TICK_HZ,
                sound_device_names[sound_device()]);
+    if (bench)
+        printf("Blueprint %s; video: %s\n", BLUEPRINT_VERSION, plat_video());
     for (i = 0; i < bench; i++)
         print_bench(&results[i]);
+    if (screen_check) {
+        printf("cells drawn on but not marked: %ld\n", screen_check_failures);
+        if (screen_check_failures > 0)
+            ok = 0;
+    }
     return ok ? 0 : 1;
 }

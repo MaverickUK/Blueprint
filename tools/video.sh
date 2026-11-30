@@ -11,7 +11,7 @@ command -v ffmpeg >/dev/null || { echo "Needs ffmpeg" >&2; exit 1; }
 tools/host.sh > /dev/null
 cp levels/*.TXT data/SOUNDS.DAT build/
 mkdir -p build/video
-if [ -n "${1:-}" ]; then tours=(tools/tours/LEVEL$1.TXT); else tours=(tools/tours/LEVEL*.TXT); fi
+if [ -n "${1:-}" ]; then tours=(tools/tours/LEVEL$1.TXT); else tours=(tools/tours/*.TXT); fi
 for tour in "${tours[@]}"; do
     name=$(basename "$tour" .TXT)
     (cd build && BP_WAV=host/rec.wav host/blueprt -LEVEL=$name.TXT -TOUR=../$tour -RECORD=host/rec.bin > /dev/null)

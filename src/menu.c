@@ -10,6 +10,7 @@
 #include "settings.h"
 #include "plat.h"
 #include "version.h"
+#include "screen.h"
 
 #define MAX_LEVELS 9
 
@@ -306,6 +307,7 @@ void menu_render(int frame)
     int i, y, c;
     const LevelInfo *li;
 
+    screen_invalidate();                        /* drawn whole, and the level after it too */
     if (on_settings) {
         settings_render(frame);
         return;

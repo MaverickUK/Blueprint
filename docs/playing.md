@@ -46,7 +46,7 @@ None of them changes the game, only what's drawn. Until you change one, a 386 st
 
 | | |
 |---|---|
-| 1 Test range | everything to try: glass, a door, gas, a wooden bridge, a house to bring down |
+| 1 Test range | a guided course: a numbered note at each lesson, the weapons handed out one at a time, live fire at the end |
 | 2 Office block | four floors of offices, furniture and windows, a stairwell up the left end |
 | 3 Jumbo jet | an airliner on the apron: up the steps, along two decks, down into the hold |
 | 4 Yacht | moored at a quay: aft deck, salon, bridge, sun deck, and the cabins below |
@@ -54,13 +54,9 @@ None of them changes the game, only what's drawn. Until you change one, a 386 st
 | 6 Walker | the first boss, a walker of numbered parts |
 | 7 Factory | abandoned: a conveyor under presses that crush, a boiler room filling with gas, a furnace |
 
-Things to try in the test range:
-- Shoot the glass.
-- Shoot out the balcony's support and drop it on the grunt below.
-- Shoot the house's door until it bursts.
-- Let the gas out of a canister and light it.
-- Burn the wooden bridge.
-- Blast through the steel wall with rockets; nothing else dents it.
+**The test range** teaches the game a lesson at a time, each with a numbered note on the drawing, and each obstacle needs what its note has just shown: jumping, ducking, glass (thin, double and thick), wood, brick and the shotgun, a door and the machine gun, a bridge longer than wood can span, the flamer, gas, the jetpack (fuel first) up a tower to the rockets, then down a shaft to a tunnel back underneath: a steel bulkhead, grenades, aluminium and frames, health and the shield. Only then, behind a door, live fire: four grunts behind low walls and a brute. The way out is up a shaft to the start, through a wooden hatch. Outside free play the weapons are where the notes say.
+
+![The test range: the glass lesson, the thick pane shattering](img/test-range.png)
 
 **In the factory**, the presses flash red just before they come down: run under while they're up. The boiler room's pipes are leaking, so it fills with gas, which chokes. The furnace next door is behind a door; open it and the two meet.
 

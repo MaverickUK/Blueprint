@@ -66,8 +66,15 @@ void weapon_fire(Body *b)
 
     if (one_arm)
         spread = spread * 3 + 24;               /* fired from the hip by the other hand */
-    mx = b->x + b->aim_x * (5 + w->gun_len);    /* the muzzle */
-    my = SHOULDER_Y(b) + b->aim_y * (5 + w->gun_len);
+    /* The muzzle: it reaches further from the shoulder than a tile is wide, so with a door or
+     * a pane right beside you it would be past it, and the shot would start on the far side.
+     * So if anything solid is on the way out to it, the shot starts just short of that, and
+     * its first step hits it. */
+    for (i = 1; i <= 5 + w->gun_len; i++)
+        if (world_solid_px(UNFIX(b->x + b->aim_x * i), UNFIX(SHOULDER_Y(b) + b->aim_y * i)))
+            break;
+    mx = b->x + b->aim_x * (i - 1);
+    my = SHOULDER_Y(b) + b->aim_y * (i - 1);
     for (i = 0; i < w->pellets; i++) {
         s = rnd_pm(spread);
         speed = w->speed + rnd_pm(w->speed_var);
