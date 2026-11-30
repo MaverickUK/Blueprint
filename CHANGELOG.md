@@ -2,6 +2,12 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.20.0-alpha.3] - 2026-11-30
+
+### Faster
+
+- **The notes, a little:** dimension lines keep their text from when they were chosen, rather than writing it with `sprintf` every frame; numbers in balloons, the parts list, the walker's tag and elsewhere are written by `int_text` (common.h), not `sprintf`; and the aim line works out the walker's box once a frame, asking about its parts only inside it, and steps along by adding rather than multiplying. In DOSBox-X at 386 speed, 0.5-1.5 ms a frame (the walker from 48.7 ms to 47.2). The notes were measured part by part first: the level's own notes cost nothing (they're in the sheet); the aim line (1-3 ms, 7 with the walker), the dimension lines (1-4) and the tags (1-2) are what's left. The drawing is the same, pixel for pixel.
+
 ## [0.20.0-alpha.2] - 2026-11-30
 
 ### Faster

@@ -120,7 +120,7 @@ static void draw_aim(int camx, int camy)
 {
     const Weapon *w = &weapons[player->weapon];
     int reach = 5 + w->gun_len, mx, my, d, px = 0, py = 0, hit = 0, tx, ty, ex, ey, sp, len;
-    int weak, i, nearby_count = 0, prop = 0, boss = -1;
+    int weak, i, nearby_count = 0, prop = 0, boss = -1, has_boss, bx0, by0, bx1, by1, ax, ay;
     const Body *b, *nearby[MAX_NEARBY];
     const Material *m;
     char buf[32];
@@ -180,10 +180,13 @@ static void draw_aim(int camx, int camy)
             return;
         }
     } else {
-        /* Walk along the aim 2 pixels at a time to the first wall or enemy. */
-        for (d = 0; d < AIM_REACH && !hit; d += 2) {
-            px = mx + player->aim_x * d / 256;
-            py = my + player->aim_y * d / 256;
+        /* Walk along the aim 2 pixels at a time to the first wall or enemy: ax, ay are
+         * the aim times the distance, kept by adding, and the boss is only asked about
+         * the points inside its box. */
+        has_boss = boss_box(&bx0, &by0, &bx1, &by1);
+        for (d = 0, ax = ay = 0; d < AIM_REACH && !hit; d += 2, ax += 2 * player->aim_x, ay += 2 * player->aim_y) {
+            px = mx + ax / 256;
+            py = my + ay / 256;
             if (world_solid_px(px, py)) {
                 hit = 1;
                 break;
@@ -197,7 +200,8 @@ static void draw_aim(int camx, int camy)
             }
             if (!hit && (prop = prop_at(px, py)) != 0)
                 hit = 3;                        /* furniture */
-            if (!hit && (boss = boss_part_at(px, py)) >= 0)
+            if (!hit && has_boss && px >= bx0 && px <= bx1 && py >= by0 && py <= by1
+                    && (boss = boss_part_at(px, py)) >= 0)
                 hit = 4;                        /* the boss */
         }
         gfx_dashed_line(mx - camx, my - camy, px - camx, py - camy, C_YELLOW, 2, 2);
@@ -253,6 +257,7 @@ typedef struct {
     int edge;                       /* EDGE_DOWN: an underside; EDGE_LEFT or EDGE_RIGHT: a face */
     int danger;                     /* a stressed tile in it: weight on it brings it down */
     int x0, y0, x1, y1;             /* the screen area it takes, with its label */
+    char text[16];                  /* its length, written when it's chosen: sprintf is dear */
 } Dim;
 
 static Dim dims[MAX_CANDIDATES];
@@ -278,7 +283,7 @@ static void measure(char *buf, int px)
     int tenths;
 
     if (level_info.ruler <= 0) {
-        sprintf(buf, "%d", px);
+        int_text(buf, px);
         return;
     }
     tenths = px * 10 / level_info.ruler;
@@ -383,7 +388,6 @@ static unsigned chosen_version;
 
 static void choose_dims(int tx0, int ty0, int tx1, int ty1)
 {
-    char buf[16];
     int i, j, best, w, clash;
     Dim *d, tmp;
 
@@ -398,8 +402,8 @@ static void choose_dims(int tx0, int ty0, int tx1, int ty1)
         tmp = dims[best];
         dims[best] = dims[--dim_count];
         d = &tmp;
-        measure(buf, d->len * TILE);
-        w = gfx_text_width(buf);
+        measure(d->text, d->len * TILE);
+        w = gfx_text_width(d->text);
         if (d->edge == EDGE_DOWN) {
             d->x0 = d->tx * TILE;
             d->x1 = (d->tx + d->len) * TILE;
@@ -423,7 +427,6 @@ static void choose_dims(int tx0, int ty0, int tx1, int ty1)
 
 static void draw_dims(int camx, int camy)
 {
-    char buf[16];
     int i, at[4];
 
     /* The tiles wholly in view, below the HUD (and inside the letterbox). */
@@ -436,10 +439,8 @@ static void draw_dims(int camx, int camy)
         memcpy(chosen_at, at, sizeof at);
         chosen_version = world_version;
     }
-    for (i = 0; i < chosen_count; i++) {
-        measure(buf, chosen[i].len * TILE);
-        draw_dim(&chosen[i], camx, camy, buf);
-    }
+    for (i = 0; i < chosen_count; i++)
+        draw_dim(&chosen[i], camx, camy, chosen[i].text);
 }
 
 /* ---- Enemies' tags ---- */
@@ -527,7 +528,7 @@ static void balloon(int x, int y, int num, int c)
 {
     char buf[4];
 
-    sprintf(buf, "%d", num);
+    int_text(buf, num);
     gfx_disc(x, y, 4, C_BLUE);
     gfx_circle(x, y, 4, c);
     gfx_text(x - gfx_text_width(buf) / 2 + 1, y - 2, buf, c);
@@ -577,7 +578,7 @@ static void draw_view(const View *v, int camx, int camy, int with_list)
     sprintf(buf, "parts: %s", v->name);
     gfx_text(x + 3, y + 2, buf, C_WHITE);
     for (i = 0; i < n; i++) {
-        sprintf(buf, "%d", list[i]->num);
+        int_text(buf, list[i]->num);
         gfx_text(x + 3, y + 11 + i * 7, buf, C_YELLOW);
         gfx_text(x + 15, y + 11 + i * 7, part_name(list[i]->part), C_LCYAN);
     }

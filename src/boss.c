@@ -442,16 +442,26 @@ static void damage(int n, int dmg, int kind, int vx, int vy, int direct)
         lose(n, vx, vy);
 }
 
-int boss_part_at(int px, int py)
+int boss_box(int *x0, int *y0, int *x1, int *y1)
 {
-    static const int order[WP_COUNT] = {WP_VENT, WP_GUN, WP_POD, WP_FRONT_LEG, WP_REAR_LEG, WP_HULL};
-    int i, n;
     Pt c;
 
     if (!w.active)
-        return -1;
+        return 0;
     c = part_centre(WP_HULL);
-    if (ABS(px - c.x) > 80 || py < c.y - 40 || py > c.y + SPEC.stand + 30)
+    *x0 = c.x - 80;
+    *x1 = c.x + 80;
+    *y0 = c.y - 40;
+    *y1 = c.y + SPEC.stand + 30;
+    return 1;
+}
+
+int boss_part_at(int px, int py)
+{
+    static const int order[WP_COUNT] = {WP_VENT, WP_GUN, WP_POD, WP_FRONT_LEG, WP_REAR_LEG, WP_HULL};
+    int i, n, x0, y0, x1, y1;
+
+    if (!boss_box(&x0, &y0, &x1, &y1) || px < x0 || px > x1 || py < y0 || py > y1)
         return -1;                              /* nowhere near: the cheap test first */
     for (i = 0; i < WP_COUNT; i++) {
         n = order[i];
@@ -939,7 +949,7 @@ static void balloon(int x, int y, int num, int c)
 {
     char buf[4];
 
-    sprintf(buf, "%d", num);
+    int_text(buf, num);
     gfx_disc(x, y, 4, C_BLUE);
     gfx_circle(x, y, 4, c);
     gfx_text(x - gfx_text_width(buf) / 2 + 1, y - 2, buf, c);
@@ -966,13 +976,13 @@ static void parts_list(void)
     for (i = 0; i < WP_COUNT; i++) {
         ry = y + 11 + i * 7;
         c = LOST(i) ? C_LBLUE : w.hp[i] < walker_parts[i].hp ? C_YELLOW : C_WHITE;
-        sprintf(buf, "%d", i + 1);
+        int_text(buf, i + 1);
         gfx_text(x + 3, ry, buf, c);
         gfx_text(x + 9, ry, walker_parts[i].name, c);
         if (LOST(i))
             strcpy(buf, "--");
         else
-            sprintf(buf, "%d", w.hp[i]);
+            int_text(buf, w.hp[i]);
         gfx_text(x + wd - 3 - gfx_text_width(buf), ry, buf, c);
         if (LOST(i))
             gfx_rect(x + 2, ry + 2, wd - 4, 1, C_LRED);
@@ -1024,7 +1034,8 @@ void boss_annotate(int camx, int camy)
     }
 
     /* The tag, over the pod. */
-    sprintf(buf, "WALKER TW-1 %d", total);
+    strcpy(buf, "WALKER TW-1 ");
+    int_text(buf + 12, total);
     c = to_world(4, -42);
     x = CLAMP(c.x - camx - 10, 1, SCREEN_W - gfx_text_width(buf) - 1);
     y = MAX(c.y - camy - 22, gfx_view_top + 2);

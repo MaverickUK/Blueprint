@@ -214,7 +214,7 @@ static void draw_pointer(int sx, int sy, int num)
              cy + (uy * 2 + ux * 3) / 256, C_LCYAN);
     gfx_line(cx + ux * 6 / 256, cy + uy * 6 / 256, cx + (ux * 2 + uy * 3) / 256,
              cy + (uy * 2 - ux * 3) / 256, C_LCYAN);
-    sprintf(buf, "%d", num);
+    int_text(buf, num);
     gfx_text(cx - ux * 12 / 256 - 1, cy - uy * 12 / 256 - 2, buf, C_LCYAN);
 }
 
@@ -248,7 +248,7 @@ void mission_draw(int camx, int camy)
         char buf[4];
         int ry = y + 10 + i * 7, c = n[i].done ? C_LBLUE : C_WHITE;
 
-        sprintf(buf, "%d", i + 1);
+        int_text(buf, i + 1);
         gfx_text(x + 3, ry, buf, c);
         gfx_text(x + 10, ry, n[i].text, c);
         gfx_text(x + w - 3 - gfx_text_width(n[i].value), ry, n[i].value,

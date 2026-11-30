@@ -288,7 +288,7 @@ static void tb_ruler(int x, int y)
             gfx_rect(x + i * li->ruler, y, li->ruler + 1, 3, C_WHITE);
     }
     gfx_text(x - 1, y + 5, "0", C_LBLUE);
-    sprintf(buf, "%d", n);
+    int_text(buf, n);
     gfx_text(x + n * li->ruler - 1, y + 5, buf, C_LBLUE);
     gfx_text(x + n * li->ruler + 4, y - 1, li->unit, C_LBLUE);
 }
@@ -379,7 +379,7 @@ static void draw_hud_bar(void)
         if (i == player->weapon)
             sprintf(buf, "%d %s", i + 1, weapons[i].name);
         else
-            sprintf(buf, "%d", i + 1);
+            int_text(buf, i + 1);
         x += gfx_text(x, 2, buf, i == player->weapon ? C_YELLOW : C_LBLUE);
         if (i == player->weapon && player_ammo[i] > 0) {
             sprintf(buf, " %d", player_ammo[i]);

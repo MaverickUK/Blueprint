@@ -332,7 +332,7 @@ void menu_render(int frame)
             if (frame & 16)
                 gfx_text(TABLE_X - 8, y + 3, ">", C_YELLOW);
         }
-        sprintf(buf, "%d", i + 1);
+        int_text(buf, i + 1);
         gfx_text(COL_SHEET + 6, y + 3, buf, c);
         gfx_text(COL_DRG, y + 3, li->number, c);
         gfx_text(COL_TITLE, y + 3, li->title, c);
