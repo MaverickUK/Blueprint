@@ -134,7 +134,7 @@ When a tile is removed, the reaches are worked out again over the whole map (a b
 
 ## The level register
 
-`BLUEPRT` on its own starts at the register ([menu.c](../src/menu.c)): the levels listed as the sheets of a drawing set, with their sheet, drawing number, title and scale, read from each level's title block (`world_peek` reads just the `@` lines). It looks for `LEVEL1.TXT` to `LEVEL9.TXT`, so a new level is a new file. Up and down (or W and S, or the mouse over a row) choose, and Enter, Space or a click opens; Esc in a level comes back to the register, and Esc there quits. `BLUEPRT /LEVEL=FILE.TXT` skips the register (Esc then quits), which the scripts use; `BLUEPRT /MENU /DUMP=F.BIN` draws the register for a screenshot. Esc and the register's keys are taken as presses, not held, so one press doesn't go back and then quit.
+`BLUEPRT` on its own starts at the register ([menu.c](../src/menu.c)): the levels listed as the sheets of a drawing set, with their sheet, drawing number, title and scale, read from each level's title block (`world_peek` reads just the `@` lines). It looks for `LEVEL1.TXT` to `LEVEL99.TXT`, so a new level is a new file. The table shows eight at a time and scrolls to keep the one chosen in it; with more than eight, its column heads say which it shows (`( 9 TO 16 OF 20 )`). Up and down (or W and S, the mouse wheel, or the mouse over a row) choose, and Enter, Space or a click opens; Esc in a level comes back to the register, and Esc there quits. `BLUEPRT /LEVEL=FILE.TXT` skips the register (Esc then quits), which the scripts use; `BLUEPRT /MENU /DUMP=F.BIN` draws the register for a screenshot. Esc and the register's keys are taken as presses, not held, so one press doesn't go back and then quit.
 
 ## Missions and pickups
 

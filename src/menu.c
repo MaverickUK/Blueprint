@@ -12,7 +12,8 @@
 #include "version.h"
 #include "screen.h"
 
-#define MAX_LEVELS 9
+/* LEVEL1.TXT to LEVEL99.TXT, any of them: the register lists those it finds, in order. */
+#define MAX_LEVELS 99
 
 typedef struct {
     char file[16];
@@ -22,6 +23,7 @@ typedef struct {
 static Entry levels[MAX_LEVELS];
 static int level_count;
 static int chosen;
+static int first;               /* the sheet in the table's top row: it scrolls */
 static int was_firing = 1;      /* the button was down: a click is it going down */
 static int last_mouse_y = -1;
 static int mode = MISSION_CLEAR;    /* the mission: changed with left and right */
@@ -31,12 +33,15 @@ static int was_left = 1, was_right = 1;
 #define TABLE_X   20
 #define TABLE_W   (SCREEN_W - 2 * TABLE_X)
 #define TABLE_Y   54            /* the top of the first row */
-#define ROW_H     9             /* nine levels, the mission and the settings fit above the notes */
+#define ROW_H     10
+#define VISIBLE   8             /* rows on the sheet, with the mission and the settings above the
+                                 * notes: with more levels than that, the table scrolls */
+#define SHOWN     MIN(level_count, VISIBLE)
 #define COL_SHEET (TABLE_X + 6)
 #define COL_DRG   (TABLE_X + 34)
 #define COL_TITLE (TABLE_X + 82)
 #define COL_SCALE (TABLE_X + 222)
-#define MODE_Y    (TABLE_Y + level_count * ROW_H + 6)      /* the mission, below the table */
+#define MODE_Y    (TABLE_Y + SHOWN * ROW_H + 6)            /* the mission, below the table */
 #define SET_Y     (MODE_Y + 18)                            /* and the settings, below that */
 #define SET_ROW   level_count                              /* chosen: the settings, not a sheet */
 
@@ -46,6 +51,17 @@ enum { S_SOUND, S_DETAIL, S_SCREEN, S_PARTICLES, S_BACK, S_ROWS };
 #define S_ROW_H   20
 static int on_settings;         /* 1: the settings sheet is showing */
 static int s_chosen;
+
+/* Scrolls the table so the chosen sheet is in it (the settings row leaves it where it is). */
+static void keep_in_view(void)
+{
+    if (chosen >= level_count)
+        return;
+    if (chosen < first)
+        first = chosen;
+    if (chosen >= first + VISIBLE)
+        first = chosen - VISIBLE + 1;
+}
 
 void menu_start(void)
 {
@@ -62,6 +78,8 @@ void menu_start(void)
     }
     if (chosen >= level_count)
         chosen = 0;
+    first = 0;
+    keep_in_view();
     was_firing = 1;
     was_left = was_right = 1;
     on_settings = 0;
@@ -82,12 +100,12 @@ const char *menu_file(int n)
     return levels[n].file;
 }
 
-/* The row under screen line y, or -1. */
+/* The sheet in the row under screen line y, or -1. */
 static int row_at(int y)
 {
-    if (y < TABLE_Y || y >= TABLE_Y + level_count * ROW_H)
+    if (y < TABLE_Y || y >= TABLE_Y + SHOWN * ROW_H)
         return -1;
-    return (y - TABLE_Y) / ROW_H;
+    return first + (y - TABLE_Y) / ROW_H;
 }
 
 /* The next sound device that can play (dir: -1 back, 1 on), and a sound to hear it by. */
@@ -189,6 +207,11 @@ int menu_tick(const Input *in)
         chosen = (chosen + level_count) % (level_count + 1);
     if (in->down)
         chosen = (chosen + 1) % (level_count + 1);
+    if (in->wheel != 0) {                       /* the wheel: through the sheets, not past them */
+        row = (chosen == SET_ROW ? level_count - 1 : chosen) + in->wheel;
+        chosen = CLAMP(row, 0, level_count - 1);
+    }
+    keep_in_view();
     if (in->have_mouse) {
         row = row_at(in->mouse_y);
         if (in->mouse_y != last_mouse_y && row >= 0)
@@ -316,16 +339,16 @@ void menu_render(int frame)
 
     /* The table: column heads, then a row a drawing. */
     y = TABLE_Y - 12;
-    gfx_rect(TABLE_X, y - 2, TABLE_W, level_count * ROW_H + 15, C_BLUE);
-    gfx_box(TABLE_X, y - 2, TABLE_W, level_count * ROW_H + 15, C_WHITE);
+    gfx_rect(TABLE_X, y - 2, TABLE_W, SHOWN * ROW_H + 15, C_BLUE);
+    gfx_box(TABLE_X, y - 2, TABLE_W, SHOWN * ROW_H + 15, C_WHITE);
     gfx_text(COL_SHEET, y, "SHEET", C_LBLUE);
     gfx_text(COL_DRG, y, "DRG NO", C_LBLUE);
     gfx_text(COL_TITLE, y, "TITLE", C_LBLUE);
     gfx_text(COL_SCALE, y, "SCALE", C_LBLUE);
     gfx_rect(TABLE_X + 1, TABLE_Y - 2, TABLE_W - 2, 1, C_LBLUE);
-    for (i = 0; i < level_count; i++) {
+    for (i = first; i < first + SHOWN; i++) {
         li = &levels[i].info;
-        y = TABLE_Y + i * ROW_H;
+        y = TABLE_Y + (i - first) * ROW_H;
         c = i == chosen ? C_YELLOW : C_WHITE;
         if (i == chosen) {
             gfx_box(TABLE_X + 2, y, TABLE_W - 4, ROW_H - 1, C_YELLOW);
@@ -337,9 +360,14 @@ void menu_render(int frame)
         gfx_text(COL_DRG, y + 3, li->number, c);
         gfx_text(COL_TITLE, y + 3, li->title, c);
         gfx_text(COL_SCALE, y + 3, li->scale, c);
-        if (i + 1 < level_count)
+        if (i + 1 < first + SHOWN)
             gfx_dashed_line(TABLE_X + 4, y + ROW_H - 1, TABLE_X + TABLE_W - 5, y + ROW_H - 1,
                             C_LBLUE, 1, 2);
+    }
+    /* More sheets than it shows: which these are, in the column heads, left of the scale. */
+    if (level_count > VISIBLE) {
+        sprintf(buf, "( %d TO %d OF %d )", first + 1, first + SHOWN, level_count);
+        gfx_text(COL_SCALE - 12 - gfx_text_width(buf), TABLE_Y - 12, buf, C_LCYAN);
     }
     if (level_count == 0)
         centred(TABLE_Y + 3, "NO LEVELS FOUND: LEVEL1.TXT ...", C_LRED);

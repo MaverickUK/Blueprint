@@ -2,6 +2,12 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.20.0-alpha.9] - 2026-11-30
+
+### Changed
+
+- **The level register scrolls:** it shows eight sheets at a time, and the table follows the one chosen; with more than eight, the column heads say which (`( 9 TO 16 OF 20 )`). The mouse wheel moves through them too. It reads `LEVEL1.TXT` to `LEVEL99.TXT`, not just to 9. The rows are 10 pixels again.
+
 ## [0.20.0-alpha.8] - 2026-11-30
 
 ### Fixed
