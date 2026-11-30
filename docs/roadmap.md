@@ -31,6 +31,7 @@ What's next, roughly in order. How things work now is in [design.md](design.md).
 5. [Gameplay ideas](#5-gameplay-ideas): objectives per level, bosses, enemy revisions, the shield, fall damage, a rope, levels at other scales, more for buildings, drawing platforms, hidden lines, layers and water.
 6. [Sound](#6-sound): effects on the PC speaker or a Sound Blaster, the player's choice, and AdLib music.
 7. [A level editor](#7-a-level-editor): in the browser, hosted on GitHub Pages, for anyone to make levels.
+8. [On Steam, and the Steam Deck](#8-on-steam-and-the-steam-deck): an ambition: Blueprint on Steam, played on a Steam Deck.
 
 Measure everything with `make bench` before and after. In 0.16.0, in DOSBox-X, with the bench's mostly still cameras, a 386DX-33 draws 15–31 frames a second, a 486DX-33 31–62, and a 486DX2-66 62–91. The game logic is 3–24% of a frame; drawing is 46–74%, and getting it to the EGA 19–48%.
 
@@ -472,3 +473,39 @@ It opens a `.TXT` (from disk, or pasted) and saves one as a download. The six le
 3. The checks and the annotations.
 4. GitHub Pages and the workflow.
 5. Play-testing: js-dos first (no changes to the game), then the WebAssembly build.
+
+## 8. On Steam, and the Steam Deck
+
+An ambition (30 November 2026): Blueprint on Steam, for anyone to get, and played on a Steam Deck through Steam.
+
+### Two ways to get there
+
+- **The DOS build in a bundled DOSBox.** How GOG and many Steam re-releases ship DOS games: DOSBox (Staging or DOSBox-X) set up to start `BLUEPRT`, with a launcher. It's exactly the game as it is, and the least work. But it's mouse and keyboard only (on the Deck, Steam Input would map the controls onto them), it can't use Steam's features, and DOSBox is GPL: shipping it means shipping its source, or a written offer of it, alongside.
+- **A native build: `plat_sdl.c`.** The game already builds without DOS (`make host`): only `plat_dos.c` touches hardware. A `plat_sdl.c` beside it, on [SDL](https://libsdl.org) (zlib licence), would put `gfx_fb` in a window through the EGA palette, read the keyboard, mouse and gamepads, and play the sound effects (the Blaster's 8-bit samples, already in `SOUNDS.DAT`) through SDL's audio. One codebase builds for Windows and Linux; the Deck runs the Linux build natively, or the Windows one through Proton. **This is the better way:** proper gamepad controls, any screen size, Steam's features, and a chance at *Steam Deck Verified*. The DOS build stays the reference, and the SDL build's screenshots must match the host's byte for byte, as the DOS ones do.
+
+### The Steam Deck
+
+- **The screen fits exactly.** The Deck is 1280 x 800, and 320 x 200 times four is 1280 x 800: every pixel a 4 x 4 square, no blur. (On a CRT, mode 0Dh filled a 4:3 screen, its pixels a little taller than wide; 4:3 on the Deck would be 1067 x 800, letterboxed at the sides. Offer both.)
+- **Controls for a gamepad,** a twin-stick shooter's: left stick to walk, right stick to aim (the crosshair a fixed distance out from the shoulder, along the stick), right trigger to fire, left trigger the shield, A to jump (again in the air for the jetpack), B or the left stick pressed down to duck, the bumpers for the previous and next weapon (as the mouse wheel does), Start for the register. The Deck's right trackpad can still be the mouse, for aiming precisely. The register and the settings sheet need the d-pad and A and B too.
+- **Verified** asks for: gamepad controls by default, with the on-screen glyphs to match (the notes in level 1 say "A D: WALK"; with a gamepad they'd need to say otherwise); text readable at 1280 x 800 (the 3 x 5 font at 4x is 12 x 20 pixels: fine); no launcher that needs a mouse; and settings kept where Steam Cloud can sync them (`BLUEPRT.CFG`).
+
+### What Steam costs
+
+From Valve's terms as of 2026 (check before paying):
+- **A Steamworks partner account,** with bank and tax details and an identity check.
+- **The Steam Direct fee: US$100 per game,** paid back to you once the game has made US$1,000 on Steam. A free game pays it too, and doesn't get it back unless it sells something.
+- **Valve's share of sales: 30%,** less on very large sales (25% past US$10 million, 20% past US$50 million).
+- **Time:** at least 30 days between paying the fee and releasing, and a store page "coming soon" for at least two weeks. Valve reviews the store page and the build before either goes live.
+- **Also needed:** store art (capsule images in several fixed sizes), screenshots, a trailer (`tools/video.sh` makes the start of one), a description, and a name: "Blueprint" is a common word, so check Steam and trademarks for one already taken.
+- **Licences to check:** Open Watcom's (the compiler; its run-time is linked in) and DOS/32A's (bound into `BLUEPRT.EXE`) for the DOS build; SDL's (zlib, which asks nothing) for a native one; DOSBox's (GPL) if it's bundled.
+
+### Before then: the Deck as it is
+
+Without Steam's store, it plays on a Deck today, free: in desktop mode, install DOSBox-X or DOSBox Staging from the Discover store, copy the release's `BLUEPRT` folder over, and add DOSBox, with a config that mounts the folder and runs `BLUEPRT`, to Steam as a *non-Steam game*. Back in game mode, Steam Input maps the Deck's sticks, trackpads and buttons onto keys and the mouse. In DOSBox-X's config, set `mouse_wheel_key=0`, or the wheel jumps and ducks (see playing.md).
+
+### Steps
+
+1. **Play it on the Deck as a non-Steam game** (above), with a Steam Input layout. Free, and it shows what the controls need.
+2. **`plat_sdl.c`:** a window, the palette, keyboard and mouse, sound; `make sdl` for Windows and Linux. Its screenshots and tours match the host's.
+3. **Gamepad controls,** the register and settings included, and notes that name the buttons for whichever is in use.
+4. **Steam:** the partner account and fee; the store page, its art and trailer; builds uploaded with Steamworks' tools; Steam Cloud for `BLUEPRT.CFG`; achievements, maybe (a level approved, each mission, the walker). Then ask Valve to review it for the Deck.
