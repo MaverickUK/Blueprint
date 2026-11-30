@@ -439,6 +439,20 @@ Moving, converting and sending fell from 42 ms to 12; choosing the cells cost 15
 
 Every scene sends a frame whole only for each page's first, as in DOSBox-X, and the climb moves its pages six times: the latch copy works on a real EGA, not only in an emulator. The office gains most (−17%), from furniture in the sheet. The real 386 takes about 1.8 times DOSBox-X's 386DX-33 (level 1's start: 61 ms against 33), and never waits for the retrace (`wait` 0.0): every scene is bound by its own work. Where that goes now: the notes (13–15 ms in most scenes, 30 with the walker's parts list), *world* (9–19 ms) and choosing the cells (11–15 ms) are the biggest parts of drawing, and in gas burning the logic (34 ms). The worst frames are two to three times the average, worst of all in gas burning and with the walker (not yet broken down: probably explosions and fire); they're the next thing a player would notice.
 
+**On the real 386, 0.20.0-alpha.9** (30 November 2026), against 0.19.0 on the same machine, ms a frame:
+
+| | 0.19.0 | alpha.9 | | worst frame, 0.19.0 | alpha.9 |
+|---|---|---|---|---|---|
+| level 1's start | 60.8 | 49.4 | -19% | 68.6 | 57.2 |
+| the door | 69.1 | 56.5 | -18% | 119.1 | 99.8 |
+| the office | 66.3 | 53.9 | -19% | 169.0 | 128.3 |
+| the walker | 103.7 | 87.9 | -15% | 297.0 | 224.1 |
+| gas burning | 138.8 | 120.3 | -13% | 344.5 | 271.0 |
+| the jetpack climb, camera moving | 76.9 | 65.3 | -15% | 168.0 | 154.2 |
+| the climb up the office block | 72.6 | 59.1 | -19% | 136.3 | 122.1 |
+
+Still about 1.9 times DOSBox-X's 386DX-33 (level 1's start: 49 ms against 25.5), so what DOSBox-X measured carried over. Most still scenes now draw 17-20 frames a second. The worst frames are of two kinds. Some come a few ticks into a scene (the office, the jet's cabin, the rig, the factory: 128-143 ms), when every note and label is first drawn and sent: notes 36-39 ms, cells, convert and send 18, 20 and 32; a player sees that once, as the level appears. In play, the worst are the logic with many particles (gas burning: 129 ms with 617 particles) and the walker's parts list rewritten when a part is hit (notes 57 ms, logic 69 with 180 particles). On average the notes (7-14 ms, 27 with the walker), choosing the cells (9-12) and the sheet (about 8) are the biggest parts of drawing.
+
 **The worst frames, broken down** (since 0.20.0-alpha.1 the bench prints the worst frame's sections as it does the average's, with its tick and how many particles and gibs there were). In DOSBox-X at 386DX-33 speed they came from three things: the sheet redrawing a whole screenful for one changed tile (41-56 ms in the office and on the rig; fixed in 0.20.0-alpha.1, now 4); particles (gas burning: logic 69-71 ms with 600-800 particles, the walker 42 with 180); and the notes and what they send (about 20 ms of notes and 20 of sending in one frame, when the labels move).
 
 **Since 0.19.0, the bench also says** how many frames each scene sent whole and how many pages it moved (`whole`, `moved`), and its *worst* frame (after the first three, which fill the pages), since a hitch is what a player notices and an average hides it. A tenth scene, `climb` (36), flies the jetpack up the outside of the office block and falls back down: about 350 pixels each way, so its pages wander far enough to be moved. In DOSBox-X at 386DX-33 speed, 0.18.1 against 0.19.0:

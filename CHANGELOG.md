@@ -2,6 +2,15 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.20.0] - 2026-11-30
+
+The `perf/386` and `feature/fortress` branches, merged: the nine alphas below, together.
+
+- **The trooper and level 8, the fortress** (alpha.7): a new enemy with a machine gun, a shield it keeps up between bursts, and grenades it lobs over cover; and a fortress of concrete (`R`, which nothing breaks) with cover for both sides, a gate to shoot down, a keep and an armoury.
+- **The level register scrolls** (alpha.8, alpha.9): eight sheets at a time, up to `LEVEL99.TXT`; the wheel moves through them too.
+- **Faster on a 386** (alpha.1 to alpha.6): a changed tile no longer redraws a screenful of the sheet; fire, gas and belts are looked for only where they can be; the notes, the check for what's still held up, the particles and choosing the cells to send, all cheaper. On the owner's real 386, every scene 13-19% faster than 0.19.0 (level 1's start from 60.8 ms a frame to 49.4, the office from 66.3 to 53.9), and the worst frames up to a quarter shorter (gas burning from 344.5 ms to 271.0).
+- **Fixed:** burning wood didn't show itself charring (alpha.1).
+
 ## [0.20.0-alpha.9] - 2026-11-30
 
 ### Changed
