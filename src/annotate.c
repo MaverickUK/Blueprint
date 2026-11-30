@@ -99,8 +99,7 @@ static void label(int x, int y, const char *s, int c)
     for (tries = 0; tries < 4 && overlaps(x, y, w) && y > gfx_view_top + 8; tries++)
         y -= 8;
     annotate_claim(x, y, w, 7);
-    gfx_rect(x - 1, y - 1, w + 1, 7, C_BLUE);
-    gfx_text(x, y, s, c);
+    gfx_paper_label(x, y, s, w, c);
 }
 
 static void arrowhead(int x, int y, int dir, int c)   /* dir: -1 points up, 1 down */

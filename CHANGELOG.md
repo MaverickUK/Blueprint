@@ -2,6 +2,10 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.20.1] - 2026-11-30
+
+- Reduced the work of sending a frame to the EGA. All four planes reuse the same strip offsets, and eight solid blue pixels convert without table lookups. Annotation labels now draw their ink and blue backing together, four pixels at a time.
+
 ## [0.20.0] - 2026-11-30
 
 The `perf/386` and `feature/fortress` branches, merged: the nine alphas below, together.

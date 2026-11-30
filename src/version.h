@@ -2,6 +2,6 @@
 #ifndef VERSION_H
 #define VERSION_H
 
-#define BLUEPRINT_VERSION "0.20.0"
+#define BLUEPRINT_VERSION "0.20.1"
 
 #endif

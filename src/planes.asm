@@ -21,10 +21,17 @@ PLANE_STRIDE    equ     8400            ; planes[] in plat_dos.c: 42 bytes a lin
         public  to_planes
 
 to_planes proc near
-        add     ecx, esi
-        push    ecx                     ; where the pixels end
+        push    ebp
+        mov     ebp, ecx                ; pixels left in the strip
 next:
         mov     eax, [esi]              ; pixels 0-3, pixel 0 in the low byte
+        cmp     eax, 01010101h          ; four pixels of blueprint paper (colour 1)
+        jne     mixed
+        cmp     dword ptr [esi+4], eax  ; eight paper pixels: just plane 0 is set
+        jne     mixed
+        mov     edx, 0ffh
+        jmp     store_planes
+mixed:
         movzx   ecx, ax                 ; pixels 0 and 1
         shr     eax, 16                 ; pixels 2 and 3
         mov     edx, [ebx+ecx*4]
@@ -40,6 +47,7 @@ next:
         shr     eax, 6
         or      edx, ecx
         or      edx, eax                ; the four plane bytes, plane 0 lowest
+store_planes:
         mov     [edi], dl
         mov     [edi+PLANE_STRIDE], dh
         shr     edx, 16
@@ -47,9 +55,9 @@ next:
         mov     [edi+PLANE_STRIDE*3], dh
         add     esi, 8
         inc     edi
-        cmp     esi, [esp]
-        jb      next
-        pop     ecx
+        sub     ebp, 8
+        jnz     next
+        pop     ebp
         ret
 to_planes endp
 

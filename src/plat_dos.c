@@ -263,7 +263,9 @@ static void wait_retrace_start(void)
  * bytes of video memory (p of them in the second), so both are sent. */
 static unsigned char sending[CELLS];
 static unsigned char flags[CELLS];          /* for compare_cells: 0 no, 1 compare, 2 yes */
-static struct { short line, byte, count; } runs[SCREEN_H * (WIDE / 2 + 1)];
+/* Offsets from the unpanned frame buffer and the EGA page origin. The last
+ * panned byte can start at pixel 64000, which still fits an unsigned short. */
+static struct { unsigned short pixel, offset; unsigned count; } runs[SCREEN_H * (WIDE / 2 + 1)];
 static int run_count;
 static int moving;                          /* find_runs: relocate first, from move_from */
 static unsigned move_from, move_to;
@@ -306,11 +308,11 @@ static void merge_moved(const ScreenFrame *old, int dx, int dy)
         }
 }
 
-static void add_run(int line, int byte, int count)
+static void add_run(int pixel, int offset, int count)
 {
-    runs[run_count].line = (short)line;
-    runs[run_count].byte = (short)byte;
-    runs[run_count].count = (short)count;
+    runs[run_count].pixel = (unsigned short)pixel;
+    runs[run_count].offset = (unsigned short)offset;
+    runs[run_count].count = count;
     run_count++;
 }
 
@@ -322,6 +324,7 @@ static void runs_from_cells(int pan, int new0, int new1)
     static short row_b0[CELLS_X], row_n[CELLS_X];   /* a cell row's runs: the same on its 8 lines */
     int shown = pan ? LINE_BYTES + 1 : LINE_BYTES, cy, c0, c1, y, n, r, end;
     const unsigned char *row;
+    int pixel = 0, offset = 0;
 
     for (cy = 0; cy < CELLS_Y; cy++) {
         row = sending + cy * CELLS_X;
@@ -345,12 +348,12 @@ static void runs_from_cells(int pan, int new0, int new1)
                 row_n[n++] = (short)(end - c0);
             }
         }
-        for (y = cy * CELL; y < cy * CELL + CELL; y++) {
+        for (y = cy * CELL; y < cy * CELL + CELL; y++, pixel += SCREEN_W, offset += wide) {
             if (y >= new0 && y < new1)
-                add_run(y, 0, shown);
+                add_run(pixel, offset, shown);
             else
                 for (r = 0; r < n; r++)
-                    add_run(y, row_b0[r], row_n[r]);
+                    add_run(pixel + row_b0[r] * 8, offset + row_b0[r], row_n[r]);
         }
     }
 }
@@ -387,7 +390,13 @@ static void find_runs(const unsigned char *fb, unsigned *origin, int *pan)
         /* Everything: from the middle of the page's part again, when scrolling. */
         plat_sent_whole++;
         *origin = pg->origin = scrolling ? pg->base + (pg->size - wide * SCREEN_H) / 2 : pg->base;
-        runs_from_cells(*pan, 0, SCREEN_H);
+        if (wide == LINE_BYTES) {
+            add_run(0, 0, LINE_BYTES * SCREEN_H);   /* packed on both sides */
+        } else {
+            int y, offset = 0;
+            for (y = 0; y < SCREEN_H; y++, offset += wide)
+                add_run(y * SCREEN_W, offset, LINE_BYTES + (*pan != 0));
+        }
         return;
     }
     if (o < (long)pg->base || o + (long)wide * SCREEN_H > (long)pg->base + pg->size) {
@@ -483,8 +492,8 @@ void plat_present(const unsigned char *fb)
     /* A byte of the page is 8 pixels; with the panning at pan, byte b of a line starts at
      * the screen's pixel 8b - pan (the padding round fb covers the first and last). */
     for (i = 0; i < run_count; i++)
-        to_planes(fb + runs[i].line * SCREEN_W + runs[i].byte * 8 - pan,
-                  &planes[0][runs[i].line * wide + runs[i].byte], pairs, runs[i].count * 8);
+        to_planes(fb + runs[i].pixel - pan,
+                  &planes[0][runs[i].offset], pairs, runs[i].count * 8);
     prof_mark(PROF_CONVERT);
     STEP("clock");
 
@@ -504,12 +513,12 @@ void plat_present(const unsigned char *fb)
     if (moving)
         relocate(move_to, move_from, wide * SCREEN_H);
     base = VRAM + origin;
+    outp(SC_INDEX, 2);
     for (plane = 0; plane < 4; plane++) {
-        outp(SC_INDEX, 2);
         outp(SC_INDEX + 1, 1 << plane);
         for (i = 0; i < run_count; i++)
-            memcpy(base + runs[i].line * wide + runs[i].byte,
-                   &planes[plane][runs[i].line * wide + runs[i].byte], runs[i].count);
+            memcpy(base + runs[i].offset,
+                   &planes[plane][runs[i].offset], runs[i].count);
     }
     outp(SC_INDEX + 1, 0x0F);               /* back to writing all planes, the default */
 
