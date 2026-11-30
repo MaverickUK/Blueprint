@@ -14,6 +14,7 @@
 | left button or Ctrl | fire |
 | right button or Left Shift | shield, while held |
 | 1 – 6 | pistol, shotgun, machine gun, rockets, flamer, grenades |
+| mouse wheel | the next or the previous weapon you have shots for (needs a wheel-aware mouse driver, such as CuteMouse, or DOSBox-X's own: MS-DOS's `MOUSE.COM` has no wheel). In DOSBox-X, set `mouse_wheel_key=0` in its `[sdl]` section, or it turns the wheel into the arrow keys: jump and duck |
 | R | restart the level |
 | F1 | frame rate and particle count |
 | Esc | back to the level register; there, quit |

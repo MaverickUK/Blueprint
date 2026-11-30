@@ -15,6 +15,7 @@ typedef struct {
     int weapon;                    /* 1..WEAPON_COUNT pressed this tick, else 0 */
     int mouse_x, mouse_y;          /* screen pixels: 0..319, 0..199 */
     int have_mouse;
+    int wheel;                     /* the mouse wheel's notches this tick: + towards you */
     int restart, debug, quit;      /* pressed this tick */
     int up, down, enter;           /* pressed this tick: for the level register */
 } Input;
@@ -60,6 +61,7 @@ int  plat_dump(const char *path, const unsigned char *fb);  /* the shown frame t
  *  - The Sound Blaster plays what plat_mixer mixes, from the card's own interrupt.
  * plat_sound_tick is called once a game tick: the host build records the mix there. */
 int  plat_blaster(void);                         /* 1 if a Sound Blaster was found */
+int  plat_wheel(void);                           /* 1 if the mouse driver reports a wheel */
 void plat_sound_start(int device);               /* sound.h's SOUND_OFF, _SPEAKER, _BLASTER */
 void plat_speaker(const unsigned short *divisors, int n);
 extern void (*plat_mixer)(unsigned char *buf, int n);

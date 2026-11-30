@@ -144,7 +144,7 @@ void game_put_player(int tx, int ty, int weapon)
 
 static void control_player(const Input *in)
 {
-    int wx, wy;
+    int wx, wy, i, w;
 
     if (in->have_mouse) {
         mouse_x = in->mouse_x;
@@ -170,6 +170,15 @@ static void control_player(const Input *in)
     player->want_fire = in->fire;
     if (in->weapon >= 1 && in->weapon <= WEAPON_COUNT && player_ammo[in->weapon - 1] != 0)
         player->weapon = in->weapon - 1;
+    /* The mouse wheel: towards you, the next weapon you have shots for; away, the one
+     * before. The pistol always has some, so the search always ends. */
+    for (i = 0; i < ABS(in->wheel); i++) {
+        w = player->weapon;
+        do
+            w = (w + (in->wheel > 0 ? 1 : WEAPON_COUNT - 1)) % WEAPON_COUNT;
+        while (player_ammo[w] == 0);
+        player->weapon = w;
+    }
 
     /* Aim from the shoulder at the crosshair. */
     wx = cam_x + mouse_x - UNFIX(player->x);

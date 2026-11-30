@@ -6,8 +6,8 @@
 #   tools/run.sh 486dx2 LEVEL2.TXT           straight into a level (otherwise: the register)
 #
 # Click in the window to give it the mouse (Ctrl+F10 to let go). A/D or the arrows walk,
-# W, Up or Space jump, the mouse aims and its left button (or Ctrl) fires, 1-5 change
-# weapon, R restarts the level, F1 shows the frame rate, Esc quits.
+# W, Up or Space jump, the mouse aims and its left button (or Ctrl) fires, 1-6 change
+# weapon (or the mouse wheel), R restarts the level, F1 shows the frame rate, Esc quits.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 hostpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
@@ -28,6 +28,8 @@ level=${2:+/LEVEL=$2}
 cat > "$work/run.conf" <<CONF
 [sdl]
 autolock=true
+# the wheel to the mouse driver (weapons), not turned into arrow keys (jump and duck)
+mouse_wheel_key=0
 [dosbox]
 machine=ega
 memsize=16

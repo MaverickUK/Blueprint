@@ -2,6 +2,12 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.18.1] - 2026-11-30
+
+### Added
+
+- **The mouse wheel changes weapon:** towards you the next one you have shots for, away the one before. The DOS mouse interface has no wheel; this uses the CuteMouse driver's "Wheel API" (INT 33h AX=11h, then the wheel's turn in BH), which DOSBox-X's own driver has too. With a driver without it, such as MS-DOS's `MOUSE.COM`, nothing changes. On leaving, the game says whether the driver has a wheel. DOSBox-X turns the wheel into arrow keys (jump and duck) unless `mouse_wheel_key=0`; `tools/run.sh` sets it.
+
 ## [0.18.0] - 2026-11-30
 
 The `perf/keen-scrolling` branch, merged: the five alphas below, together.

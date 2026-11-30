@@ -96,6 +96,11 @@ unsigned long plat_ticks(void)
     return (unsigned long)((double)clock() * TICK_HZ / CLOCKS_PER_SEC);
 }
 
+int plat_wheel(void)
+{
+    return 0;
+}
+
 const char *plat_video(void)
 {
     return "none (host)";

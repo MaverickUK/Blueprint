@@ -387,8 +387,8 @@ int main(int argc, char **argv)
         played = play(level == 0);
     plat_shutdown();
     if (played > 0)
-        printf("Blueprint: played for %lu seconds; sound: %s.\n", played / TICK_HZ,
-               sound_device_names[sound_device()]);
+        printf("Blueprint: played for %lu seconds; sound: %s; mouse wheel: %s.\n",
+               played / TICK_HZ, sound_device_names[sound_device()], plat_wheel() ? "yes" : "no");
     if (bench)
         printf("Blueprint %s; video: %s\n", BLUEPRINT_VERSION, plat_video());
     for (i = 0; i < bench; i++)

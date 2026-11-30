@@ -102,6 +102,12 @@ static volatile unsigned char key_down[128];    /* held now */
 static volatile unsigned char key_hit[128];     /* pressed since plat_input last looked */
 static unsigned char hit[128];                  /* key_hit, as plat_input took it */
 static int have_mouse;
+/* The mouse wheel. The mouse interface (INT 33h) has none; the CuteMouse driver added one,
+ * the "Wheel API", which other drivers (DOSBox Staging's, for one) copy: INT 33h AX=11h
+ * answers 574Dh ("WM") if the driver has it, and from then on function 3 gives, in BH, the
+ * notches the wheel has turned since it was last asked, towards you positive. MS-DOS's own
+ * MOUSE.COM is older than wheels: with it, there's none, and nothing changes. */
+static int have_wheel;
 static int started;
 static void speaker_step(void);
 int plat_vsync = 1;
@@ -458,6 +464,11 @@ void plat_present(const unsigned char *fb)
 
 /* Reads back the page on the screen, plane by plane, so a dump shows what the EGA shows:
  * the screen's 320 x 200 from its origin, shifted by the panning. */
+int plat_wheel(void)
+{
+    return have_wheel;
+}
+
 const char *plat_video(void)
 {
     return scrolling ? "256 KB, hardware scrolling"
@@ -577,6 +588,7 @@ void plat_input(Input *in)
     if (have_mouse) {
         mouse_call(3, 0, 0, &buttons, &x, &y);
         in->have_mouse = 1;
+        in->wheel = have_wheel ? (signed char)(buttons >> 8) : 0;   /* BH */
         in->mouse_x = CLAMP(x / 2, 0, SCREEN_W - 1);    /* the driver counts 640 across */
         in->mouse_y = CLAMP(y, 0, SCREEN_H - 1);
         if (buttons & 1)
@@ -624,6 +636,7 @@ int plat_init(void)
     }
     make_pairs();
     have_mouse = mouse_call(0, 0, 0, 0, 0, 0) == 0xFFFF;
+    have_wheel = have_mouse && mouse_call(0x11, 0, 0, 0, 0, 0) == 0x574D;
     set_mode(0x0D);
     if (scrolling) {                        /* the Offset register: a line is twice it */
         outp(CRTC_INDEX, 0x13);
