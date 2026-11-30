@@ -59,7 +59,9 @@ to_planes endp
 ; the world was, so it may be offset from fb (the camera moved); a flag of 1 is only given
 ; where that's inside the old frame. Each cell is 16 compares written out, no loop: a mov
 ; and a cmp of 32 bits, about 13 clocks a word on a 386. Watcom's C for it ran out of
-; registers. Changes eax, ebx, ecx, edx, esi, edi.
+; registers. Most cells aren't flagged at all, so the flags are looked at four at a time
+; first (a row is 40, so groups of four start at every fourth cell): four 0s are four 0s
+; out, in one step. Changes eax, ebx, ecx, edx, esi, edi.
         public  compare_cells
 
 compare_cells proc near
@@ -70,6 +72,19 @@ cells_row:
         push    edi
         mov     ecx, 40                 ; cells along a row
 cells_next:
+        test    ecx, 3
+        jnz     one_cell                ; not at the start of a group of four
+        cmp     dword ptr [ebx], 0
+        jne     one_cell
+        mov     dword ptr [edx], 0      ; four cells not to be sent
+        add     esi, 32
+        add     edi, 32
+        add     ebx, 4
+        add     edx, 4
+        sub     ecx, 4
+        jnz     cells_next
+        jmp     cells_row_end
+one_cell:
         mov     al, [ebx]
         cmp     al, 1
         jb      same                    ; 0: not to be sent
@@ -134,6 +149,7 @@ cells_step:
         inc     edx
         dec     ecx
         jnz     cells_next
+cells_row_end:
         pop     edi
         pop     esi
         add     esi, 2560               ; 8 lines of 320 on

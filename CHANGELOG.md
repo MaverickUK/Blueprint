@@ -2,6 +2,12 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.20.0-alpha.6] - 2026-11-30
+
+### Faster
+
+- **Choosing which cells to send,** the biggest part of drawing on a 386 by then (6-8 ms a frame in DOSBox-X at 386 speed): measured first, it was the comparison (about 3 ms, with 170-320 cells flagged and 40-170 of them differing), the runs (2) and, with the camera moving, merging the old frame's marks (3.3). Most of the screen's 1,000 cells are neither drawn on nor owed, so `compare_cells` (planes.asm) looks at their flags four at a time and passes four 0s in one step, and the runs step past unsent cells four at a time; and the old marks are ORed in shifted, a row at a time (`merge_moved`), rather than as a clipped rectangle for each. Choosing the cells 22-30% cheaper, every frame 4-7% (level 1's start from 26.9 ms a frame to 25.5, the jetpack from 35.9 to 33.3). The same cells: `merge_moved` gives the same flags as before for every move from -20 to 20 pixels each way, the DOS screenshots match the host's, and every tour on DOS reads back as drawn (`/CHECKSCREEN`).
+
 ## [0.20.0-alpha.5] - 2026-11-30
 
 ### Faster
