@@ -463,8 +463,13 @@ void game_render(void)
     int cx = cam_x, cy = cam_y;
 
     if (fx_shake > 0) {
-        cx += vrnd_pm(fx_shake);
+        /* Shaken, but kept on the level, as the camera is: past its edge there's no sheet,
+         * and a frame drawn without it is drawn whole, and sent whole (screen.h). Near a
+         * wall, the shake only moves away from it. */
+        cx += vrnd_pm(fx_shake);                /* (CLAMP is a macro: not inside it) */
         cy += vrnd_pm(fx_shake);
+        cx = CLAMP(cx, MIN(cam_x, 0), MAX(cam_x, world_w * TILE - SCREEN_W));
+        cy = CLAMP(cy, MIN(cam_y, 0), MAX(cam_y, world_h * TILE - SCREEN_H));
     }
     gfx_camx = cx;
     gfx_camy = cy;

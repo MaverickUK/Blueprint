@@ -16,7 +16,7 @@ if [ "${1:-}" = --dos ]; then dos=1; shift; fi
 OUT=build/shots
 mkdir -p "$OUT"
 names=(start shotgun rocket rocket-after flamer gas gas-fire door door-after rocket-jump collapse collapse-after grenade grenade-after title jetpack skid landing span office office-inside window furniture partition facade shield
-       jumbo jumbo-cabin yacht yacht-salon rig rig-deck walker factory factory-boiler)
+       jumbo jumbo-cabin yacht yacht-salon rig rig-deck walker factory factory-boiler shield-jump climb)
 scenes=${1:-$(seq 0 $((${#names[@]} - 1)))}
 
 if [ $dos = 0 ]; then

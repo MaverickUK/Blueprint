@@ -16,6 +16,14 @@ static unsigned char changed[CELLS];        /* the sheet changed under them, thi
 static int any_changed;
 static unsigned char nowhere[CELLS];
 
+/* This frame's changes as rectangles too, unclipped, in its screen's pixels: the other
+ * frames owe them where they were on their own screens, from their own cameras. A change
+ * is a tile, or furniture's few, so this many is a big collapse; past it, frames from
+ * other cameras are given up, as they all were before 0.19.0. */
+#define MAX_CHANGES 512
+static struct { short x, y, w, h; } changes[MAX_CHANGES];
+static int change_count;
+
 /* Marks the cells under the rectangle in cells[], clipped to the screen. */
 static void mark_rect(unsigned char *cells, int x, int y, int w, int h)
 {
@@ -44,6 +52,15 @@ void screen_change(int x, int y, int w, int h)
 {
     mark_rect(changed, x, y, w, h);
     any_changed = 1;
+    if (change_count <= MAX_CHANGES) {          /* one past: too many */
+        if (change_count < MAX_CHANGES) {
+            changes[change_count].x = (short)x;
+            changes[change_count].y = (short)y;
+            changes[change_count].w = (short)w;
+            changes[change_count].h = (short)h;
+        }
+        change_count++;
+    }
 }
 
 void screen_marking(int on)
@@ -81,7 +98,7 @@ int screen_begin(int camx, int camy)
 void screen_end(int valid)
 {
     ScreenFrame *f = &screen_frames[screen_current], *g;
-    int i, j;
+    int i, j, dx, dy;
 
     f->valid = valid;
     if (!any_changed)
@@ -90,14 +107,22 @@ void screen_end(int valid)
         g = &screen_frames[j];
         if (j == screen_current || !g->valid)
             continue;
-        if (g->camx != f->camx || g->camy != f->camy)
-            g->valid = 0;                       /* changes from another camera: can't say where */
-        else
+        if (g->camx == f->camx && g->camy == f->camy) {
             for (i = 0; i < CELLS / 4; i++)
                 ((unsigned int *)g->owed)[i] |= ((const unsigned int *)changed)[i];
+        } else if (change_count > MAX_CHANGES) {
+            g->valid = 0;                       /* too many to say where */
+        } else {                                /* where they were on its screen */
+            dx = f->camx - g->camx;
+            dy = f->camy - g->camy;
+            for (i = 0; i < change_count; i++)
+                mark_rect(g->owed, changes[i].x + dx, changes[i].y + dy, changes[i].w,
+                          changes[i].h);
+        }
     }
     memset(changed, 0, CELLS);
     any_changed = 0;
+    change_count = 0;
 }
 
 void screen_invalidate(void)

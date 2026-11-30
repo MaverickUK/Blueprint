@@ -171,7 +171,8 @@ static void hit_shield(Proj *p, Body *b)
     switch (p->kind) {
     case PROJ_BULLET:
         sound_play(SND_HIT_STEEL, UNFIX(p->x), UNFIX(p->y));
-        body_shield_hit(b, p->damage, p->vx * p->knock / 256, p->vy * p->knock / 256);
+        /* braced: half the push across, a quarter up and down */
+        body_shield_hit(b, p->damage, p->vx * p->knock / 512, p->vy * p->knock / 1024);
         break;
     case PROJ_ROCKET:
         fx_explode(p->x, p->y, 30, p->damage, FIX(5), 40);
@@ -180,7 +181,7 @@ static void hit_shield(Proj *p, Body *b)
         fx_explode(p->x, p->y, GRENADE_RADIUS, p->damage, FIX(4), 32);
         break;
     case PROJ_FLAME:
-        body_shield_hit(b, p->damage, p->vx / 16, p->vy / 16);
+        body_shield_hit(b, p->damage, p->vx / 32, p->vy / 64);
         break;
     }
 }

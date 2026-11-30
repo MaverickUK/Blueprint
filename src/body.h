@@ -64,7 +64,7 @@ typedef struct Body {
     int land;                   /* ticks left squatting from a landing: harder lands, longer */
     int skid;                   /* ticks left of a skid's lean (and dust) */
     int shield;                 /* what's left of its shield's strength */
-    int shielding;              /* the shield is up: in front, the way it faces */
+    int shielding;              /* the shield is up: held the way it aims */
     int shield_hit;             /* ticks to flash, hit */
     int crouch;                 /* ducking, on the ground */
     int facing;                 /* -1 left, 1 right */
@@ -103,8 +103,14 @@ void  bodies_update(void);
 void  bodies_draw(int camx, int camy, int frame);
 /* A shield up at (x, y), fixed point, facing a projectile of team not_team: its body. */
 Body *body_shield_at(int x, int y, int not_team);
-/* The shield takes a hit of dmg, pushing it (ivx, ivy). */
+/* The shield takes a hit of dmg, pushing it (ivx, ivy), fixed point: all of it, so the
+ * caller says how braced it is. */
 void  body_shield_hit(Body *b, int dmg, int ivx, int ivy);
+/* Where the plate's centre is, world pixels. */
+void  body_shield_centre(const Body *b, int *x, int *y);
+/* Is the shield up, with the point (x, y), fixed point, beyond the plate's line? Then a
+ * blast there is the shield's. */
+int   body_shield_faces(const Body *b, int x, int y);
 
 /* Where its gun is held from (the shoulder), fixed point: lower, ducking. */
 #define SHOULDER_Y(b) ((b)->y - FIX(4) + ((b)->crouch ? FIX(CROUCH_DROP) : 0))

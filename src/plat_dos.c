@@ -71,8 +71,9 @@ void compare_cells(const unsigned char *fb, const unsigned char *old, const unsi
  * panning: the camera's x is the origin's byte times 8, plus the panning; its y moves the
  * origin a line at a time. When the camera moves, the origin moves with it, and what's
  * already in video memory stays where it is in the world: only what's new is sent (see
- * find_runs). As the origin wanders, it nears the end of its third; then the frame is
- * sent whole, from the middle again. With less memory, a line is 40 bytes, pages are 8 KB
+ * find_runs). As the origin wanders, it nears the end of its third; then what the page
+ * shows is moved back to the middle within video memory (relocate), and it goes on from
+ * there. With less memory, a line is 40 bytes, pages are 8 KB
  * apart and a moved camera sends everything. /NOSCROLL does that on any card. */
 static int pages = 2;
 static int back_page = 1;
@@ -86,6 +87,7 @@ typedef struct {
     int frame;                  /* which of screen_frames that is, or -1 */
 } Page;
 static Page page_info[3];
+static void read_page(const Page *pg, unsigned char *out);   /* /CHECKSCREEN and /DUMP */
 static unsigned long flip_clock[2]; /* plat_clock() at the last flip [0], and the one before [1] */
 
 /* EGA mode 0Dh is drawn 60 times a second (59.92 on a real EGA; 70 on a VGA): if this long
@@ -112,6 +114,10 @@ static int started;
 static void speaker_step(void);
 int plat_vsync = 1;
 int plat_full;
+int plat_check_screen;
+long plat_screen_failures;
+long plat_sent_whole;
+long plat_pages_moved;
 int plat_noscroll;
 void (*plat_trace)(const char *step);
 #define STEP(s) do { if (plat_trace) plat_trace(s); } while (0)
@@ -259,6 +265,8 @@ static unsigned char sending[CELLS];
 static unsigned char flags[CELLS];          /* for compare_cells: 0 no, 1 compare, 2 yes */
 static struct { short line, byte, count; } runs[SCREEN_H * (WIDE / 2 + 1)];
 static int run_count;
+static int moving;                          /* find_runs: relocate first, from move_from */
+static unsigned move_from, move_to;
 
 /* Flags the cells under the rectangle (x, y, w, h), screen pixels, clipped, to compare. */
 static void send_rect(int x, int y, int w, int h)
@@ -347,15 +355,25 @@ static void find_runs(const unsigned char *fb, unsigned *origin, int *pan)
     pg->frame = x;
     pg->camx = camx;
     pg->camy = camy;
+    moving = 0;
     if (plat_full || now == 0 || old == 0 || k == x || !now->valid || !old->valid
             || old->camx != camx - dx || old->camy != camy - dy
             || ((dx != 0 || dy != 0) && !scrolling)
-            || ABS(dbyte) > 4 || ABS(dy) > SCREEN_H / 2
-            || o < (long)pg->base || o + (long)wide * SCREEN_H > (long)pg->base + pg->size) {
+            || ABS(dbyte) > 4 || ABS(dy) > SCREEN_H / 2) {
         /* Everything: from the middle of the page's part again, when scrolling. */
+        plat_sent_whole++;
         *origin = pg->origin = scrolling ? pg->base + (pg->size - wide * SCREEN_H) / 2 : pg->base;
         runs_from_cells(*pan, 0, SCREEN_H);
         return;
+    }
+    if (o < (long)pg->base || o + (long)wide * SCREEN_H > (long)pg->base + pg->size) {
+        /* Wandered to the end of its part: move what the page shows so that the new origin
+         * is in the middle, and go on from there as usual. */
+        moving = 1;
+        plat_pages_moved++;
+        move_from = pg->origin;
+        o = pg->base + (pg->size - wide * SCREEN_H) / 2;
+        move_to = (unsigned)(o - (long)dy * wide - dbyte);
     }
     *origin = pg->origin = (unsigned)o;
     if (dx == 0 && dy == 0) {                   /* still: compare the cells that may differ */
@@ -403,6 +421,34 @@ static void find_runs(const unsigned char *fb, unsigned *origin, int *pan)
     runs_from_cells(*pan, dy > 0 ? SCREEN_H - dy : 0, dy > 0 ? SCREEN_H : -dy);
 }
 
+/* Moves n bytes of video memory, in all four planes at once, from one place to another
+ * (they may overlap). In write mode 1 the EGA writes its latches, which reading a byte
+ * loaded with that byte of each plane: so each byte is a read and a write, where sending
+ * it from planes[] is four writes, and converting it first. A byte at a time, or a 16- or
+ * 32-bit read on the ISA bus would leave only its last byte in the latches. */
+static void relocate(unsigned to, unsigned from, unsigned n)
+{
+    volatile unsigned char *d, *s;
+
+    outp(SC_INDEX, 2);
+    outp(SC_INDEX + 1, 0x0F);
+    outp(GC_INDEX, 5);                      /* the mode register: write mode 1 */
+    outp(GC_INDEX + 1, 1);
+    if (to < from) {
+        d = VRAM + to;
+        s = VRAM + from;
+        while (n-- > 0)
+            *d++ = *s++;
+    } else {                                /* from the end, as they may overlap */
+        d = VRAM + to + n;
+        s = VRAM + from + n;
+        while (n-- > 0)
+            *--d = *--s;
+    }
+    outp(GC_INDEX, 5);                      /* back to write mode 0 */
+    outp(GC_INDEX + 1, 0);
+}
+
 void plat_present(const unsigned char *fb)
 {
     int plane, i, pan;
@@ -434,6 +480,8 @@ void plat_present(const unsigned char *fb)
         wait_retrace_start();
     prof_mark(PROF_WAIT);
     STEP("copy");
+    if (moving)
+        relocate(move_to, move_from, wide * SCREEN_H);
     base = VRAM + origin;
     for (plane = 0; plane < 4; plane++) {
         outp(SC_INDEX, 2);
@@ -448,6 +496,13 @@ void plat_present(const unsigned char *fb)
      * panning straight away: so when the panning changes, the start address is written
      * first, and the panning once the retrace that takes it has begun. Otherwise the
      * picture would jump sideways for a moment. */
+    if (plat_check_screen) {                /* /CHECKSCREEN: is the page what was drawn? */
+        static unsigned char back[SCREEN_W * SCREEN_H];
+
+        read_page(&page_info[back_page], back);
+        if (memcmp(back, fb, sizeof back) != 0)
+            plat_screen_failures++;
+    }
     STEP("flip");
     set_start(origin);
     if (pan != shown_pan) {
@@ -475,16 +530,13 @@ const char *plat_video(void)
          : pages == 3 ? "128 KB or more, three pages, no scrolling" : "64 KB, two pages";
 }
 
-int plat_dump(const char *path, const unsigned char *fb)
+/* Reads a page back from video memory as the screen shows it, a byte a pixel, into out. */
+static void read_page(const Page *pg, unsigned char *out)
 {
-    static unsigned char out[SCREEN_W * SCREEN_H];
-    const Page *pg = &page_info[(back_page + pages - 1) % pages];
     const unsigned char *line;
     int plane, x, y, px, pan = scrolling ? pg->camx & 7 : 0;
-    FILE *f;
 
-    (void)fb;
-    memset(out, 0, sizeof out);
+    memset(out, 0, SCREEN_W * SCREEN_H);
     for (plane = 0; plane < 4; plane++) {
         outp(GC_INDEX, 4);
         outp(GC_INDEX + 1, plane);
@@ -499,6 +551,15 @@ int plat_dump(const char *path, const unsigned char *fb)
     }
     outp(GC_INDEX, 4);
     outp(GC_INDEX + 1, 0);
+}
+
+int plat_dump(const char *path, const unsigned char *fb)
+{
+    static unsigned char out[SCREEN_W * SCREEN_H];
+    FILE *f;
+
+    (void)fb;
+    read_page(&page_info[(back_page + pages - 1) % pages], out);
     f = fopen(path, "wb");
     if (f == 0)
         return 0;

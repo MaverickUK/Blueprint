@@ -8,7 +8,9 @@
 #include "game.h"
 #include "demo.h"
 
-#define LANDING_TICKS 71         /* the tick after the jetpack's landing: mid-squat */
+#define LANDING_TICKS 71
+#define CLIMB_TICKS 200           /* to the top; the benchmark's 140 more fall back down */
+#define SHIELD_JUMP_TICKS 140     /* the grenade goes off at 115: rising */         /* the tick after the jetpack's landing: mid-squat */
 
 typedef struct {
     const char *name;
@@ -22,7 +24,8 @@ typedef struct {
     int move, turn_at;      /* walk this way (-1, 1) from the start; from turn_at, the other */
     int jump_from, jump_to, jump2_from, jump2_to;           /* hold jump: twice is a jetpack */
     const char *level;      /* a level to load first; 0: the one already loaded */
-    int shield;             /* 1: hold the shield up throughout */
+    int shield;             /* 1: hold the shield up, from shield_from on */
+    int shield_from;
 } Demo;
 
 static const Demo demos[DEMO_COUNT] = {
@@ -87,6 +90,14 @@ static const Demo demos[DEMO_COUNT] = {
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL7.TXT"},
     {"factory-boiler", 68, 37, W_PISTOL,  700, 290,   0,   0,  40,
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL7.TXT"},
+    /* A grenade dropped at your feet, and the shield held under you: a grenade jump. */
+    {"shield-jump",  4, 30, W_GRENADE,     36, 400,  10,  11, SHIELD_JUMP_TICKS,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, 0,           1, 12},
+    /* Up the outside of the office block on the jetpack, from the ground to the roof:
+     * the camera moving a long way up, for the benchmark (its pages wander, and are moved
+     * back in video memory). */
+    {"climb",       12, 45, W_PISTOL,     160, 300,   0,   0, CLIMB_TICKS,
+                    0, 0, 0, 0, 0,   0,  0,  0,   2,  8,  18, CLIMB_TICKS, "LEVEL2.TXT"},
 };
 
 const char *demo_name(int n)
@@ -117,7 +128,7 @@ void demo_input(int n, Input *in)
 
     memset(in, 0, sizeof *in);
     in->have_mouse = 1;
-    in->shield = d->shield;
+    in->shield = d->shield && t >= d->shield_from;
     if (d->move != 0) {
         int way = d->turn_at > 0 && t >= d->turn_at ? -d->move : d->move;
         in->right = way > 0;

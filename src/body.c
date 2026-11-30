@@ -106,44 +106,73 @@ Body *body_at(int x, int y, int not_team)
 
 /* ---- The shield ----
  *
- * Held up, it's a plate in front of the body, the way it faces: from the top of the head
- * to the knees, and 5 pixels deep so a projectile, stepping 3 pixels at a time, can't
- * slip through it. It stops what hits it and loses that much strength; at none, it's
- * broken, and can't be raised again. */
+ * Held up, it's a plate held the way the body aims, square to the aim: ahead of it, over
+ * its head, or under its feet. It's 17 pixels long, and 5 deep so a projectile, stepping 3
+ * pixels at a time, can't slip through it. It stops what hits it and loses that much
+ * strength; at none, it's broken, and can't be raised again.
+ *
+ * Its centre swings round the shoulder on an oval: 6 pixels out ahead, 8 up (just over the
+ * head) and 12 down (by the shins, so it can be held under you). */
 
-#define SHIELD_NEAR 4           /* pixels from the body's centre to the plate */
-#define SHIELD_FAR  8
+#define SHIELD_AHEAD 6          /* pixels from the shoulder to the plate's centre */
+#define SHIELD_UP    8
+#define SHIELD_DOWN  12
+#define SHIELD_HALF  8          /* half its length */
+#define SHIELD_DEEP  2          /* half its depth */
+#define SHIELD_CATCH 384        /* a blast's push on it, /256: the plate catches it like a sail */
+
+void body_shield_centre(const Body *b, int *x, int *y)
+{
+    *x = UNFIX(b->x) + b->aim_x * SHIELD_AHEAD / 256;
+    *y = UNFIX(SHOULDER_Y(b)) + b->aim_y * (b->aim_y > 0 ? SHIELD_DOWN : SHIELD_UP) / 256;
+}
 
 Body *body_shield_at(int x, int y, int not_team)
 {
-    int i, dx, dy;
+    int i, cx, cy, dx, dy, deep, side;
     Body *b;
 
     for (i = 0; i < MAX_BODIES; i++) {
         b = &bodies[i];
         if (!b->active || !b->shielding || b->team == not_team)
             continue;
-        dx = (UNFIX(x) - UNFIX(b->x)) * b->facing;
-        dy = UNFIX(y) - UNFIX(b->y);
-        if (dx >= SHIELD_NEAR && dx <= SHIELD_FAR && UNFIX(y) >= UNFIX(BODY_TOP(b)) && dy <= 5)
+        body_shield_centre(b, &cx, &cy);
+        dx = UNFIX(x) - cx;
+        dy = UNFIX(y) - cy;
+        if (ABS(dx) > SHIELD_HALF + 1 || ABS(dy) > SHIELD_HALF + 1)
+            continue;
+        deep = (dx * b->aim_x + dy * b->aim_y) / 256;   /* along the aim */
+        side = (dy * b->aim_x - dx * b->aim_y) / 256;   /* along the plate */
+        if (ABS(deep) <= SHIELD_DEEP && ABS(side) <= SHIELD_HALF)
             return b;
     }
     return 0;
 }
 
+int body_shield_faces(const Body *b, int x, int y)
+{
+    int cx, cy;
+
+    if (!b->shielding)
+        return 0;
+    body_shield_centre(b, &cx, &cy);            /* beyond the plate's line: in front of it */
+    return (UNFIX(x) - cx) * b->aim_x + (UNFIX(y) - cy) * b->aim_y > 0;
+}
+
 void body_shield_hit(Body *b, int dmg, int ivx, int ivy)
 {
-    int i;
+    int i, cx, cy;
 
+    body_shield_centre(b, &cx, &cy);
     b->shield = MAX(b->shield - dmg, 0);
-    b->vx += ivx / 2;                           /* braced: half the push */
-    b->vy += ivy / 4;
+    b->vx += ivx;
+    b->vy += ivy;
     b->shield_hit = 4;
-    fx_sparks(b->x + FIX(b->facing * 6), b->y - FIX(3), -ivx / 3, -ivy / 3 - 64, 3, C_WHITE);
+    fx_sparks(FIX(cx), FIX(cy), -ivx / 3, -ivy / 3 - 64, 3, C_WHITE);
     if (b->shield == 0) {                       /* it breaks */
         b->shielding = 0;
         for (i = 0; i < 10; i++)
-            particle_spawn(P_DEBRIS, b->x + FIX(b->facing * 6), b->y + FIX(rnd_pm(8)),
+            particle_spawn(P_DEBRIS, FIX(cx), FIX(cy) + FIX(rnd_pm(8)),
                            ivx / 4 + rnd_pm(256), -rnd(320), 80 + rnd(40), C_WHITE);
     }
 }
@@ -322,8 +351,11 @@ void bodies_blast(int x, int y, int radius, int damage, int force)
         if (b == player)
             dmg /= 4;                           /* so you can rocket-jump, a bit */
         f = force * (reach - d) / reach;
-        if (b->shielding && dx * b->facing < 0) {   /* the blast is in front: the shield takes it */
-            body_shield_hit(b, dmg, ux * f / 256, uy * f / 256 - FIX(1));
+        if (body_shield_faces(b, x, y)) {
+            /* The blast is in front: the shield takes it, and the plate catches more of
+             * its push than a body would. Held under you over a grenade, that's a jump. */
+            body_shield_hit(b, dmg, ux * f * SHIELD_CATCH / 65536,
+                            (uy * f / 256 - FIX(1)) * SHIELD_CATCH / 256);
             continue;
         }
         body_hit(b, dmg, b->x, b->y, ux * f / 256, uy * f / 256 - FIX(1), DMG_BLAST);
@@ -634,24 +666,39 @@ void bodies_update(void)
 
 /* ---- Drawing ---- */
 
-/* The shield, held up in front: a plate seen edge on, from the head to the knees, with a
- * line across it for its grip. Hit, it flashes red; weak (a third left), it's dashed. */
-static void draw_shield(const Body *b, int sx, int top)
+/* A unit vector's part, * 256, rounded to -1, 0 or 1: a pixel's step that way. */
+static int step_of(int a)
 {
-    int x = b->facing > 0 ? sx + 5 : sx - 7, c = C_WHITE;
+    return (a + (a > 0 ? 128 : -128)) / 256;
+}
+
+/* The shield, held up the way it aims: a plate seen edge on, square to the aim, outlined
+ * 3 pixels thick, and the arm holding it. Hit, it flashes red; weak (a third left), it's
+ * dashed. */
+static void draw_shield(const Body *b, int sx, int sy, int top)
+{
+    int c = C_WHITE, cx, cy, px, py, ax = step_of(b->aim_x), ay = step_of(b->aim_y);
     int weak = b->shield * 3 <= kinds[b->kind].shield;
 
     if (b->shield_hit > 0)
         c = C_LRED;
     else if (weak)
         c = C_LCYAN;
-    if (weak && b->shield_hit == 0) {
-        gfx_dashed_line(x, top - 11, x, top + 5, c, 2, 1);
-        gfx_dashed_line(x + 2, top - 11, x + 2, top + 5, c, 2, 1);
-    } else {
-        gfx_box(x, top - 11, 3, 17, c);
+    body_shield_centre(b, &cx, &cy);
+    cx += sx - UNFIX(b->x);                     /* to the screen */
+    cy += sy - UNFIX(b->y);
+    px = -b->aim_y * SHIELD_HALF / 256;         /* along the plate, to one end */
+    py = b->aim_x * SHIELD_HALF / 256;
+    gfx_line(sx, top - 4, cx, cy, c);           /* the arm holding it */
+    if (weak && b->shield_hit == 0) {           /* its two faces, dashed */
+        gfx_dashed_line(cx - ax - px, cy - ay - py, cx - ax + px, cy - ay + py, c, 2, 1);
+        gfx_dashed_line(cx + ax - px, cy + ay - py, cx + ax + px, cy + ay + py, c, 2, 1);
+        return;
     }
-    gfx_line(sx, top - 3, x, top - 3, c);        /* the arm holding it */
+    gfx_line(cx - ax - px, cy - ay - py, cx - ax + px, cy - ay + py, c);
+    gfx_line(cx + ax - px, cy + ay - py, cx + ax + px, cy + ay + py, c);
+    gfx_line(cx - ax - px, cy - ay - py, cx + ax - px, cy + ay - py, c);   /* its ends */
+    gfx_line(cx - ax + px, cy - ay + py, cx + ax + px, cy + ay + py, c);
 }
 
 /* A leg from the hip to the foot, the knee pushed out by knee pixels (0: straight). */
@@ -755,7 +802,7 @@ static void draw_one(const Body *b, int sx, int sy, int frame)
         gfx_thick_line(hx, hy, ex, ey, w->gun_thick > 2 ? 2 : 1, C_YELLOW);
     }
     if (b->shielding)
-        draw_shield(b, sx, top);
+        draw_shield(b, sx, sy, top);
     if (b->burn > 0)
         gfx_pixel(sx + vrnd_pm(3), sy + vrnd_pm(10), (frame & 1) ? C_YELLOW : C_LRED);
 }

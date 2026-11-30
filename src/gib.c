@@ -74,13 +74,26 @@ static void settle(Gib *g)
     }
 }
 
-/* A falling block: does it land on anyone? Returns 1 if it hit someone (and shattered). */
+/* A falling block: does it land on anyone, or on a shield held up? Returns 1 if it hit
+ * (and shattered). */
 static int crush(Gib *g, int hh)
 {
     Body *b;
+    int d, x;
 
     if (g->vy < FIX(1))
         return 0;                               /* not falling hard enough to hurt */
+    /* A shield overhead takes it, and its weight: it falls up to 7 pixels a tick, so look
+     * back up the way it came for the 5-pixel-deep plate. */
+    for (d = 0; d <= 6; d += 3)
+        for (x = -4; x <= 3; x += 7) {
+            b = body_shield_at(g->x + FIX(x), g->y + FIX(hh - d), -1);
+            if (b != 0) {
+                body_shield_hit(b, 10 + UNFIX(g->vy) * 4, g->vx / 4, g->vy / 4);
+                world_shatter(g->x, g->y, g->block, g->vx);
+                return 1;
+            }
+        }
     b = body_at(g->x, g->y + FIX(hh), -1);     /* under its middle, or either corner */
     if (b == 0)
         b = body_at(g->x - FIX(4), g->y + FIX(hh), -1);

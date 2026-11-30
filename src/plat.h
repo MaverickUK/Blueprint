@@ -50,6 +50,10 @@ void plat_present(const unsigned char *fb);    /* show a finished frame */
 extern int plat_vsync;                         /* 1: plat_present waits for the frame to be on the screen */
 extern int plat_full;                          /* 1: send the whole frame to the screen, every time */
 extern int plat_noscroll;                      /* 1: no hardware scrolling, even with the memory */
+extern int plat_check_screen;                  /* /CHECKSCREEN: read each page sent back, and */
+extern long plat_screen_failures;              /* count the frames it doesn't match (DOS only) */
+extern long plat_sent_whole;                   /* frames sent to the screen whole, and pages */
+extern long plat_pages_moved;                  /* moved within video memory (DOS only) */
 const char *plat_video(void);                  /* how frames get to the screen, in words */
 extern void (*plat_trace)(const char *step);    /* /TRACE: called at each step, if set */
 int  plat_cpu(void);                           /* 3: a 386; 4: a 486 or better */

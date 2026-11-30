@@ -13,6 +13,8 @@
  *   ... /NOSCROLL                 no hardware scrolling, even on a 256 KB EGA or a VGA
  *   ... /CHECKCELLS               check every frame marked all it drew (screen.h), for the
  *                                 scenes and tours: says how many cells weren't
+ *   ... /CHECKSCREEN              read each frame back from the EGA after sending it, and
+ *                                 say how many didn't match what was drawn (DOS only)
  *   BLUEPRT /BENCH=n              time scripted scene n alone
  *   BLUEPRT /MENU=SETTINGS /DUMP=F.BIN   the settings sheet, written to F.BIN
  *   ... /DETAIL=FULL|ESSENTIAL|OFF /LETTERBOX /HALF   settings (settings.h) for the scenes,
@@ -43,7 +45,7 @@
 #include "screen.h"
 
 #define MAX_TICKS_A_FRAME 4
-#define BENCH_SCENES 9
+#define BENCH_SCENES 10
 
 static int arg_is(const char *arg, const char *name, const char **value)
 {
@@ -219,20 +221,24 @@ typedef struct {
     const char *name;
     long frames;
     unsigned long total, part[PROF_COUNT];     /* plat_clock counts, over all the frames */
+    long whole, moved;                          /* frames sent whole; pages moved (plat.h) */
+    unsigned long worst;                        /* the longest frame, after the first three */
 } Bench;
 
 static void run_bench(int n, Bench *b)
 {
     Input in;
     int t, i, length = demo_start(n);
-    unsigned long start;
+    unsigned long start, before, took;
 
     memset(b, 0, sizeof *b);
     b->name = demo_name(n);
     memset(prof, 0, sizeof prof);
+    plat_sent_whole = plat_pages_moved = 0;
     prof_on = 1;
     start = plat_clock();
     for (t = 0; t < length + 140; t++) {
+        before = plat_clock();
         prof_start();
         demo_input(n, &in);
         game_tick(&in);
@@ -240,11 +246,16 @@ static void run_bench(int n, Bench *b)
         game_render();                          /* marks SHEET, WORLD, ACTORS, NOTES */
         plat_present(gfx_fb);                   /* marks CELLS, CONVERT, WAIT, SEND */
         b->frames++;
+        took = plat_clock() - before;
+        if (t >= 3 && took > b->worst)          /* the first three fill the three pages */
+            b->worst = took;
     }
     b->total = plat_clock() - start;
     prof_on = 0;
     for (i = 0; i < PROF_COUNT; i++)
         b->part[i] = prof[i];
+    b->whole = plat_sent_whole;
+    b->moved = plat_pages_moved;
 }
 
 /* Tenths of a millisecond a frame. A tenth of a millisecond is 119.3 PIT clocks; the
@@ -261,11 +272,12 @@ static void print_bench(const Bench *b)
     static const char *const names[PROF_COUNT] = {
         "logic", "sheet", "world", "actors", "notes", "cells", "convert", "wait", "send"
     };
-    long frame = tenths(b, b->total), t;
+    long frame = tenths(b, b->total), t, worst = (long)(b->worst * 100 / (PLAT_CLOCK_HZ / 100));
     int i;
 
-    printf("%-13s %4ld frames, %4ld.%ld ms a frame, %2ld fps\n", b->name, b->frames,
-           frame / 10, frame % 10, frame > 0 ? 10000 / frame : 0);
+    printf("%-13s %4ld frames, %4ld.%ld ms a frame, %2ld fps, worst %ld.%ld ms\n", b->name,
+           b->frames, frame / 10, frame % 10, frame > 0 ? 10000 / frame : 0, worst / 10,
+           worst % 10);
     /* Two lines under 80 columns: drawing, then sending it to the EGA. */
     for (i = 0; i < PROF_COUNT; i++) {
         if (i == PROF_CELLS)
@@ -273,7 +285,7 @@ static void print_bench(const Bench *b)
         t = tenths(b, b->part[i]);
         printf("  %-7s%4ld.%ld", names[i], t / 10, t % 10);
     }
-    printf("\n");
+    printf("  whole %ld moved %ld\n", b->whole, b->moved);
 }
 
 int main(int argc, char **argv)
@@ -283,8 +295,8 @@ int main(int argc, char **argv)
     unsigned long played = 0;
     Bench results[BENCH_SCENES];
     /* SCENES.TXT (the start, gas burning, the door), the office block, the jumbo, the rig, the
-     * walker and the factory. */
-    static int bench_demos[BENCH_SCENES] = {0, 6, 7, 20, 27, 31, 32, 33, 15};  /* 15: moving */
+     * walker and the factory; and moving: the jetpack, and the climb up the office block. */
+    static int bench_demos[BENCH_SCENES] = {0, 6, 7, 20, 27, 31, 32, 33, 15, 36};
 
     for (i = 1; i < argc; i++) {
         if (arg_is(argv[i], "LEVEL", &v))
@@ -309,6 +321,8 @@ int main(int argc, char **argv)
             plat_vsync = 0;
         else if (arg_is(argv[i], "CHECKCELLS", 0))
             screen_check = 1;
+        else if (arg_is(argv[i], "CHECKSCREEN", 0))
+            plat_check_screen = 1;              /* each page sent, read back and compared */
         else if (arg_is(argv[i], "FULL", 0))
             plat_full = 1;                      /* the whole frame to the EGA, every frame */
         else if (arg_is(argv[i], "NOSCROLL", 0))
@@ -396,6 +410,12 @@ int main(int argc, char **argv)
     if (screen_check) {
         printf("cells drawn on but not marked: %ld\n", screen_check_failures);
         if (screen_check_failures > 0)
+            ok = 0;
+    }
+    if (plat_check_screen) {
+        printf("frames the screen didn't match: %ld; sent whole: %ld; pages moved: %ld\n",
+               plat_screen_failures, plat_sent_whole, plat_pages_moved);
+        if (plat_screen_failures > 0)
             ok = 0;
     }
     return ok ? 0 : 1;

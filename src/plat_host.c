@@ -14,6 +14,10 @@
 
 int plat_vsync = 1;
 int plat_full;
+int plat_check_screen;          /* the host has no screen to read back */
+long plat_screen_failures;
+long plat_sent_whole;
+long plat_pages_moved;
 int plat_noscroll;
 void (*plat_trace)(const char *step);
 

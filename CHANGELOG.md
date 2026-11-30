@@ -2,6 +2,27 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.19.0] - 2026-11-30
+
+### Changed
+
+- **The shield faces the way you aim,** not the way you face: a plate square to the aim, swinging round your shoulder from ahead of you to over your head or under your feet. Held up, it keeps a collapsing roof off you: a falling block shatters on it and takes half its damage from the shield's strength, not you. A blast is the shield's when it's beyond the plate's line.
+- **The grenade jump:** a blast taken on the shield pushes you 1.5 times as hard as it would have (the plate catches it like a sail), so with the shield under you over a grenade, you go up about twice as high as a jump, for some of the shield and none of your health. A new scripted scene, `shield-jump` (36), shows it.
+- Bullets and flames on the shield push you as before: half across, a quarter up or down.
+- Level 1's note 17 says so; level 3's tour ducks behind its shield, to play out as it did.
+
+### Faster (the last of the Keen work, step 4)
+
+- **A page that scrolls to the end of its part of video memory is moved back,** within video memory, four planes at a time with the EGA's latches, instead of being sent whole.
+- **A tile that breaks while the camera moves** costs only its own cells: each frame is owed the change where it was on that frame's screen. It used to cost a whole frame on every page.
+- **Screen shake stays on the level:** near a wall it only moves away from it. Off the level there's no sheet, so every shaken frame there was sent whole.
+- Together: over each tour, every level now sends a frame whole only three times, for each page's first (the walker's scene went from 38 to 3; its worst frame at 386 speed from 167 ms to 142, the grenade jump's from 117 to 83).
+
+### Added
+
+- `BLUEPRT /CHECKSCREEN` (DOS): reads each page back from the EGA after sending it and counts frames that don't match what was drawn, and how many were sent whole or moved.
+- The benchmark says, for each scene, the frames sent whole, the pages moved, and its worst frame; and has a tenth scene, `climb` (36): up the office block on the jetpack and down again.
+
 ## [0.18.1] - 2026-11-30
 
 ### Added

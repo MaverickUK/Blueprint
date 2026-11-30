@@ -140,8 +140,8 @@ L.put(97, FLOOR - 1, '+')
 L.put(93, FLOOR - 1, '=')
 L.fill(84, 84, TUNNEL, FLOOR - 4, 's')               # the wall over the door hangs from the rock
 L.fill(84, 84, FLOOR - 3, FLOOR - 1, 'D')
-note(87, TUNNEL + 5, "17. HEALTH + THE SHIELD|HOLD THE RIGHT BUTTON (OR|LEFT SHIFT): THE SHIELD|"
-     "STOPS WHAT HITS IT FROM|THE FRONT. NEXT: LIVE FIRE.")
+note(87, TUNNEL + 3, "17. HEALTH + THE SHIELD|HOLD THE RIGHT BUTTON (OR|LEFT SHIFT): IT FACES YOUR|"
+     "AIM. UP FOR A FALLING ROOF.|DOWN ON A GRENADE: A JUMP.|NEXT: LIVE FIRE.")
 
 # ---- 18. The live firing range: grunts behind low walls, a brute at the far end
 for x in (76, 62, 48, 34):

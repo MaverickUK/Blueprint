@@ -12,7 +12,7 @@
 | jump again in the air | jetpack, while held |
 | mouse | aim |
 | left button or Ctrl | fire |
-| right button or Left Shift | shield, while held |
+| right button or Left Shift | shield, while held: it faces the way you aim, so it goes overhead against a falling roof, or under you, over a grenade, for a jump |
 | 1 – 6 | pistol, shotgun, machine gun, rockets, flamer, grenades |
 | mouse wheel | the next or the previous weapon you have shots for (needs a wheel-aware mouse driver, such as CuteMouse, or DOSBox-X's own: MS-DOS's `MOUSE.COM` has no wheel). In DOSBox-X, set `mouse_wheel_key=0` in its `[sdl]` section, or it turns the wheel into the arrow keys: jump and duck |
 | R | restart the level |
