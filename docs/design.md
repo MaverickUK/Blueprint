@@ -411,6 +411,20 @@ In DOSBox-X at 386DX-33 speed, level 1's start takes 33 ms: logic 2, sheet 3.8, 
 
 Moving, converting and sending fell from 42 ms to 12; choosing the cells cost 15–18 ms, against the old comparison's 12, so still scenes were no faster. On that machine the biggest part of a frame was *world* (fire, gas, furniture: 15–19 ms with furniture about), which is why furniture went into the sheet in alpha.4, and the cells' comparison into assembler.
 
+**On the real 386, 0.19.0** (30 November 2026), against alpha.3 on the same machine, ms a frame:
+
+| | alpha.3 | 0.19.0 | worst frame | sent whole |
+|---|---|---|---|---|
+| level 1's start | | 60.8 | 68.6 | 3 |
+| the door | 73.7 | 69.1 | 119.1 | 3 |
+| the office | 79.4 | 66.3 | 169.0 | 3 |
+| the walker | 110.6 | 103.7 | 297.0 | 3 |
+| gas burning | 143.6 | 138.8 | 344.5 | 3 |
+| the jetpack climb, camera moving | 80.3 | 76.9 | 168.0 | 3 |
+| the climb up the office block | | 72.6 | 136.3 | 3 (6 moved) |
+
+Every scene sends a frame whole only for each page's first, as in DOSBox-X, and the climb moves its pages six times: the latch copy works on a real EGA, not only in an emulator. The office gains most (−17%), from furniture in the sheet. The real 386 takes about 1.8 times DOSBox-X's 386DX-33 (level 1's start: 61 ms against 33), and never waits for the retrace (`wait` 0.0): every scene is bound by its own work. Where that goes now: the notes (13–15 ms in most scenes, 30 with the walker's parts list), *world* (9–19 ms) and choosing the cells (11–15 ms) are the biggest parts of drawing, and in gas burning the logic (34 ms). The worst frames are two to three times the average, worst of all in gas burning and with the walker (not yet broken down: probably explosions and fire); they're the next thing a player would notice.
+
 **Since 0.19.0, the bench also says** how many frames each scene sent whole and how many pages it moved (`whole`, `moved`), and its *worst* frame (after the first three, which fill the pages), since a hitch is what a player notices and an average hides it. A tenth scene, `climb` (36), flies the jetpack up the outside of the office block and falls back down: about 350 pixels each way, so its pages wander far enough to be moved. In DOSBox-X at 386DX-33 speed, 0.18.1 against 0.19.0:
 
 | | sent whole | worst frame, ms |

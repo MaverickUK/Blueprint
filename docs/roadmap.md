@@ -201,7 +201,7 @@ Smears and ghosts are the typical bugs, so:
 
 ### Steps
 
-*Step 4 is done in 0.19.0: a page that wanders to the end of its third is moved back within video memory with the latches; a tile changing while the camera moves is owed to each frame where it was on that frame's screen; and shake stays on the level. Each tour now sends a frame whole only for each page's first, and `/CHECKSCREEN` reads every page back to prove it. Step 5, measured in DOSBox-X: see design.md, "Speed"; real hardware or 86Box next.*
+*Step 4 is done in 0.19.0: a page that wanders to the end of its third is moved back within video memory with the latches; a tile changing while the camera moves is owed to each frame where it was on that frame's screen; and shake stays on the level. Each tour now sends a frame whole only for each page's first, and `/CHECKSCREEN` reads every page back to prove it. Step 5, measured in DOSBox-X and on the owner's real 386 (design.md, "Speed"): 60–104 ms a frame outside gas burning, three frames sent whole per scene, pages moved correctly. What's left to tune is the notes, world, choosing the cells and the worst frames.*
 
 *Steps 1 to 3 are released in 0.18.0. Step 3, hardware scrolling, is in 0.18.0-alpha.2 (design.md, "Hardware scrolling"): 42-byte lines, an origin per page that moves with the camera, pel panning, and only what's new or drawn on sent. Relocating is a whole frame from the middle of the page's third; shake is just the camera moving; the HUD is sent because it differs from the old frame shifted. Still to do from step 4: crawling without a whole frame, and recording the sheet's changes in the world rather than on the screen, so a tile breaking while the camera moves doesn't cost a whole frame.*
 
