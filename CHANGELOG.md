@@ -2,6 +2,12 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.20.0-alpha.8] - 2026-11-30
+
+### Fixed
+
+- **The level register with eight levels:** the mission and settings ran into the notes at the foot of the sheet. The heading sits closer under the title, the table starts higher and its rows are 9 pixels, not 10: nine levels, the mission and the settings fit, as the register reads up to nine.
+
 ## [0.20.0-alpha.7] - 2026-11-30
 
 The trooper, and a fortress for it, on the `feature/fortress` branch.

@@ -30,13 +30,13 @@ static int was_left = 1, was_right = 1;
 /* The register's layout: a row a drawing, under the column heads. */
 #define TABLE_X   20
 #define TABLE_W   (SCREEN_W - 2 * TABLE_X)
-#define TABLE_Y   62            /* the top of the first row */
-#define ROW_H     10            /* nine levels, the mission and the settings fit above the notes */
+#define TABLE_Y   54            /* the top of the first row */
+#define ROW_H     9             /* nine levels, the mission and the settings fit above the notes */
 #define COL_SHEET (TABLE_X + 6)
 #define COL_DRG   (TABLE_X + 34)
 #define COL_TITLE (TABLE_X + 82)
 #define COL_SCALE (TABLE_X + 222)
-#define MODE_Y    (TABLE_Y + level_count * ROW_H + 8)      /* the mission, below the table */
+#define MODE_Y    (TABLE_Y + level_count * ROW_H + 6)      /* the mission, below the table */
 #define SET_Y     (MODE_Y + 18)                            /* and the settings, below that */
 #define SET_ROW   level_count                              /* chosen: the settings, not a sheet */
 
@@ -232,8 +232,8 @@ static void draw_sheet(const char *heading)
 
     gfx_rect((SCREEN_W - 80) / 2, 14, 80, 14, C_BLUE);
     gfx_text_big((SCREEN_W - 72) / 2, 16, "BLUEPRINT", C_WHITE);
-    gfx_rect(90, 36, 140, 7, C_BLUE);
-    centred(37, heading, C_LCYAN);
+    gfx_rect(90, 29, 140, 7, C_BLUE);
+    centred(30, heading, C_LCYAN);
 }
 
 static const char *const sound_blurbs[SOUND_DEVICES] = {
