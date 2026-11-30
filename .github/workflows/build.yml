@@ -28,11 +28,11 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Open Watcom
         id: watcom
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/opt/openwatcom
           key: openwatcom-${{ env.WATCOM_BUILD }}
@@ -71,12 +71,12 @@ jobs:
           (cd build/package && zip -qr "../blueprint-${{ steps.version.outputs.version }}-dos.zip" BLUEPRT)
           unzip -l "build/blueprint-${{ steps.version.outputs.version }}-dos.zip"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: blueprint-${{ steps.version.outputs.version }}-dos
           path: build/package
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: shots
           path: build/shots
