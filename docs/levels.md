@@ -2,7 +2,7 @@
 
 [← Back to the README](../README.md)
 
-A level is a text file, `LEVEL1.TXT` to `LEVEL9.TXT`; the register lists every one it finds. `BLUEPRT /LEVEL=MINE.TXT` plays any other.
+A level is a text file, `LEVEL1.TXT` to `LEVEL9.TXT`; the register lists every one it finds. `BLUEPRT /LEVEL=MINE.TXT` plays any other. (`SCENES.TXT` is the first level as it was, kept for the scripted scenes and the benchmark; it isn't on the register.)
 
 ## The map
 
@@ -24,8 +24,8 @@ One character a tile (8×8 pixels), up to 160 tiles wide and 64 tall. The edges 
 | `P` | where the player starts |
 | `g` `b` | a grunt (pistol), a brute (shotgun) |
 | `T` | the walker, a boss (one a level at most) |
-| `2` to `6` | a spot for a weapon pickup; which weapon is chosen each game |
-| `+` `=` | health, shield |
+| `2` to `6` | a spot for a weapon pickup; which weapon is chosen each game (but see `@WEAPONS FIXED`) |
+| `+` `=` `j` | health, shield, jetpack fuel |
 
 **Doorways need frames.** A wall stands on its door, so if the door is all that's under it, shooting the door brings the wall down. Put a frame (`F`) beside the doorway, standing on the ground, to carry the wall above it.
 
@@ -40,6 +40,8 @@ Lines starting `@` go above the map:
 | `@TITLE`, `@NUMBER`, `@SHEET`, `@SCALE`, `@REV`, `@DATE` | the title block shown as the level starts |
 | `@RULER 12 M` | the scale bar: pixels to one unit, then the unit (the player is 22 px, about 1.8 m) |
 | `@LABEL x y TEXT` | a room's name, centred on tile (x, y) |
+| `@NOTE x y ax ay TEXT` | a note: its lines (`\|` between them) from the top left of tile (x, y), the first in white, and a leader to tile (ax, ay), or none if ax is 0. Keep them off the walls: tiles draw over them |
+| `@WEAPONS FIXED` | each weapon spot holds the weapon its digit names: 2 shotgun, 3 machine gun, 4 rockets, 5 flamer, 6 grenades |
 | `@DATUM x y NAME` | a floor's level marker, with its height |
 | `@REACH x y NAME` | where the Reach mission sends you |
 | `@ITEM x y NAME` | what the Retrieve mission sends you for |
@@ -56,4 +58,4 @@ After a line `@BACK` comes a second grid the same size. `:` is inside a building
 
 ## Checking a level
 
-`tools/check_levels.py levels/*.TXT` finds spawns and furniture with nothing under them. `tools/levelgen/` has the scripts that made levels 2 to 5.
+`tools/check_levels.py levels/*.TXT` finds spawns and furniture with nothing under them. `tools/levelgen/` has the scripts that made levels 1 to 5 and 7. A tour (`tools/tours/`, format in `src/tour.h`) plays a level from end to end; `BLUEPRT /LEVEL=LEVEL1.TXT /MISSION=3 /TOUR=...` plays it as a mission, which is how the first level is checked to be finishable on what it hands out.

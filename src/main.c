@@ -282,7 +282,7 @@ int main(int argc, char **argv)
     int i, demo = -1, ticks = 0, bench = 0, ok = 1, menu = 0, chosen = 0;
     unsigned long played = 0;
     Bench results[BENCH_SCENES];
-    /* Level 1 (the start, gas burning, the door), the office block, the jumbo, the rig, the
+    /* SCENES.TXT (the start, gas burning, the door), the office block, the jumbo, the rig, the
      * walker and the factory. */
     static int bench_demos[BENCH_SCENES] = {0, 6, 7, 20, 27, 31, 32, 33, 15};  /* 15: moving */
 
@@ -348,9 +348,9 @@ int main(int argc, char **argv)
         printf("There are demos 0 to %d\n", DEMO_COUNT - 1);
         return 1;
     }
-    /* The scripted scenes and the timing start in level 1, unless told otherwise; play
-     * starts at the register, unless given a level. */
-    if ((level != 0 || demo >= 0 || bench || tour != 0) && !game_init(level != 0 ? level : "LEVEL1.TXT"))
+    /* The scripted scenes and the timing start in SCENES.TXT (the first level as it was),
+     * unless told otherwise; play starts at the register, unless given a level. */
+    if ((level != 0 || demo >= 0 || bench || tour != 0) && !game_init(level != 0 ? level : "SCENES.TXT"))
         return 1;
     if (!plat_init())
         return 1;

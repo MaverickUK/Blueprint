@@ -596,6 +596,59 @@ static void draw_captions(int camx, int camy)
     }
 }
 
+/* The notes (see LevelNote in world.h): their lines on plain paper, and the leader from the
+ * nearest point of that to what the note is about, ending in a dot. In the background:
+ * they're kept in the sheet, so they cost nothing a frame. */
+#define NOTE_LINE 7                     /* pixels from one line to the next */
+
+static void draw_notes(int camx, int camy)
+{
+    int i, j, k, x, y, w, h, lines, ex, ey, sx, sy;
+    const LevelNote *n;
+    const char *t;
+    char line[64];
+
+    for (i = 0; i < level_note_count; i++) {
+        n = &level_notes[i];
+        w = 0;
+        lines = 0;
+        for (t = n->text; ; t += k + 1) {       /* its size: the longest line, how many */
+            k = (int)strcspn(t, "|");
+            w = MAX(w, k * 4);
+            lines++;
+            if (t[k] == 0)
+                break;
+        }
+        h = lines * NOTE_LINE;
+        x = n->tx * TILE - camx;
+        y = n->ty * TILE - camy;
+        ex = n->ax * TILE + TILE / 2 - camx;    /* the leader's end */
+        ey = n->ay * TILE + TILE / 2 - camy;
+        if (MAX(x + w, n->ax ? ex : x) + 2 < 0 || MIN(x, n->ax ? ex : x) - 2 >= SCREEN_W
+                || MAX(y + h, n->ax ? ey : y) + 2 < 0 || MIN(y, n->ax ? ey : y) - 2 >= SCREEN_H)
+            continue;
+        if (n->ax != 0) {
+            sx = CLAMP(ex, x - 2, x + w);
+            sy = CLAMP(ey, y - 2, y + h - 1);
+            if (sx != ex || sy != ey) {
+                gfx_line(sx, sy, ex, ey, C_LBLUE);
+                gfx_rect(ex - 1, ey - 1, 3, 3, C_LBLUE);
+            }
+        }
+        gfx_rect(x - 2, y - 2, w + 3, h + 1, C_BLUE);   /* plain paper behind it */
+        for (t = n->text, j = 0; j < lines; j++, t += k + 1) {
+            k = (int)strcspn(t, "|");
+            if (k > (int)sizeof line - 1)
+                k = (int)sizeof line - 1;
+            memcpy(line, t, k);
+            line[k] = 0;
+            gfx_text(x, y + j * NOTE_LINE, line, j == 0 ? C_WHITE : C_LCYAN);
+            if (t[k] == 0)
+                break;
+        }
+    }
+}
+
 void props_draw(int camx, int camy, int which, int frame)
 {
     int i, sx, sy, c, k, a, wrap, moving;
@@ -603,8 +656,10 @@ void props_draw(int camx, int camy, int which, int frame)
     const Prop *p;
     const PropKind *kd;
 
-    if (which == PROPS_STATIC)
+    if (which == PROPS_STATIC) {
         draw_captions(camx, camy);
+        draw_notes(camx, camy);
+    }
     for (i = 0; i < prop_count; i++) {
         p = &props[i];
         kd = &prop_kinds[p->kind];

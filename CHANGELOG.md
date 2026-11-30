@@ -2,6 +2,22 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.18.0-alpha.5] - 2026-11-30
+
+### Changed
+
+- **Level 1 is a guided course.** The test range teaches the game a lesson at a time, each with a numbered note on the drawing and an obstacle that needs it: jump, duck, glass (thin, double, thick), wood, brick with the shotgun, a door with the machine gun, a wooden bridge longer than its span, the flamer, gas, the jetpack up a tower to the rockets, then down a shaft to a tunnel back underneath: a steel bulkhead, grenades, aluminium and frames, health and the shield. Enemies only at the end, behind a door: four grunts behind low walls and a brute. Up a shaft through a wooden hatch to the start. Made by `tools/levelgen/level1.py`; its tour (`tools/tours/LEVEL1.TXT`) finishes it in every mission, on only what it hands out.
+- The old first level is kept as `levels/SCENES.TXT`, off the register, for the scripted scenes and the benchmark, which load it now: their pictures and timings are as before, and still compare with earlier versions.
+
+### Added
+
+- `@NOTE x y ax ay TEXT` in a level: a note on the drawing, lines split by `|`, a white heading, and a leader line to what it's about. Drawn into the sheet, so free a frame.
+- `@WEAPONS FIXED` in a level: each weapon spot holds the weapon its digit names, rather than one chosen at random.
+
+### Fixed
+
+- Standing against a door or a pane, you could shoot straight through it: a shot starts at the muzzle, which reaches past the body by more than a tile, so it started on the far side. Now, with anything solid between the shoulder and the muzzle, it starts just short of that and hits it. The machine gun went through a single pane or door from up to 3 pixels away. Enemies get the same.
+
 ## [0.18.0-alpha.4] - 2026-11-30
 
 ### Changed

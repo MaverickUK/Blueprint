@@ -1,5 +1,5 @@
-/* demo.c: the scripted scenes. Tile positions are in levels/LEVEL1.TXT, or LEVEL2.TXT for
- * the scenes that load it. */
+/* demo.c: the scripted scenes. Tile positions are in levels/SCENES.TXT (the first level as
+ * it was, kept for them), or LEVEL2.TXT and on for the scenes that load those. */
 #include <string.h>
 #include "common.h"
 #include "world.h"

@@ -1,0 +1,26 @@
+; The scenes level, tours/SCENES.TXT: ticks keys aim-x aim-y (see src/tour.h)
+105 -    60  -10
+; the grunts ahead, with the machine gun
+70  3AF  60  -40
+40  RA   80   0
+; over the low wall with the jetpack
+10  RJ   80   0
+6   R    80   0
+50  RJ   80   0
+20  RAF  80   0
+; back from the door a step, and shoot it down
+20  L   -80   0
+200 F    80   0
+; the grunts inside and on the roof, from the doorway: it comes down
+280 AF   80 -20
+210 A    80   0
+; through the rubble
+100 RA   80   0
+; the bridge ahead: a rocket into its canisters, and the shield up
+30  4    110  4
+12  F    110  4
+150 S    110  0
+; then grenades down into the pit
+40  6A   60 -30
+90  AF   60 -30
+200 S    80   0

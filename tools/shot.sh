@@ -24,7 +24,7 @@ if [ $dos = 0 ]; then
     cp levels/*.TXT build/              # scenes in other levels load them from here
     for n in $scenes; do
         out="$OUT/demo$n-${names[$n]}.png"
-        (cd build && host/blueprt -LEVEL=../levels/LEVEL1.TXT -DEMO=$n -DUMP=host/frame.bin)
+        (cd build && host/blueprt -LEVEL=../levels/SCENES.TXT -DEMO=$n -DUMP=host/frame.bin)
         "$PYTHON" tools/dump2png.py build/host/frame.bin "$out"
         echo "$out"
     done

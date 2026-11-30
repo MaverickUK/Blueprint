@@ -89,6 +89,9 @@ typedef struct {
      * allowed against the clock. x 0 means there's none (the edges are always bedrock). */
     int reach_x, reach_y, item_x, item_y, clock;
     char reach[16], item[16];
+    /* "@WEAPONS FIXED": each weapon spot holds the weapon its digit names (2 the shotgun ...
+     * 6 grenades), for a level that teaches them in order. Otherwise they're chosen. */
+    int fixed_weapons;
 } LevelInfo;
 extern LevelInfo level_info;
 
@@ -103,6 +106,17 @@ typedef struct {
 #define MAX_CAPTIONS 32
 extern Caption captions[MAX_CAPTIONS];
 extern int caption_count;
+
+/* A note on the drawing: "@NOTE x y ax ay FIRST LINE|SECOND LINE ...", its text from the
+ * top left of tile (x, y), the first line in white, and a leader line from it to tile
+ * (ax, ay), or none if ax is 0. */
+typedef struct {
+    int tx, ty, ax, ay;
+    char text[160];
+} LevelNote;
+#define MAX_LEVEL_NOTES 24
+extern LevelNote level_notes[MAX_LEVEL_NOTES];
+extern int level_note_count;
 
 int  world_load(const char *path);
 /* Just the title block of the level in path, for the level register. 0 if there's no file. */

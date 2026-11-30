@@ -67,6 +67,8 @@ int spawn_count;
 LevelInfo level_info;
 Caption captions[MAX_CAPTIONS];
 int caption_count;
+LevelNote level_notes[MAX_LEVEL_NOTES];
+int level_note_count;
 unsigned char backdrop[MAX_MAP_H][MAX_MAP_W];
 unsigned world_version;
 static int any_inside;                                  /* the level has back walls at all */
@@ -592,6 +594,17 @@ static void read_info(char *line, LevelInfo *li, int with_captions)
         value += strspn(value, "0123456789");
         value += strspn(value, " \t");
         copy_field(c->text, value, sizeof c->text);
+    } else if (strcmp(line, "NOTE") == 0 && with_captions
+               && level_note_count < MAX_LEVEL_NOTES) {
+        LevelNote *n = &level_notes[level_note_count++];   /* "4 20 9 31 GLASS|ONE SHOT" */
+        n->tx = (int)strtol(value, &value, 10);
+        n->ty = (int)strtol(value, &value, 10);
+        n->ax = (int)strtol(value, &value, 10);
+        n->ay = (int)strtol(value, &value, 10);
+        value += strspn(value, " 	");
+        copy_field(n->text, value, sizeof n->text);
+    } else if (strcmp(line, "WEAPONS") == 0) {
+        li->fixed_weapons = strcmp(value, "FIXED") == 0;
     } else if (strcmp(line, "REACH") == 0 || strcmp(line, "ITEM") == 0) {  /* "45 13 THE ROOF" */
         int x = atoi(value), y;
         value += strspn(value, "0123456789");
@@ -684,6 +697,7 @@ int world_load(const char *path)
     spawn_count = 0;
     memset(&level_info, 0, sizeof level_info);
     caption_count = 0;
+    level_note_count = 0;
     machine_count = 0;
     while (fgets(line, sizeof line, f) != 0) {
         if (line[0] == ';')                 /* a comment */
