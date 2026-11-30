@@ -2,6 +2,14 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.18.0] - 2026-11-30
+
+The `perf/keen-scrolling` branch, merged: the five alphas below, together.
+
+- **Faster on a 386:** frames are drawn and sent a cell at a time, only the cells that changed (alpha.1); hardware scrolling on an EGA with 256 KB or any VGA, so a moving camera sends only what's new (alpha.2); the HUD kept as pixels (alpha.3); furniture in the background sheet, and the cells compared in assembler (alpha.4). On the owner's real 386, the jetpack climb went from 101.8 ms a frame to 80.3 at alpha.3; DOSBox-X at 386 speed puts alpha.4 at or better than 0.17.3 in every furnished level.
+- **Level 1 is a guided course,** with notes on the drawing (`@NOTE`) and the weapons handed out in order (`@WEAPONS FIXED`); the old first level is kept as `SCENES.TXT` for the scenes and the benchmark (alpha.5).
+- **Fixed:** standing against a door or a pane, you could shoot through it (alpha.5).
+
 ## [0.18.0-alpha.5] - 2026-11-30
 
 ### Changed
