@@ -2,6 +2,12 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.20.0-alpha.2] - 2026-11-30
+
+### Faster
+
+- **What changes on the tiles is looked for only where it can be.** Fire, gas, creaking and belts were looked for on every tile on the screen, every frame, about a thousand: now only in the part where world_update knows there's fire or gas, round the creaking tiles, and where the belts are. With none on the screen, no tiles are looked at. In DOSBox-X at 386 speed, 3-4.5 ms off every frame: level 1's start from 32.1 ms a frame to 27.6, the office from 33.0 to 28.3, gas burning from 69.8 to 65.9. The drawing is the same, pixel for pixel.
+
 ## [0.20.0-alpha.1] - 2026-11-30
 
 Speed on a 386, on the `perf/386` branch, a step at a time. First: the worst frames, measured, and the biggest that wasn't explosions.

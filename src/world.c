@@ -87,6 +87,10 @@ static unsigned char tile_gfx[M_COUNT][3][16][64];
  * x1 < x0. world_update only looks in here, so a quiet level costs nothing. */
 static int act_x0, act_y0, act_x1, act_y1;
 
+/* The part of the map with conveyor belts on it (empty when x1 < x0), found when the level
+ * is reset: belts are drawn every frame (world_draw_overlay), and don't move. */
+static int belt_x0, belt_y0, belt_x1, belt_y1;
+
 /* Structural collapse: a tile's been removed since support was last checked; and the tiles
  * creaking, with the ticks left before each falls. */
 static int structure_changed;
@@ -760,9 +764,22 @@ void world_reset(void)
     int x, y;
 
     memcpy(world, original, sizeof world);
+    belt_x0 = belt_y0 = 1;
+    belt_x1 = belt_y1 = 0;
     for (y = 0; y < world_h; y++)
-        for (x = 0; x < world_w; x++)
+        for (x = 0; x < world_w; x++) {
             set_edges(x, y);
+            if (world[y][x].mat == M_BELT_LEFT || world[y][x].mat == M_BELT_RIGHT) {
+                if (belt_x1 < belt_x0) {
+                    belt_x0 = belt_x1 = x;
+                    belt_y0 = belt_y1 = y;
+                }
+                belt_x0 = MIN(belt_x0, x);
+                belt_x1 = MAX(belt_x1, x);
+                belt_y0 = MIN(belt_y0, y);
+                belt_y1 = MAX(belt_y1, y);
+            }
+        }
     as_built();
     world_version++;
     memset(damaged, 0, sizeof damaged);
@@ -1444,17 +1461,45 @@ void world_draw_tiles(int camx, int camy)
     }
 }
 
+/* Grows the rectangle *x0..*x1, *y0..*y1 (empty when *x1 < *x0) to take in x0..x1, y0..y1. */
+static void take_in(int *rx0, int *ry0, int *rx1, int *ry1, int x0, int y0, int x1, int y1)
+{
+    if (x1 < x0)
+        return;
+    if (*rx1 < *rx0) {
+        *rx0 = x0;
+        *ry0 = y0;
+        *rx1 = x1;
+        *ry1 = y1;
+        return;
+    }
+    *rx0 = MIN(*rx0, x0);
+    *ry0 = MIN(*ry0, y0);
+    *rx1 = MAX(*rx1, x1);
+    *ry1 = MAX(*ry1, y1);
+}
+
 void world_draw_overlay(int camx, int camy, int frame)
 {
-    int tx, ty, tx0 = camx >> 3, ty0 = camy >> 3, sx, sy;
-    int ox = -(camx & 7), oy = -(camy & 7);
+    int tx, ty, tx0 = camx >> 3, ty0 = camy >> 3, sx, sy, i;
+    int ox = -(camx & 7), oy = -(camy & 7), x0 = 1, y0 = 1, x1 = 0, y1 = 0;
     const Cell *c;
 
     world_view.gas = 0;
     world_view.creaking = 0;
-    for (ty = MAX(ty0, 0); ty <= ty0 + SCREEN_H / TILE && ty < world_h; ty++) {
+    /* Only where there can be something to draw: fire and gas are all in the active part
+     * (world_update), the creaking tiles are listed, and belts don't move. A quiet screen
+     * looks at no tiles at all, rather than a thousand. In the same order as before: the
+     * first creaking tile found is the one that's labelled. */
+    take_in(&x0, &y0, &x1, &y1, act_x0, act_y0, act_x1, act_y1);
+    take_in(&x0, &y0, &x1, &y1, belt_x0, belt_y0, belt_x1, belt_y1);
+    for (i = 0; i < falling_count; i++)
+        take_in(&x0, &y0, &x1, &y1, falling[i].tx, falling[i].ty, falling[i].tx, falling[i].ty);
+    if (x1 < x0)
+        return;
+    for (ty = MAX(MAX(ty0, 0), y0); ty <= MIN(ty0 + SCREEN_H / TILE, y1) && ty < world_h; ty++) {
         sy = oy + (ty - ty0) * TILE;
-        for (tx = MAX(tx0, 0); tx <= tx0 + SCREEN_W / TILE && tx < world_w; tx++) {
+        for (tx = MAX(MAX(tx0, 0), x0); tx <= MIN(tx0 + SCREEN_W / TILE, x1) && tx < world_w; tx++) {
             sx = ox + (tx - tx0) * TILE;
             c = &world[ty][tx];
             if (c->mat == M_FRAME) {
