@@ -29,6 +29,10 @@ extern const int sin_tab[256];
 #define COS(a) (sin_tab[((a) + 64) & 255])
 
 int isqrt(int n);
+/* n in decimal into buf, exactly as sprintf(buf, "%d", n) writes it (12 characters at
+ * most), without its cost: a sprintf is thousands of clocks on a 386, and labels are
+ * written every frame. */
+char *int_text(char *buf, int n);
 
 /* A small fast generator (an LCG): deterministic, so a scripted demo plays the same each time. */
 void rnd_seed(unsigned int seed);

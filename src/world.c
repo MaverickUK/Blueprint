@@ -50,6 +50,11 @@ const Material materials[M_COUNT] = {
         {0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF}},      /* a belt: its chevrons move */
     {"conveyor", '>', C_LBLUE,   C_WHITE,   30,  8, 12, MF_SOLID,
         {0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF}},
+    /* Reinforced concrete: nothing breaks it (no armour, like bedrock), and it spans as far
+     * as anything can, so it stands while anything joins it to the ground. Its hatching,
+     * as on a drawing: dots, and the little triangles of the stones in it. */
+    {"concrete", 'R', C_LBLUE,   C_WHITE,    0,  0, 200, MF_SOLID,
+        {0x08, 0x14, 0x00, 0x81, 0x00, 0x20, 0x50, 0x02}},
 };
 
 /* Cracks over a damaged tile: past a third gone, then past two thirds. */
@@ -86,6 +91,10 @@ static unsigned char tile_gfx[M_COUNT][3][16][64];
 /* The part of the map where something is burning or there is gas, in tiles; empty when
  * x1 < x0. world_update only looks in here, so a quiet level costs nothing. */
 static int act_x0, act_y0, act_x1, act_y1;
+
+/* The part of the map with conveyor belts on it (empty when x1 < x0), found when the level
+ * is reset: belts are drawn every frame (world_draw_overlay), and don't move. */
+static int belt_x0, belt_y0, belt_x1, belt_y1;
 
 /* Structural collapse: a tile's been removed since support was last checked; and the tiles
  * creaking, with the ticks left before each falls. */
@@ -245,7 +254,11 @@ static void set_edges_around(int tx, int ty)
 
 /* Does material m bear loads? Solid, or a frame; but not glass: a window holds nothing up,
  * and nothing holds it up but its frame, so it never falls; it can only be broken. */
-#define BEARS(m) ((materials[m].flags & (MF_SOLID | MF_FRAME)) && !(materials[m].flags & MF_PANE))
+/* Whether material m bears load: solid or a frame, and not a pane of glass. A table, made
+ * by world_reset: the searches for support ask it of every tile they pass. */
+static unsigned char bears[M_COUNT];
+unsigned char world_solid_mat[M_COUNT];
+#define BEARS(m) (bears[m])
 
 /* How far round a break the structure is weakened, in tiles; and how much further than as
  * built the load can go round outside that. */
@@ -260,6 +273,30 @@ static unsigned char weak[MAX_MAP_H][MAX_MAP_W];       /* in the weak zone round
 static int any_damaged;
 static short queue_x[MAX_MAP_W * MAX_MAP_H], queue_y[MAX_MAP_W * MAX_MAP_H];
 static short next_x[MAX_MAP_W * MAX_MAP_H], next_y[MAX_MAP_W * MAX_MAP_H];
+
+/* Where the search for support starts: the bedrock and the anchors, in order along the rows,
+ * found by find_seeds when the level is reset. Neither appears later; an anchor can go. */
+static short seed_x[MAX_MAP_W * MAX_MAP_H], seed_y[MAX_MAP_W * MAX_MAP_H];
+static int seed_count;
+/* How many tiles bear load, and how many the last find_reach reached: when they're equal,
+ * nothing is out of reach, and check_support need not look for what is. */
+static int bearing_count, reached_count;
+/* A box round the weak zone (empty when x1 < x0): it only grows, until the level is reset. */
+static int weak_x0, weak_y0, weak_x1, weak_y1;
+
+static void find_seeds(void)
+{
+    int x, y;
+
+    seed_count = 0;
+    for (y = 0; y < world_h; y++)
+        for (x = 0; x < world_w; x++)
+            if (world[y][x].mat == M_BEDROCK || world[y][x].anchor) {
+                seed_x[seed_count] = (short)x;
+                seed_y[seed_count] = (short)y;
+                seed_count++;
+            }
+}
 
 /* How far tile (x, y) may reach: its span, or its reach as built if that was longer; and
  * DETOUR tiles further outside the weak zone. unlimited: as far as it likes anywhere (to find the
@@ -282,14 +319,18 @@ static void find_reach(int unlimited)
     int x, y, i, d, nx, ny, nd, n = 0, n_next, head;
 
     memset(reach, NO_REACH, sizeof reach);
-    for (y = 0; y < world_h; y++)
-        for (x = 0; x < world_w; x++)
-            if (world[y][x].mat == M_BEDROCK || world[y][x].anchor) {
-                reach[y][x] = 0;
-                queue_x[n] = (short)x;
-                queue_y[n] = (short)y;
-                n++;
-            }
+    reached_count = 0;
+    for (i = 0; i < seed_count; i++) {
+        x = seed_x[i];
+        y = seed_y[i];
+        if (world[y][x].mat == M_BEDROCK || world[y][x].anchor) {   /* an anchor can go */
+            reach[y][x] = 0;
+            reached_count++;
+            queue_x[n] = (short)x;
+            queue_y[n] = (short)y;
+            n++;
+        }
+    }
     for (d = 0; n > 0 && d < NO_REACH - 1; d++) {
         n_next = 0;
         for (head = 0; head < n; head++) {      /* n grows as free steps up are added */
@@ -307,6 +348,8 @@ static void find_reach(int unlimited)
                 nd = i == 0 ? d : d + 1;        /* resting on top is free, and needs no span */
                 if (nd >= reach[ny][nx] || (i != 0 && nd > allowed(nx, ny, unlimited)))
                     continue;
+                if (reach[ny][nx] == NO_REACH)
+                    reached_count++;
                 reach[ny][nx] = (unsigned char)nd;
                 if (nd == d) {
                     queue_x[n] = (short)nx;
@@ -331,11 +374,13 @@ static void as_built(void)
 {
     int x, y;
 
+    find_seeds();
     find_reach(1);
     for (y = 0; y < world_h; y++)
         for (x = 0; x < world_w; x++)
             if (BEARS(world[y][x].mat) && reach[y][x] == NO_REACH)
                 world[y][x].anchor = 1;
+    find_seeds();
     find_reach(1);
     memcpy(built, reach, sizeof built);
 }
@@ -402,22 +447,34 @@ static void start_creak(int x, int y)
 /* After tiles go: whatever is now out of reach of support starts to creak. */
 static void check_support(void)
 {
-    int x, y, changed;
+    int x, y, changed, x0, y0, x1, y1;
 
     memcpy(before, reach, sizeof before);
     world_version++;
     do {                        /* losing an allowance can lengthen other reaches: repeat */
         find_reach(0);
         changed = 0;
-        for (y = 0; y < world_h; y++)
-            for (x = 0; x < world_w; x++)
+        for (y = weak_y0; y <= weak_y1; y++)    /* only weak tiles: only in its box */
+            for (x = weak_x0; x <= weak_x1; x++)
                 if (weak[y][x] && over_span(x, y) && reach[y][x] != built[y][x]) {
                     lose_allowance(x, y);
                     changed = 1;
                 }
     } while (changed);
-    for (y = 0; y < world_h; y++)
-        for (x = 0; x < world_w; x++) {
+    /* What's out of reach creaks, wherever it is; what's reached the long way round is
+     * damaged, if it's weak. With everything reached, only the weak zone need be looked at. */
+    if (reached_count < bearing_count) {
+        x0 = y0 = 0;
+        x1 = world_w - 1;
+        y1 = world_h - 1;
+    } else {
+        x0 = weak_x0;
+        y0 = weak_y0;
+        x1 = weak_x1;
+        y1 = weak_y1;
+    }
+    for (y = y0; y <= y1; y++)
+        for (x = x0; x <= x1; x++) {
             if (!BEARS(world[y][x].mat))
                 continue;
             if (reach[y][x] == NO_REACH)
@@ -484,9 +541,23 @@ static void weaken(int tx, int ty)
 {
     int x, y;
 
-    for (y = MAX(0, ty - WEAK_RADIUS); y <= MIN(world_h - 1, ty + WEAK_RADIUS); y++)
-        for (x = MAX(0, tx - WEAK_RADIUS); x <= MIN(world_w - 1, tx + WEAK_RADIUS); x++)
+    int x0 = MAX(0, tx - WEAK_RADIUS), x1 = MIN(world_w - 1, tx + WEAK_RADIUS);
+    int y0 = MAX(0, ty - WEAK_RADIUS), y1 = MIN(world_h - 1, ty + WEAK_RADIUS);
+
+    for (y = y0; y <= y1; y++)
+        for (x = x0; x <= x1; x++)
             weak[y][x] = 1;
+    if (weak_x1 < weak_x0) {
+        weak_x0 = x0;
+        weak_y0 = y0;
+        weak_x1 = x1;
+        weak_y1 = y1;
+    } else {
+        weak_x0 = MIN(weak_x0, x0);
+        weak_y0 = MIN(weak_y0, y0);
+        weak_x1 = MAX(weak_x1, x1);
+        weak_y1 = MAX(weak_y1, y1);
+    }
 }
 
 /* Empties a tile, keeping everything that depends on it up to date. */
@@ -503,6 +574,7 @@ static void remove_tile(int tx, int ty)
     world_version++;
     if (!bore)
         return;                                 /* glass: the structure doesn't notice */
+    bearing_count--;
     structure_changed = 1;                      /* what stood on it is worked out again */
     if (door)
         return;                                 /* a doorway is made to be open: nothing's weakened */
@@ -723,7 +795,7 @@ int world_load(const char *path)
             world_w = len;
         for (x = 0; x < len; x++) {
             char ch = line[x];
-            if ((strchr("PgbT23456+=j", ch) != 0) && spawn_count < MAX_SPAWNS) {
+            if ((strchr("PgbtT23456+=j", ch) != 0) && spawn_count < MAX_SPAWNS) {
                 spawns[spawn_count].kind = ch;
                 spawns[spawn_count].tx = x;
                 spawns[spawn_count].ty = y;
@@ -759,14 +831,37 @@ void world_reset(void)
 {
     int x, y;
 
+    for (x = 0; x < M_COUNT; x++) {
+        bears[x] = (unsigned char)((materials[x].flags & (MF_SOLID | MF_FRAME))
+                                   && !(materials[x].flags & MF_PANE));
+        world_solid_mat[x] = (unsigned char)((materials[x].flags & MF_SOLID) != 0);
+    }
     memcpy(world, original, sizeof world);
+    bearing_count = 0;
+    belt_x0 = belt_y0 = 1;
+    belt_x1 = belt_y1 = 0;
     for (y = 0; y < world_h; y++)
-        for (x = 0; x < world_w; x++)
+        for (x = 0; x < world_w; x++) {
             set_edges(x, y);
+            if (BEARS(world[y][x].mat))
+                bearing_count++;
+            if (world[y][x].mat == M_BELT_LEFT || world[y][x].mat == M_BELT_RIGHT) {
+                if (belt_x1 < belt_x0) {
+                    belt_x0 = belt_x1 = x;
+                    belt_y0 = belt_y1 = y;
+                }
+                belt_x0 = MIN(belt_x0, x);
+                belt_x1 = MAX(belt_x1, x);
+                belt_y0 = MIN(belt_y0, y);
+                belt_y1 = MAX(belt_y1, y);
+            }
+        }
     as_built();
     world_version++;
     memset(damaged, 0, sizeof damaged);
     memset(weak, 0, sizeof weak);
+    weak_x0 = weak_y0 = 1;
+    weak_x1 = weak_y1 = 0;
     any_damaged = 0;
     act_x0 = 1;
     act_x1 = 0;
@@ -780,7 +875,7 @@ int world_solid(int tx, int ty)
 {
     if (tx < 0 || ty < 0 || tx >= world_w || ty >= world_h)
         return 1;
-    return materials[world[ty][tx].mat].flags & MF_SOLID;
+    return world_solid_mat[world[ty][tx].mat];
 }
 
 int world_box_free(int cx, int cy, int hw, int hh)
@@ -1086,7 +1181,7 @@ static void fire_particle(int tx, int ty)
 /* A solid tile that's burning: it chars away and lights its neighbours. */
 static void burn_solid(int tx, int ty, Cell *c)
 {
-    int i, nx, ny;
+    int i, k, nx, ny;
     Cell *n;
 
     if (!(materials[c->mat].flags & MF_BURNS)) {
@@ -1103,7 +1198,10 @@ static void burn_solid(int tx, int ty, Cell *c)
             destroy_tile(tx, ty, 0, 0);
             return;
         }
+        k = stage_of(c);
         c->hp--;
+        if (stage_of(c) != k)
+            sheet_mark(tx, ty);                 /* charred further: it looks it */
     }
     for (i = 0; i < 4; i++) {
         nx = tx + nbr_x[i];
@@ -1242,20 +1340,42 @@ void world_update(void)
 
 /* The paper: blue, a dot every 8 pixels and a dotted line every 40, fixed to the world so
  * they scroll with it. Solid tiles have their grid dot in their own picture. */
+/* The first of from, from + 1, ... that is phase more than a multiple of step. */
+static int first_from(int from, int phase, int step)
+{
+    return from + ((phase - from) % step + step) % step;
+}
+
+/* The paper: blue, a dot every 8 pixels and a dotted line every 40, where it's needed
+ * (gfx.h). Not marked: it's the background (sheet.c draws it with marking off). */
 static void draw_paper(int camx, int camy)
 {
-    int x, y, x0 = (8 - (camx & 7)) & 7, y0 = (8 - (camy & 7)) & 7;
+    int x, y, nx0 = gfx_need_x0, nx1 = gfx_need_x1, ny0 = gfx_need_y0, ny1 = gfx_need_y1;
+    int dot_x = first_from(nx0, 8 - (camx & 7), 8), line_x = first_from(nx0, 40 - camx % 40, 40);
     unsigned char *p;
 
-    gfx_clear(C_BLUE);
-    for (y = y0; y < SCREEN_H; y += 8) {
+    for (y = ny0; y < ny1; y++)
+        memset(gfx_fb + y * SCREEN_W + nx0, C_BLUE, nx1 - nx0);
+    for (y = first_from(ny0, 8 - (camy & 7), 8); y < ny1; y += 8) {
         p = gfx_fb + y * SCREEN_W;
-        for (x = x0; x < SCREEN_W; x += 8)
+        for (x = dot_x; x < nx1; x += 8)
             p[x] = C_LBLUE;
     }
-    for (x = (40 - camx % 40) % 40; x < SCREEN_W; x += 40)
-        for (y = (camy & 1); y < SCREEN_H; y += 2)
+    for (x = line_x; x < nx1; x += 40)
+        for (y = first_from(ny0, camy & 1, 2); y < ny1; y += 2)
             gfx_fb[y * SCREEN_W + x] = C_LBLUE;
+}
+
+/* The tiles the camera at (camx, camy) sees that are needed (gfx.h), with a tile round
+ * them for what spills over its tile: columns *tx_a to *tx_b, rows *ty_a to *ty_b. */
+static void needed_tiles(int camx, int camy, int *tx_a, int *tx_b, int *ty_a, int *ty_b)
+{
+    int tx0 = camx >> 3, ty0 = camy >> 3;
+
+    *tx_a = MAX(MAX(tx0, 0), tx0 + (gfx_need_x0 + (camx & 7)) / TILE - 1);
+    *tx_b = MIN(MIN(tx0 + SCREEN_W / TILE, world_w - 1), tx0 + (gfx_need_x1 - 1 + (camx & 7)) / TILE + 1);
+    *ty_a = MAX(MAX(ty0, 0), ty0 + (gfx_need_y0 + (camy & 7)) / TILE - 1);
+    *ty_b = MIN(MIN(ty0 + SCREEN_H / TILE, world_h - 1), ty0 + (gfx_need_y1 - 1 + (camy & 7)) / TILE + 1);
 }
 
 /* A 4x4 ordered dither: gas is drawn as a scatter of dots, denser where there's more. */
@@ -1318,18 +1438,19 @@ static void draw_creak(int sx, int sy)
 
 void world_draw_paper(int camx, int camy)
 {
-    int tx, ty, tx0 = camx >> 3, ty0 = camy >> 3, sx, sy;
+    int tx, ty, tx0 = camx >> 3, ty0 = camy >> 3, sx, sy, tx_a, tx_b, ty_a, ty_b;
     int ox = -(camx & 7), oy = -(camy & 7);
     unsigned char *p;
 
     draw_paper(camx, camy);
     if (!any_inside)
         return;
+    needed_tiles(camx, camy, &tx_a, &tx_b, &ty_a, &ty_b);
     /* The back wall is the paper with a dot every 4 pixels rather than 8: three more dots
      * a tile, written straight in (a whole tile copied over the paper cost a 386 dearly). */
-    for (ty = MAX(ty0, 0); ty <= ty0 + SCREEN_H / TILE && ty < world_h; ty++) {
+    for (ty = ty_a; ty <= ty_b; ty++) {
         sy = oy + (ty - ty0) * TILE;
-        for (tx = MAX(tx0, 0); tx <= tx0 + SCREEN_W / TILE && tx < world_w; tx++) {
+        for (tx = tx_a; tx <= tx_b; tx++) {
             if (!inside[ty][tx] || (world[ty][tx].mat != M_EMPTY && world[ty][tx].mat != M_FRAME))
                 continue;
             sx = ox + (tx - tx0) * TILE;
@@ -1399,14 +1520,15 @@ int world_tile_opaque(int tx, int ty)
 
 void world_draw_tiles(int camx, int camy)
 {
-    int tx, ty, tx0 = camx >> 3, ty0 = camy >> 3, sx, sy;
+    int tx, ty, tx0 = camx >> 3, ty0 = camy >> 3, sx, sy, tx_a, tx_b, ty_a, ty_b;
     int ox = -(camx & 7), oy = -(camy & 7);
     const Cell *c;
 
     /* Empty tiles aren't drawn: the paper is already there. */
-    for (ty = MAX(ty0, 0); ty <= ty0 + SCREEN_H / TILE && ty < world_h; ty++) {
+    needed_tiles(camx, camy, &tx_a, &tx_b, &ty_a, &ty_b);
+    for (ty = ty_a; ty <= ty_b; ty++) {
         sy = oy + (ty - ty0) * TILE;
-        for (tx = MAX(tx0, 0); tx <= tx0 + SCREEN_W / TILE && tx < world_w; tx++) {
+        for (tx = tx_a; tx <= tx_b; tx++) {
             sx = ox + (tx - tx0) * TILE;
             c = &world[ty][tx];
             if (c->mat == M_FRAME)                  /* a pillar, over what's behind */
@@ -1417,17 +1539,45 @@ void world_draw_tiles(int camx, int camy)
     }
 }
 
+/* Grows the rectangle *x0..*x1, *y0..*y1 (empty when *x1 < *x0) to take in x0..x1, y0..y1. */
+static void take_in(int *rx0, int *ry0, int *rx1, int *ry1, int x0, int y0, int x1, int y1)
+{
+    if (x1 < x0)
+        return;
+    if (*rx1 < *rx0) {
+        *rx0 = x0;
+        *ry0 = y0;
+        *rx1 = x1;
+        *ry1 = y1;
+        return;
+    }
+    *rx0 = MIN(*rx0, x0);
+    *ry0 = MIN(*ry0, y0);
+    *rx1 = MAX(*rx1, x1);
+    *ry1 = MAX(*ry1, y1);
+}
+
 void world_draw_overlay(int camx, int camy, int frame)
 {
-    int tx, ty, tx0 = camx >> 3, ty0 = camy >> 3, sx, sy;
-    int ox = -(camx & 7), oy = -(camy & 7);
+    int tx, ty, tx0 = camx >> 3, ty0 = camy >> 3, sx, sy, i;
+    int ox = -(camx & 7), oy = -(camy & 7), x0 = 1, y0 = 1, x1 = 0, y1 = 0;
     const Cell *c;
 
     world_view.gas = 0;
     world_view.creaking = 0;
-    for (ty = MAX(ty0, 0); ty <= ty0 + SCREEN_H / TILE && ty < world_h; ty++) {
+    /* Only where there can be something to draw: fire and gas are all in the active part
+     * (world_update), the creaking tiles are listed, and belts don't move. A quiet screen
+     * looks at no tiles at all, rather than a thousand. In the same order as before: the
+     * first creaking tile found is the one that's labelled. */
+    take_in(&x0, &y0, &x1, &y1, act_x0, act_y0, act_x1, act_y1);
+    take_in(&x0, &y0, &x1, &y1, belt_x0, belt_y0, belt_x1, belt_y1);
+    for (i = 0; i < falling_count; i++)
+        take_in(&x0, &y0, &x1, &y1, falling[i].tx, falling[i].ty, falling[i].tx, falling[i].ty);
+    if (x1 < x0)
+        return;
+    for (ty = MAX(MAX(ty0, 0), y0); ty <= MIN(ty0 + SCREEN_H / TILE, y1) && ty < world_h; ty++) {
         sy = oy + (ty - ty0) * TILE;
-        for (tx = MAX(tx0, 0); tx <= tx0 + SCREEN_W / TILE && tx < world_w; tx++) {
+        for (tx = MAX(MAX(tx0, 0), x0); tx <= MIN(tx0 + SCREEN_W / TILE, x1) && tx < world_w; tx++) {
             sx = ox + (tx - tx0) * TILE;
             c = &world[ty][tx];
             if (c->mat == M_FRAME) {

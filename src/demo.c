@@ -9,6 +9,7 @@
 #include "demo.h"
 
 #define LANDING_TICKS 71
+#define TROOPER_TICKS 80              /* its shield up, weakened by your fire */
 #define CLIMB_TICKS 200           /* to the top; the benchmark's 140 more fall back down */
 #define SHIELD_JUMP_TICKS 140     /* the grenade goes off at 115: rising */         /* the tick after the jetpack's landing: mid-squat */
 
@@ -98,6 +99,12 @@ static const Demo demos[DEMO_COUNT] = {
      * back in video memory). */
     {"climb",       12, 45, W_PISTOL,     160, 300,   0,   0, CLIMB_TICKS,
                     0, 0, 0, 0, 0,   0,  0,  0,   2,  8,  18, CLIMB_TICKS, "LEVEL2.TXT"},
+    /* Level 8: the fortress. Its start, with the title block; and a trooper in the
+     * courtyard, in the open, behind its shield between bursts: you fire at it. */
+    {"fortress",     3, 35, W_PISTOL,     100, 260,   0,   0,  60,
+                    0, 0, 0, 0, 0,   1,  0,  0,   0,  0,   0,   0, "LEVEL8.TXT"},
+    {"trooper",     54, 35, W_MACHINEGUN, 508, 280,  20, 120, TROOPER_TICKS,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL8.TXT"},
 };
 
 const char *demo_name(int n)

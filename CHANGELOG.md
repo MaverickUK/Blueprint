@@ -2,6 +2,89 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.20.0] - 2026-11-30
+
+The `perf/386` and `feature/fortress` branches, merged: the nine alphas below, together.
+
+- **The trooper and level 8, the fortress** (alpha.7): a new enemy with a machine gun, a shield it keeps up between bursts, and grenades it lobs over cover; and a fortress of concrete (`R`, which nothing breaks) with cover for both sides, a gate to shoot down, a keep and an armoury.
+- **The level register scrolls** (alpha.8, alpha.9): eight sheets at a time, up to `LEVEL99.TXT`; the wheel moves through them too.
+- **Faster on a 386** (alpha.1 to alpha.6): a changed tile no longer redraws a screenful of the sheet; fire, gas and belts are looked for only where they can be; the notes, the check for what's still held up, the particles and choosing the cells to send, all cheaper. On the owner's real 386, every scene 13-19% faster than 0.19.0 (level 1's start from 60.8 ms a frame to 49.4, the office from 66.3 to 53.9), and the worst frames up to a quarter shorter (gas burning from 344.5 ms to 271.0).
+- **Fixed:** burning wood didn't show itself charring (alpha.1).
+
+## [0.20.0-alpha.9] - 2026-11-30
+
+### Changed
+
+- **The level register scrolls:** it shows eight sheets at a time, and the table follows the one chosen; with more than eight, the column heads say which (`( 9 TO 16 OF 20 )`). The mouse wheel moves through them too. It reads `LEVEL1.TXT` to `LEVEL99.TXT`, not just to 9. The rows are 10 pixels again.
+
+## [0.20.0-alpha.8] - 2026-11-30
+
+### Fixed
+
+- **The level register with eight levels:** the mission and settings ran into the notes at the foot of the sheet. The heading sits closer under the title, the table starts higher and its rows are 9 pixels, not 10: nine levels, the mission and the settings fit, as the register reads up to nine.
+
+## [0.20.0-alpha.7] - 2026-11-30
+
+The trooper, and a fortress for it, on the `feature/fortress` branch.
+
+### Added
+
+- **The trooper** (`t` in a level): a machine gun, a shield and grenades. It holds its post rather than patrolling. In the open it keeps its shield up towards you between bursts of four, so you shoot when it lowers it, or get a grenade or a rocket round it; behind low cover it ducks and comes up to shoot, as grunts do, and doesn't waste shots on the wall. When you go to ground behind cover, it lobs a grenade over at where it last saw you (and now and then anyway), flown through first so it only throws one that will get there; its grenades do 40 against the player's 130, with a fuse long enough to move. Its numbers are a row in `kinds[]`, with new columns for bursts and grenades (design.md, "Bodies and dismemberment").
+- **Concrete** (`R`): nothing breaks it, and it spans as far as anything can, hatched with dots and the little triangles of its stones.
+- **Level 8, the fortress** (`tools/levelgen/level8.py`): an approach with low concrete blocks, a dry moat, a curtain wall with a gate and a crenellated wall walk, a courtyard with a wooden barracks, a fuel store whose cover is gas canisters and a firing step, and a keep of two storeys and a roof, with an armoury behind a steel shutter only a blast opens, and a hatch to the roof. Almost all of it is concrete; cover everywhere, for both sides. Three notes on the drawing; reach the keep's roof, or bring back the fortress plans. A tour plays it through to the last trooper (`tools/tours/LEVEL8.TXT`), and two scripted scenes show it (`fortress` 37, `trooper` 38).
+- `tools/check_levels.py` knows troopers and concrete; levels.md says how to build a wall over a passage so it stands (the gate is a tile shorter than its passage, so the wall is joined to nothing and fixed as built).
+
+### Changed
+
+- Every level, scene and tour before this plays exactly as it did: only troopers take the new random numbers.
+
+## [0.20.0-alpha.6] - 2026-11-30
+
+### Faster
+
+- **Choosing which cells to send,** the biggest part of drawing on a 386 by then (6-8 ms a frame in DOSBox-X at 386 speed): measured first, it was the comparison (about 3 ms, with 170-320 cells flagged and 40-170 of them differing), the runs (2) and, with the camera moving, merging the old frame's marks (3.3). Most of the screen's 1,000 cells are neither drawn on nor owed, so `compare_cells` (planes.asm) looks at their flags four at a time and passes four 0s in one step, and the runs step past unsent cells four at a time; and the old marks are ORed in shifted, a row at a time (`merge_moved`), rather than as a clipped rectangle for each. Choosing the cells 22-30% cheaper, every frame 4-7% (level 1's start from 26.9 ms a frame to 25.5, the jetpack from 35.9 to 33.3). The same cells: `merge_moved` gives the same flags as before for every move from -20 to 20 pixels each way, the DOS screenshots match the host's, and every tour on DOS reads back as drawn (`/CHECKSCREEN`).
+
+## [0.20.0-alpha.5] - 2026-11-30
+
+### Faster
+
+- **Particles:** measured first, in gas burning at 386 speed: 7.0 ms a tick moving them and 7.3 drawing them, with 600-800 about. A particle asks whether there's a wall where it's going with `WORLD_SOLID_PX` (world.h), inline, from a table of which materials are solid (`world_solid` uses the table too), rather than a call that looks in the materials; and on the screen, its pixels are written and their cells marked directly, rather than through `gfx_pixel`'s call and clipping. Gas burning from 64.2 ms a frame to 62.3; the rest, with few particles, a little. The same game and the same pixels.
+
+## [0.20.0-alpha.4] - 2026-11-30
+
+### Faster
+
+- **The check for what's still held up, after something breaks,** is the biggest hitch the logic has: a search over the whole level, 40-55 ms on a 386. Leaner now, with the same results in the same order: whether a material bears load is a table; the bedrock and anchors it starts from are listed when the level's reset rather than found by a scan each time; the scan for tiles losing their allowance looks only in a box round the weak zone; and the scan for what's out of reach is skipped when everything was reached. In DOSBox-X at 386 speed, the worst frame of gas burning from 150 ms to 133 (its logic 69 to 55), the walker's from 125 to 117. Every tour plays out as before.
+
+## [0.20.0-alpha.3] - 2026-11-30
+
+### Faster
+
+- **The notes, a little:** dimension lines keep their text from when they were chosen, rather than writing it with `sprintf` every frame; numbers in balloons, the parts list, the walker's tag and elsewhere are written by `int_text` (common.h), not `sprintf`; and the aim line works out the walker's box once a frame, asking about its parts only inside it, and steps along by adding rather than multiplying. In DOSBox-X at 386 speed, 0.5-1.5 ms a frame (the walker from 48.7 ms to 47.2). The notes were measured part by part first: the level's own notes cost nothing (they're in the sheet); the aim line (1-3 ms, 7 with the walker), the dimension lines (1-4) and the tags (1-2) are what's left. The drawing is the same, pixel for pixel.
+
+## [0.20.0-alpha.2] - 2026-11-30
+
+### Faster
+
+- **What changes on the tiles is looked for only where it can be.** Fire, gas, creaking and belts were looked for on every tile on the screen, every frame, about a thousand: now only in the part where world_update knows there's fire or gas, round the creaking tiles, and where the belts are. With none on the screen, no tiles are looked at. In DOSBox-X at 386 speed, 3-4.5 ms off every frame: level 1's start from 32.1 ms a frame to 27.6, the office from 33.0 to 28.3, gas burning from 69.8 to 65.9. The drawing is the same, pixel for pixel.
+
+## [0.20.0-alpha.1] - 2026-11-30
+
+Speed on a 386, on the `perf/386` branch, a step at a time. First: the worst frames, measured, and the biggest that wasn't explosions.
+
+### Faster
+
+- **A tile that changes no longer redraws a screenful of background.** The sheet (the level's kept background) was drawn again a whole screenful at a time for any tile that changed in it: paper, back walls, every tile, captions, notes and furniture, tens of milliseconds on a 386 for one cracked brick. Now only the changed tiles and a tile round them are drawn: the drawing skips what lies outside the part that's needed (`gfx_need_x0` and so on, gfx.h). In DOSBox-X at 386 speed the office's worst frame spent 56 ms on it, the rig's 41; now 4.
+
+### Fixed
+
+- Burning wood didn't show itself charring: the fire took its hit points without telling the sheet, so a plank kept its whole look until something else nearby changed. (Found by the new check below.)
+
+### Added
+
+- The bench breaks down each scene's worst frame as it does the average, with the tick it came on and how many particles and gibs there were.
+- `/CHECKCELLS` also draws each screenful the sheet changed in again whole, and counts the tiles that don't match: a tile changed without the sheet being told, or one the needed part left out. All scenes and tours: 0.
+
 ## [0.19.0] - 2026-11-30
 
 ### Changed

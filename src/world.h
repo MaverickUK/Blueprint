@@ -14,7 +14,7 @@
 
 enum {
     M_EMPTY, M_BEDROCK, M_STEEL, M_STONE, M_BRICK, M_WOOD, M_GLASS, M_DOOR, M_CANISTER,
-    M_PANE, M_THICK_GLASS, M_ALUMINIUM, M_FRAME, M_BELT_LEFT, M_BELT_RIGHT, M_COUNT
+    M_PANE, M_THICK_GLASS, M_ALUMINIUM, M_FRAME, M_BELT_LEFT, M_BELT_RIGHT, M_CONCRETE, M_COUNT
 };
 
 #define MF_SOLID  1
@@ -125,6 +125,13 @@ void world_reset(void);             /* back to the level as loaded */
 
 int  world_solid(int tx, int ty);                   /* outside the map counts as solid */
 #define world_solid_px(px, py) world_solid((px) >> 3, (py) >> 3)
+/* The same as world_solid_px, inline, for loops that ask it hundreds of times a tick (the
+ * particles): 1 for each material that's solid, made by world_reset. Its arguments are
+ * used more than once, so they must have no side effects. */
+extern unsigned char world_solid_mat[M_COUNT];
+#define WORLD_SOLID_PX(px, py) \
+    ((unsigned)((px) >> 3) >= (unsigned)world_w || (unsigned)((py) >> 3) >= (unsigned)world_h \
+     ? 1 : world_solid_mat[world[(py) >> 3][(px) >> 3].mat])
 int  world_box_free(int cx, int cy, int hw, int hh);   /* pixels: centre and half sizes */
 
 /* Moves a box (centre in fixed point, half sizes in pixels) by its velocity, stopping

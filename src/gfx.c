@@ -6,6 +6,7 @@
 unsigned char *gfx_fb = screen_buffers[0] + SCREEN_PAD;     /* screen_begin moves it on, a frame at a time */
 int gfx_camx, gfx_camy;
 int gfx_view_top, gfx_view_bottom = SCREEN_H;
+int gfx_need_x0, gfx_need_y0, gfx_need_x1 = SCREEN_W, gfx_need_y1 = SCREEN_H;
 
 void gfx_clear(int c)
 {

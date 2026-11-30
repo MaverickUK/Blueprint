@@ -3,7 +3,7 @@
 
     tools/check_levels.py levels/LEVEL*.TXT
 
-- a spawn (P, g, b) or fuel (j) with nothing to stand on right under it;
+- a spawn (P, g, b, t) or fuel (j) with nothing to stand on right under it;
 - furniture in the background layer with no floor under it (it falls apart at once).
 """
 import sys
@@ -17,14 +17,14 @@ for path in sys.argv[1:]:
     bad = 0
     for y, row in enumerate(grid):
         for x, ch in enumerate(row):
-            if ch in 'Pgbj':
+            if ch in 'Pgbtj':
                 below = [grid[y + k][x] for k in range(1, 4) if y + k < len(grid)]
-                if not any(c not in '.Pgb' for c in below[:1]):
+                if not any(c not in '.Pgbt' for c in below[:1]):
                     print(path, 'spawn', ch, 'at', x, y, 'has no floor right under it:', below); bad += 1
     print(path, len(grid), 'rows x', max(map(len, grid)), '- spawn problems:', bad)
 
 # Furniture must stand on something solid (or it falls apart at once).
-SOLID = set('#SsBWGDC|HA')
+SOLID = set('#SsBWGDC|HAR')
 for path in sys.argv[1:]:
     rows = [l.rstrip('\r\n') for l in open(path) if not l.startswith(';')]
     if '@BACK' not in rows:

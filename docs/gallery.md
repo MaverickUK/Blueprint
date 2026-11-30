@@ -14,3 +14,4 @@ Screenshots from the game's scripted scenes (`make shots`), at 320×200 in the E
 | ![The yacht at its quay](img/yacht.png) | ![The oil rig's decks and gas tanks](img/rig.png) |
 | ![The settings sheet: sound, detail, screen and particles](img/settings.png) | ![A letterbox: the HUD and the sheet's title in bands that don't scroll](img/letterbox.png) |
 | ![The walker, the first boss, its parts numbered, with the aim line on its front leg](img/walker.png) | ![The factory: presses over a moving conveyor, one flashing red before it slams](img/factory.png) |
+| ![The fortress: concrete, low blocks for cover, a grunt and a trooper holding the approach](img/fortress.png) | ![A trooper in the courtyard, its shield up between bursts and weakened, drawn dashed](img/trooper.png) |

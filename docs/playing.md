@@ -23,7 +23,7 @@ Every shot pushes you back, so each weapon handles differently:
 - *The shotgun* fired at the floor lifts you.
 - *A rocket* at your feet is a jump. It costs you a quarter of the damage it does to anyone else.
 
-**Gas** from a holed canister chokes whoever's in it, you too: it drains your health while your head is in it. Lit, it explodes, and anyone in it dies. Grunts **take cover** behind low walls: they duck, and come up to shoot.
+**Gas** from a holed canister chokes whoever's in it, you too: it drains your health while your head is in it. Lit, it explodes, and anyone in it dies. Grunts **take cover** behind low walls: they duck, and come up to shoot. So do troopers, who also carry a shield and grenades (the fortress, below).
 
 **Ducking** lowers you from 22 pixels tall to 14, and you walk slowly. Behind a wall a tile high, right up against it, enemies can't see you or hit you, and you can't shoot over it either: stand up to shoot, and duck again. Ducked, you can crawl under anything two tiles up, such as the block on the yacht's bridge. A jump stands you up, once you're out from under it.
 
@@ -54,12 +54,17 @@ None of them changes the game, only what's drawn. Until you change one, a 386 st
 | 5 Oil rig | steel decks over the sea, gas tanks everywhere, a crane and a flare stack |
 | 6 Walker | the first boss, a walker of numbered parts |
 | 7 Factory | abandoned: a conveyor under presses that crush, a boiler room filling with gas, a furnace |
+| 8 Fortress | concrete nothing breaks: a moat, a gate, a courtyard and a keep, held by troopers |
 
 **The test range** teaches the game a lesson at a time, each with a numbered note on the drawing, and each obstacle needs what its note has just shown: jumping, ducking, glass (thin, double and thick), wood, brick and the shotgun, a door and the machine gun, a bridge longer than wood can span, the flamer, gas, the jetpack (fuel first) up a tower to the rockets, then down a shaft to a tunnel back underneath: a steel bulkhead, grenades, aluminium and frames, health and the shield. Only then, behind a door, live fire: four grunts behind low walls and a brute. The way out is up a shaft to the start, through a wooden hatch. Outside free play the weapons are where the notes say.
 
 ![The test range: the glass lesson, the thick pane shattering](img/test-range.png)
 
 **In the factory**, the presses flash red just before they come down: run under while they're up. The boiler room's pipes are leaking, so it fills with gas, which chokes. The furnace next door is behind a door; open it and the two meet.
+
+**In the fortress**, almost nothing breaks: the walls are concrete. Cover is everywhere, for both sides: low walls to duck behind, crenellations on the wall walk. **Troopers** hold it: a machine gun, a shield and grenades. In the open they keep the shield up towards you between bursts, so shoot when it drops, or get a grenade or a rocket round it. Go to ground behind cover and they lob a grenade over it at where they last saw you: when one lands, move. Only the gates (yellow), the barracks, the canisters, the brick, the windows, the hatch to the roof and the armoury's steel shutter (a blast opens it) break.
+
+![A trooper in the fortress's courtyard, its shield up between bursts](img/trooper.png)
 
 **The walker** keeps its distance and fires bursts and mortars. Its hull is armoured until you shoot out the vent on its back, which only opens for a couple of seconds after each salvo. Shoot off a leg and it falls over; then get round behind it.
 

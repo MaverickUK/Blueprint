@@ -69,6 +69,7 @@ The level is a grid of 8x8 tiles, read from a text file: one character a tile, w
 | | material | hit points | armour | span | |
 |---|---|---|---|---|---|
 | `#` | bedrock | | indestructible | | holds everything up |
+| `R` | concrete | | indestructible | 200 | the fortress: nothing breaks it, and with that span it stands while anything joins it to the ground |
 | `S` | steel | 30 | 16 | 12 | bullets do nothing; about 4 rockets |
 | `s` | stone | 120 | 4 | 6 | |
 | `B` | brick | 40 | 2 | 4 | a rocket blows a hole |
@@ -108,6 +109,8 @@ Bullet and blast damage is divided by the armour (rounding down), so a weak weap
 Levels aren't always built to code: in the scenes' level (`SCENES.TXT`, the first level as it was), a 50-tile stone ceiling hangs from one steel column, and a 17-tile wooden bridge crosses the pit. So a tile further out than its span when the level loads keeps that reach as an *allowance*, and the level stands as built. But such tiles stand together: when a tile beside one breaks, or one of them is reached the long way round because something it relied on has gone, every tile joined to it that's over its span loses the allowance. Cut the bridge near one end and everything more than 3 tiles from the other end falls, not just the cut; put a hole in the house's roof and only the 4 tiles nearest its wall stay up.
 
 **Damage is local.** A tile broken by a shot, a blast or a falling block weakens the structure only within 6 tiles of it (`WEAK_RADIUS`). There, tiles are held to their span or their allowance, and lose the allowance as above. Further away, the load can go round: a tile stands if it's now reached no more than 4 tiles (`DETOUR`) further than it was as built.
+
+**What it costs.** After a tick in which a load-bearing tile went, `check_support` works out every tile's reach again: a search over the whole level from the bedrock and the anchors (`find_reach`), repeated while tiles lose allowances. It's the dearest thing the logic does, 40-55 ms on a 386 in DOSBox-X for a level with a thousand load-bearing tiles, so it's kept lean (0.20.0-alpha.4): whether a material bears load is a table, not two looks at the material; the bedrock and anchors are listed once, when the level's reset, not found by a scan every time; the scan for tiles losing allowances looks only in a box round the weak zone; and the scan for what's now out of reach is skipped when the search reached as many tiles as there are bearing load. All in the same order as before, so it falls the same way.
 - *A hole in a fuselage's side* only lengthens the way round a little, so it brings down the panels round it, not the whole aircraft.
 - *A roof that's lost one of its two walls* is suddenly twice as far from support, so it comes down: a rocket through the wall of the scenes' house still brings the house down.
 
@@ -131,7 +134,7 @@ When a tile is removed, the reaches are worked out again over the whole map (a b
 
 ## The level register
 
-`BLUEPRT` on its own starts at the register ([menu.c](../src/menu.c)): the levels listed as the sheets of a drawing set, with their sheet, drawing number, title and scale, read from each level's title block (`world_peek` reads just the `@` lines). It looks for `LEVEL1.TXT` to `LEVEL9.TXT`, so a new level is a new file. Up and down (or W and S, or the mouse over a row) choose, and Enter, Space or a click opens; Esc in a level comes back to the register, and Esc there quits. `BLUEPRT /LEVEL=FILE.TXT` skips the register (Esc then quits), which the scripts use; `BLUEPRT /MENU /DUMP=F.BIN` draws the register for a screenshot. Esc and the register's keys are taken as presses, not held, so one press doesn't go back and then quit.
+`BLUEPRT` on its own starts at the register ([menu.c](../src/menu.c)): the levels listed as the sheets of a drawing set, with their sheet, drawing number, title and scale, read from each level's title block (`world_peek` reads just the `@` lines). It looks for `LEVEL1.TXT` to `LEVEL99.TXT`, so a new level is a new file. The table shows eight at a time and scrolls to keep the one chosen in it; with more than eight, its column heads say which it shows (`( 9 TO 16 OF 20 )`). Up and down (or W and S, the mouse wheel, or the mouse over a row) choose, and Enter, Space or a click opens; Esc in a level comes back to the register, and Esc there quits. `BLUEPRT /LEVEL=FILE.TXT` skips the register (Esc then quits), which the scripts use; `BLUEPRT /MENU /DUMP=F.BIN` draws the register for a screenshot. Esc and the register's keys are taken as presses, not held, so one press doesn't go back and then quit.
 
 ## Missions and pickups
 
@@ -233,6 +236,15 @@ Each kind's movement is a row of `kinds[]` in [body.c](../src/body.c):
 | player | 410 (1.6 px/tick) | 922 | 36 | 100 | 448 (1.75 px/tick) | 630 (9 s) | 100 | 160 (0.6 px/tick) | |
 | grunt | 180 | 800 | 0 | 0 | 0 | 0 | 0 | 100 | 80, 50 ticks |
 | brute | 140 | 700 | 0 | 0 | 0 | 0 | 0 | 0 | 0, 0 |
+| trooper | 150 | 800 | 0 | 0 | 0 | 0 | 40 | 90 | 70, 35 ticks |
+
+And how each fights:
+
+| | hp | weapon | sight | reaction | aim error | burst, gap | grenade, every |
+|---|---|---|---|---|---|---|---|
+| grunt | 30 | pistol | 150 px | 35 ticks | 30 | | |
+| brute | 80 | shotgun | 120 | 50 | 20 | | |
+| trooper | 40 | machine gun | 180 | 50 | 44 | 4 shots, 60 ticks | 40 damage, 350 ticks |
 
 **The shield.** Hold the right mouse button (or Left Shift) and it comes up: a plate held the way you aim, square to the aim, 17 pixels long, drawn edge on with the arm that holds it. Its centre swings round the shoulder on an oval: 6 pixels out ahead of you, 8 up (just over your head), 12 down (by your shins, so it goes under your feet) (`body_shield_centre`). Behind it you can't fire (the gun's put away, and the aim line goes), and you walk at half speed. It stops whatever reaches it: a bullet or a flame loses its damage from the shield's strength, and pushes you half as hard across and a quarter as hard up or down as it would have; a rocket or a grenade goes off against it. A blast within about 70 degrees of the aim is taken by the shield, damage and all, and the plate catches its push like a sail: 1.5 times what it would have given you (`SHIELD_CATCH`). So a grenade at your feet with the shield held under you is a *grenade jump*, about twice as high as a jump, for some of the shield and none of your health. A falling block that meets the plate shatters on it and takes half what it would have done to you from the shield, so held up, it keeps a collapsing roof off you. Everything that misses the plate gets through. Its strength is a bar on the right of the HUD; hit, it flashes red, and with a third left it's drawn dashed. At none it breaks, in a burst of pieces, and can't be raised again: it doesn't recharge (yet). For a projectile stepping 3 pixels at a time not to slip through, the plate counts as 5 pixels deep, and a falling block (up to 7 pixels a tick) is looked for over the last 6 pixels it fell (`body_shield_at`).
 
@@ -257,6 +269,8 @@ A body that dies bursts apart: every part left on it, and its gun, becomes its o
 Enemies patrol, turning at walls and edges, and look for you every 8 ticks along a line of sight (walls and glass block it). Once they see you they wait for their reaction time, then shoot. Brutes come at you; grunts stand. On fire, they run about.
 
 **Enemies in cover.** A grunt fighting you with low cover just ahead of it (a wall one tile high with air above, within 3 tiles the way it faces, so a shot that knocks it back doesn't lose it the wall) uses it. It ducks for *cover down* ticks (and up to half as many again), then stands for *cover up* ticks (and up to half again) to shoot, and repeats. Hit while standing, it ducks at once. Ducked, it doesn't shoot. Brutes (0) don't take cover; they come at you. Against a grunt behind a low wall, the pistol takes about five seconds, against one in the open less than one: you time your shots for when it comes up.
+
+**Troopers** (`t`, since 0.20.0-alpha.7) carry a machine gun, a shield and grenades, and hold their post: they don't patrol. Behind low cover they fight as grunts do, and don't fire at the wall when they can't see you. In the open, with shield left, they keep it up towards you, walking at half speed towards you if you're further than half their sight, then lower it for a *burst* (four shots) and raise it again for *gap* ticks (and up to half again) (`fight_with_shield`). Shot while it's up, the shield takes the damage; with it broken, they fight like grunts. Their *grenades* are the player's, lobbed the way the walker lobs its mortars (a flight time from the distance, the launch speed from it), at where they last saw you: mostly once you've gone out of sight behind cover, now and then anyway, from 40 to 200 pixels away, and no more often than every *every* ticks (and up to half again). Each throw is flown through first, tick by tick as the grenade will fly, and only made if it would come down within a tile and a half of there before hitting anything; else a flatter one is tried, and failing that it waits two seconds (`throw_grenade`). The fuse is the flight and 40 ticks more: time to move. They do 40 at the centre, against the player's 130. Only troopers draw random numbers for any of this, so levels without them play exactly as before.
 
 ## The boss: the walker
 
@@ -310,12 +324,12 @@ Each frame is drawn into `gfx_fb`, 320x200 at a byte a pixel. Each material at e
 
 **The sheet.** Most of a frame is the same every time: the paper and its grid, the back walls, the room labels, the background drawings that don't move, and the tiles. So as a level starts, all of that is drawn once for the whole level into the *sheet* ([sheet.c](../src/sheet.c)), a picture the size of the level at a byte a pixel (up to 640 KB, which the flat 32-bit memory makes easy). A frame starts as a copy of the 320x200 window of it the camera sees: 200 `memcpy`s of a row, instead of thousands of small drawings (or, with the camera still, only the cells drawn over last time: below). Then, over that:
 - the moving background: clouds, birds, the flare's flame (`props_draw(..., PROPS_MOVING)`), with the tiles in front of them copied back from the sheet (`sheet_restore`), so a cloud passes behind a building;
-- what changes on the tiles (`world_draw_overlay`): creaking tiles shaking, belt chevrons, fire, gas;
+- what changes on the tiles (`world_draw_overlay`): creaking tiles shaking, belt chevrons, fire, gas. It looks only where these can be: the active part that `world_update` keeps for fire and gas, the creaking tiles' list, and the belts' part, found when the level is reset; a quiet screen looks at no tiles (since 0.20.0-alpha.2; it had looked at a thousand every frame, 4.5 ms on a 386DX-33);
 - furniture's fire, then gas, gibs, bodies, projectiles, particles, flashes, the annotations, the crosshair, the HUD, as before.
 
 Furniture itself is in the sheet too, drawn over the tiles, as it looks now: when a piece breaks, or gets badly damaged and is drawn fainter, its tiles are marked and the sheet drawn again there (`look_changed` in prop.c). So fire, gas and a creaking tile now draw over furniture, where before furniture drew over them.
 
-When a tile's look changes (it breaks, cracks further, or a neighbour goes, changing its outline), world.c calls `sheet_mark` on it and its four neighbours. Before the next frame, `sheet_refresh` redraws each screenful of the level that has marks in it, and copies back only the marked 8x8 cells. If there isn't the memory for a sheet, or the camera is shaken off the level's edge, the static layer is drawn directly, as it used to be every frame.
+When a tile's look changes (it breaks, cracks or chars further, or a neighbour goes, changing its outline), world.c calls `sheet_mark` on it and its four neighbours. Before the next frame, `sheet_refresh` redraws, in each screenful of the level that has marks in it, only the part round the marked tiles, and copies back only those 8x8 cells. The drawing knows what part is needed (`gfx_need_x0` to `gfx_need_y1`, gfx.h; normally the whole screen): the paper fills only that, the tile loops visit only the tiles in it and one round it, and captions, notes and props that lie wholly outside it are skipped. Since 0.20.0-alpha.1: before, a single cracked brick cost a whole screenful of background, 40-56 ms on a 386 in DOSBox-X. `/CHECKCELLS` draws each such screenful again whole afterwards and counts the tiles that differ from the sheet, so a tile changed without `sheet_mark`, or something the needed part wrongly skipped, shows up. If there isn't the memory for a sheet, or the camera is shaken off the level's edge, the static layer is drawn directly, as it used to be every frame.
 
 The EGA doesn't store pixels as bytes. In mode 0Dh its memory is four *planes*, one for each bit of the colour number, with 8 pixels in a byte of each, so one frame is 4 x 8000 bytes. `plat_present` converts with a table of *pairs* of pixels:
 - Two neighbouring pixels, read as a 16-bit word, make a number below 0x1000, which is the index.
@@ -328,7 +342,7 @@ The loop is the hottest code in the game, so it's written by hand in [planes.asm
 - **Cells.** The screen is 40 x 25 cells of 8 x 8 pixels; a cell is one byte wide in each plane. Every drawing call in gfx.c marks the cells it draws on, so nothing that draws has to remember to. (Small rectangles and tiles mark their four corners, text its whole string, lines each pixel's cell.) The few places that write to the frame without gfx (the walker's cached parts list) mark by hand.
 - **Four frame buffers, in turn.** With three pages (or two), the buffer a page last showed is never the one being drawn, so it's still there to compare with. Each buffer keeps its books: the cells drawn on when it was drawn (*drawn*), the cells whose sheet changed since (*owed*: a tile broke), and the camera it was drawn from.
 - **A frame begins as its buffer's last frame.** With the camera where it was then, only the cells drawn on then, and owed, are copied back from the sheet (`sheet_draw_cells`), instead of all 64,000 bytes. The sheet's own redrawing goes into a scratch screen, not the frame.
-- **Only some cells can differ** from what the page shows: those drawn on in this frame or in the page's last one, or owed by it. `plat_present` compares just those with the page's last frame, two 32-bit words a row (`compare_cells` in [planes.asm](../src/planes.asm): 16 compares a cell written out, where Watcom's C ran out of registers and reloaded its loop from the stack), and converts and sends only the cells that differ. Marking alone would send too much: the HUD, the labels and the dimension lines are drawn again every frame in the same place, and come out the same. Comparing alone reads the whole frame twice.
+- **Only some cells can differ** from what the page shows: those drawn on in this frame or in the page's last one, or owed by it. `plat_present` compares just those with the page's last frame, two 32-bit words a row (`compare_cells` in [planes.asm](../src/planes.asm): 16 compares a cell written out, where Watcom's C ran out of registers and reloaded its loop from the stack), and converts and sends only the cells that differ. Marking alone would send too much: the HUD, the labels and the dimension lines are drawn again every frame in the same place, and come out the same. Comparing alone reads the whole frame twice. Most of the 1,000 cells are neither drawn on nor owed, so `compare_cells` and the runs that follow it step past them four at a time; and with the camera moved, the old frame's marks are ORed in shifted a row at a time (`merge_moved`), not as a clipped rectangle for each (0.20.0-alpha.6: choosing the cells 22-30% cheaper).
 - **Runs:** neighbouring cells along a row are converted with one call a line, and a run of whole rows with one call.
 - **When the camera has moved**, the sheet is still copied whole into the frame, but on an EGA with 256 KB (or any VGA) only part of the frame is sent: below.
 
@@ -344,7 +358,7 @@ The loop is the hottest code in the game, so it's written by hand in [planes.asm
 
 Video memory has to stay as it was left. So nothing else may write to it while a level is shown: a tour's progress, printed with `printf`, is drawn by DOS straight into video memory, with black behind it, and it stays there. On DOS, send a tour's output to a file (`BLUEPRT /LEVEL=LEVEL2.TXT /TOUR=TOUR.TXT > TOUR.LOG`).
 
-`BLUEPRT /CHECKCELLS` checks the marking: after every frame, any 8 x 8 cell that differs from the sheet but isn't marked drawn on is counted. Something drawn without marking would leave a ghost on the screen; this finds it the frame it happens. Every scripted scene and tour should count 0.
+`BLUEPRT /CHECKCELLS` checks the marking: after every frame, any 8 x 8 cell that differs from the sheet but isn't marked drawn on is counted. Something drawn without marking would leave a ghost on the screen; this finds it the frame it happens. Every scripted scene and tour should count 0. It also checks the sheet itself (above).
 
 `BLUEPRT /CHECKSCREEN` (DOS) reads each page back from the EGA after it's sent, as the screen will show it (origin, panning and all), and counts the frames that don't match what was drawn: a missed cell, a bad relocation or a stale owed cell would each show there. It also says how many frames were sent whole, and how many pages were moved. Every tour should count 0, with 3 sent whole (each page's first). Breaking relocation or the owed rectangles on purpose makes it count hundreds.
 
@@ -424,6 +438,22 @@ Moving, converting and sending fell from 42 ms to 12; choosing the cells cost 15
 | the climb up the office block | | 72.6 | 136.3 | 3 (6 moved) |
 
 Every scene sends a frame whole only for each page's first, as in DOSBox-X, and the climb moves its pages six times: the latch copy works on a real EGA, not only in an emulator. The office gains most (−17%), from furniture in the sheet. The real 386 takes about 1.8 times DOSBox-X's 386DX-33 (level 1's start: 61 ms against 33), and never waits for the retrace (`wait` 0.0): every scene is bound by its own work. Where that goes now: the notes (13–15 ms in most scenes, 30 with the walker's parts list), *world* (9–19 ms) and choosing the cells (11–15 ms) are the biggest parts of drawing, and in gas burning the logic (34 ms). The worst frames are two to three times the average, worst of all in gas burning and with the walker (not yet broken down: probably explosions and fire); they're the next thing a player would notice.
+
+**On the real 386, 0.20.0-alpha.9** (30 November 2026), against 0.19.0 on the same machine, ms a frame:
+
+| | 0.19.0 | alpha.9 | | worst frame, 0.19.0 | alpha.9 |
+|---|---|---|---|---|---|
+| level 1's start | 60.8 | 49.4 | -19% | 68.6 | 57.2 |
+| the door | 69.1 | 56.5 | -18% | 119.1 | 99.8 |
+| the office | 66.3 | 53.9 | -19% | 169.0 | 128.3 |
+| the walker | 103.7 | 87.9 | -15% | 297.0 | 224.1 |
+| gas burning | 138.8 | 120.3 | -13% | 344.5 | 271.0 |
+| the jetpack climb, camera moving | 76.9 | 65.3 | -15% | 168.0 | 154.2 |
+| the climb up the office block | 72.6 | 59.1 | -19% | 136.3 | 122.1 |
+
+Still about 1.9 times DOSBox-X's 386DX-33 (level 1's start: 49 ms against 25.5), so what DOSBox-X measured carried over. Most still scenes now draw 17-20 frames a second. The worst frames are of two kinds. Some come a few ticks into a scene (the office, the jet's cabin, the rig, the factory: 128-143 ms), when every note and label is first drawn and sent: notes 36-39 ms, cells, convert and send 18, 20 and 32; a player sees that once, as the level appears. In play, the worst are the logic with many particles (gas burning: 129 ms with 617 particles) and the walker's parts list rewritten when a part is hit (notes 57 ms, logic 69 with 180 particles). On average the notes (7-14 ms, 27 with the walker), choosing the cells (9-12) and the sheet (about 8) are the biggest parts of drawing.
+
+**The worst frames, broken down** (since 0.20.0-alpha.1 the bench prints the worst frame's sections as it does the average's, with its tick and how many particles and gibs there were). In DOSBox-X at 386DX-33 speed they came from three things: the sheet redrawing a whole screenful for one changed tile (41-56 ms in the office and on the rig; fixed in 0.20.0-alpha.1, now 4); particles (gas burning: logic 69-71 ms with 600-800 particles, the walker 42 with 180); and the notes and what they send (about 20 ms of notes and 20 of sending in one frame, when the labels move).
 
 **Since 0.19.0, the bench also says** how many frames each scene sent whole and how many pages it moved (`whole`, `moved`), and its *worst* frame (after the first three, which fill the pages), since a hitch is what a player notices and an average hides it. A tenth scene, `climb` (36), flies the jetpack up the outside of the office block and falls back down: about 350 pixels each way, so its pages wander far enough to be moved. In DOSBox-X at 386DX-33 speed, 0.18.1 against 0.19.0:
 

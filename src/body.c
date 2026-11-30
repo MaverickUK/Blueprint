@@ -11,11 +11,17 @@
 #include "sound.h"
 #include "annotate.h"
 
-/*  name      hp  weapon       speed  jump skid  jet rise fuel shield ink        sight react error */
+/*  name       hp  weapon        speed jump skid  jet rise fuel shield ink
+ *      sight react error  crouch cover down, up  burst, gap  grenade, every */
 const Kind kinds[KIND_COUNT] = {
-    {"player", 100, W_PISTOL,    410,  922,  36, 100, 448, 630, 100, C_WHITE,        0,   0,  0, 160,  0,  0},
-    {"grunt",   30, W_PISTOL,    180,  800,   0,   0,   0,   0,   0, C_LCYAN,      150,  35, 30, 100, 80, 50},
-    {"brute",   80, W_SHOTGUN,   140,  700,   0,   0,   0,   0,   0, C_LMAGENTA,   120,  50, 20,   0,  0,  0},
+    {"player",  100, W_PISTOL,     410, 922,  36, 100, 448, 630, 100, C_WHITE,
+          0,   0,  0,      160,   0,  0,              0,  0,       0,   0},
+    {"grunt",    30, W_PISTOL,     180, 800,   0,   0,   0,   0,   0, C_LCYAN,
+        150,  35, 30,      100,  80, 50,              0,  0,       0,   0},
+    {"brute",    80, W_SHOTGUN,    140, 700,   0,   0,   0,   0,   0, C_LMAGENTA,
+        120,  50, 20,        0,   0,  0,              0,  0,       0,   0},
+    {"trooper",  40, W_MACHINEGUN, 150, 800,   0,   0,   0,   0,  40, C_LCYAN,
+        180,  50, 44,       90,  70, 35,              4, 60,      40, 350},
 };
 
 int player_fuel = FUEL_INFINITE;
@@ -81,6 +87,10 @@ Body *body_spawn(int kind, int x, int y)
     b->ai_state = AI_PATROL;
     b->ai_timer = rnd(8);
     b->ai_seen = b->ai_wait = 0;
+    b->ai_sees = b->ai_lx = b->ai_ly = b->ai_burst = 0;
+    /* Not all at once: the first grenade comes some way into a fight. (Only those with
+     * grenades take a random number: the others' games stay as they were.) */
+    b->ai_grenade = k->grenade > 0 ? k->grenade_every / 2 + rnd(k->grenade_every / 2) : 0;
     b->want_move = b->want_jump = b->want_fire = b->want_jump_hit = b->want_shield = 0;
     b->serial = ++next_serial;
     b->lost = 0;
@@ -388,15 +398,73 @@ static int cover_ahead(const Body *b)
     return 0;
 }
 
+/* A grenade lobbed from b's shoulder to land at (tx, ty), world pixels, as update_grenade
+ * will fly it: t ticks in the air, gravity pulling it down by GRENADE_GRAVITY a tick. It's
+ * flown through first, and only thrown if it gets within a tile and a half of there before
+ * it hits anything (a ceiling, the wall it's behind); else a flatter throw is tried. */
+#define GRENADE_NEAR 12
+
+static int throw_grenade(Body *b, int tx, int ty, int damage)
+{
+    int sx = UNFIX(b->x), sy = UNFIX(SHOULDER_Y(b)), t, try_, vx, vy, x, y, gvy, i;
+
+    t = CLAMP(ABS(tx - sx) / 3, 30, 70);
+    for (try_ = 0; try_ < 2; try_++, t = t * 2 / 3) {
+        vx = CLAMP(FIX(tx - sx) / t, -FIX(5), FIX(5));
+        vy = MAX((FIX(ty - sy) - GRENADE_GRAVITY * t * t / 2) / t, -FIX(6));
+        x = FIX(sx);
+        y = FIX(sy);
+        for (gvy = vy, i = 0; i < t + 10; i++) {
+            gvy = MIN(gvy + GRENADE_GRAVITY, FIX(6));
+            if (world_solid_px(UNFIX(x + vx), UNFIX(y + gvy)))
+                break;
+            x += vx;
+            y += gvy;
+        }
+        if (ABS(UNFIX(x) - tx) > GRENADE_NEAR || ABS(UNFIX(y) - ty) > GRENADE_NEAR + 8)
+            continue;                           /* it wouldn't get there */
+        proj_spawn(PROJ_GRENADE, b->team, FIX(sx), FIX(sy), vx, vy, t + 40, damage, 0);
+        sound_play(SND_PISTOL + W_GRENADE, sx, sy);
+        b->cooldown = 30;                       /* its hand's busy */
+        return 1;
+    }
+    return 0;
+}
+
+/* A trooper in the open with its shield: behind it, towards you, while it closes in (if it's
+ * far) and waits; then down, for a burst; then up again. It can't fire with it up. */
+static void fight_with_shield(Body *b, const Kind *k, int wall, int floor, int dx)
+{
+    if (b->ai_burst > 0) {
+        if (b->cooldown == 0 && b->ai_wait == 0) {
+            b->want_fire = 1;
+            b->ai_burst--;
+        }
+        return;
+    }
+    b->want_shield = 1;
+    if (ABS(dx) > k->sight / 2 && !wall && floor)
+        b->want_move = b->facing;               /* slowly: shielding, it walks at half speed */
+    if (b->ai_wait > 0)
+        b->ai_wait--;
+    else if (--b->ai_cover <= 0 && b->ai_sees) {
+        b->ai_burst = k->burst;
+        b->ai_cover = k->burst_gap + rnd(k->burst_gap / 2);
+    }
+}
+
 static void think(Body *b)
 {
     const Kind *k = &kinds[b->kind];
     int bx = UNFIX(b->x), by = UNFIX(b->y), px, py, dx, dy, ahead;
-    int wall, floor;
+    int wall, floor, looked = 0;
 
     b->want_jump = 0;
     b->want_fire = 0;
     b->want_crouch = 0;
+    b->want_shield = 0;
+    if (b->ai_grenade > 0)
+        b->ai_grenade--;
     ahead = bx + b->facing * (BODY_HW + 2);
     wall = world_solid_px(ahead, by);
     floor = world_solid_px(ahead, by + BODY_HH + 2);
@@ -414,12 +482,16 @@ static void think(Body *b)
     dy = py - by;
     if (--b->ai_timer <= 0) {                   /* look every 8 ticks: it's the dear part */
         b->ai_timer = 8;
-        if (player->active && ABS(dx) < k->sight && ABS(dy) < 60
-                && line_clear(bx, UNFIX(SHOULDER_Y(b)), px, py)) {
+        looked = 1;
+        b->ai_sees = player->active && ABS(dx) < k->sight && ABS(dy) < 60
+                  && line_clear(bx, UNFIX(SHOULDER_Y(b)), px, py);
+        if (b->ai_sees) {
             if (b->ai_state != AI_ATTACK)
                 b->ai_wait = k->reaction;
             b->ai_state = AI_ATTACK;
             b->ai_seen = 2 * TICK_HZ;
+            b->ai_lx = px;
+            b->ai_ly = UNFIX(player->y) + BODY_HH - 2;
         }
     }
 
@@ -434,10 +506,33 @@ static void think(Body *b)
             b->want_move = b->facing;           /* brutes close in */
         else
             b->want_move = 0;
+        /* A grenade: where it last saw you, mostly once you've gone out of sight behind
+         * cover, sometimes anyway; not too near, nor further than it throws. */
+        if (k->grenade > 0 && looked && b->ai_grenade == 0 && b->ai_wait == 0
+                && (b->parts & PART_ARM_FRONT) && b->cooldown == 0
+                && ABS(b->ai_lx - bx) >= 40 && ABS(b->ai_lx - bx) <= 200
+                && (!b->ai_sees || rnd(5) == 0)) {
+            if (throw_grenade(b, b->ai_lx + rnd_pm(10), b->ai_ly, k->grenade)) {
+                b->ai_grenade = k->grenade_every + rnd(k->grenade_every / 2);
+                b->ai_burst = 0;
+                return;
+            }
+            b->ai_grenade = 2 * TICK_HZ;        /* no way to get one there: later */
+        }
+        /* With its shield, in the open: behind it, then bursts (above). */
+        if (k->burst > 0 && b->shield > 0 && !(k->cover_down > 0 && cover_ahead(b))
+                && (b->parts & PART_ARM_FRONT)) {
+            fight_with_shield(b, k, wall, floor, dx);
+            if (b->want_fire) {
+                b->aim_x += rnd_pm(k->aim_error);
+                b->aim_y += rnd_pm(k->aim_error);
+            }
+            return;
+        }
         if (b->ai_wait > 0)
             b->ai_wait--;
-        else if (b->parts & PART_ARM_FRONT)
-            b->want_fire = b->cooldown == 0 && rnd(4) == 0;
+        else if ((b->parts & PART_ARM_FRONT) && (k->burst == 0 || b->ai_sees))
+            b->want_fire = b->cooldown == 0 && rnd(4) == 0;     /* not a trooper at a wall */
         /* Behind low cover it ducks, then comes up to shoot, then ducks again; hit, it
          * ducks at once. Ducked, it doesn't shoot: it would only hit the wall. */
         if (k->cover_down > 0 && cover_ahead(b)) {
@@ -461,6 +556,10 @@ static void think(Body *b)
         return;
     }
 
+    if (k->burst > 0) {                         /* a trooper holds its post */
+        b->want_move = 0;
+        return;
+    }
     if (wall || !floor)                         /* patrol: turn at walls and edges */
         b->facing = -b->facing;
     b->want_move = b->facing;

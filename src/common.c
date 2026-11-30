@@ -22,6 +22,24 @@ const int sin_tab[256] = {
      -98,  -92,  -86,  -80,  -74,  -68,  -62,  -56,  -50,  -44,  -38,  -31,  -25,  -19,  -13,   -6,
 };
 
+char *int_text(char *buf, int n)
+{
+    char tmp[12];
+    int i = 0, j = 0;
+    unsigned u = n < 0 ? 0u - (unsigned)n : (unsigned)n;
+
+    do {
+        tmp[i++] = (char)('0' + u % 10);
+        u /= 10;
+    } while (u != 0);
+    if (n < 0)
+        buf[j++] = '-';
+    while (i > 0)
+        buf[j++] = tmp[--i];
+    buf[j] = 0;
+    return buf;
+}
+
 int isqrt(int n)
 {
     int root = 0, bit = 1 << 30;

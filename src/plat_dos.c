@@ -268,23 +268,42 @@ static int run_count;
 static int moving;                          /* find_runs: relocate first, from move_from */
 static unsigned move_from, move_to;
 
-/* Flags the cells under the rectangle (x, y, w, h), screen pixels, clipped, to compare. */
-static void send_rect(int x, int y, int w, int h)
+/* Flags to compare the cells drawn on in the old frame, or owed to it, where they are now
+ * that the camera has moved by (dx, dy). Old cell (cx, cy) is now at (cx * CELL - dx,
+ * cy * CELL - dy): with dx = qx * CELL + rx (rx 0 to 7), the new cell n along takes the old
+ * cells n + qx and, if rx isn't 0, n + qx + 1; and the same down. So the old marks are
+ * ORed in shifted, a row at a time, past the rows with none: rather than a clipped
+ * rectangle for each old cell, which was most of the cost of a moving frame's choice. */
+static void merge_moved(const ScreenFrame *old, int dx, int dy)
 {
-    int cx0, cy0, cx1, cy1, cy;
+    static unsigned char was[CELLS], any[CELLS_Y];
+    int rx = dx & (CELL - 1), ry = dy & (CELL - 1), qx = (dx - rx) / CELL, qy = (dy - ry) / CELL;
+    int i, cy, cx, sy, j, k, s, a, b;
+    unsigned int *w = (unsigned int *)was, row;
+    const unsigned int *d = (const unsigned int *)old->drawn, *o = (const unsigned int *)old->owed;
+    const unsigned char *src;
+    unsigned char *dst;
 
-    if (x < 0) { w += x; x = 0; }
-    if (y < 0) { h += y; y = 0; }
-    if (x + w > SCREEN_W) w = SCREEN_W - x;
-    if (y + h > SCREEN_H) h = SCREEN_H - y;
-    if (w <= 0 || h <= 0)
-        return;
-    cx0 = x >> 3;
-    cx1 = (x + w - 1) >> 3;
-    cy0 = y >> 3;
-    cy1 = (y + h - 1) >> 3;
-    for (cy = cy0; cy <= cy1; cy++)
-        memset(flags + cy * CELLS_X + cx0, 1, cx1 - cx0 + 1);
+    for (cy = 0, i = 0; cy < CELLS_Y; cy++) {   /* a row is 40 cells: 10 words */
+        for (row = 0, k = 0; k < CELLS_X / 4; k++, i++)
+            row |= w[i] = d[i] | o[i];
+        any[cy] = (unsigned char)(row != 0);
+    }
+    for (cy = 0; cy < CELLS_Y; cy++)
+        for (k = 0; k <= (ry != 0); k++) {
+            sy = cy + qy + k;
+            if (sy < 0 || sy >= CELLS_Y || !any[sy])
+                continue;
+            src = was + sy * CELLS_X;
+            dst = flags + cy * CELLS_X;
+            for (j = 0; j <= (rx != 0); j++) {
+                s = qx + j;                     /* dst[cx] takes src[cx + s], where that's a cell */
+                a = MAX(0, -s);
+                b = MIN(CELLS_X, CELLS_X - s);
+                for (cx = a; cx < b; cx++)
+                    dst[cx] |= src[cx + s];
+            }
+        }
 }
 
 static void add_run(int line, int byte, int count)
@@ -307,8 +326,13 @@ static void runs_from_cells(int pan, int new0, int new1)
     for (cy = 0; cy < CELLS_Y; cy++) {
         row = sending + cy * CELLS_X;
         for (n = 0, c0 = 0; c0 < CELLS_X; c0 = c1) {
-            for (; c0 < CELLS_X && !row[c0]; c0++)
-                ;
+            /* Most cells aren't sent: past them four at a time where they line up (a row
+             * is 40 cells, a multiple of 4). */
+            while (c0 < CELLS_X && !row[c0])
+                if ((c0 & 3) == 0 && *(const unsigned *)(row + c0) == 0)
+                    c0 += 4;
+                else
+                    c0++;
             if (c0 == CELLS_X)
                 break;
             for (c1 = c0; c1 < CELLS_X && row[c1]; c1++)
@@ -395,10 +419,7 @@ static void find_runs(const unsigned char *fb, unsigned *origin, int *pan)
      * wholly on the screen before if it's now b + dbyte of 1 to 39 there: so on the left,
      * bytes 0 to -dbyte are sent, and on the right, 40 - dbyte to 40. */
     memcpy(flags, now->drawn, CELLS);
-    for (cy = 0, i = 0; cy < CELLS_Y; cy++)
-        for (cx = 0; cx < CELLS_X; cx++, i++)
-            if (old->drawn[i] || old->owed[i])
-                send_rect(cx * CELL - dx, cy * CELL - dy, CELL, CELL);
+    merge_moved(old, dx, dy);
     /* A cell can only be compared if where it was is wholly on the old screen; else it's
      * sent. */
     for (cx = 0; cx < CELLS_X; cx++)

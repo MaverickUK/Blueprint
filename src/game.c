@@ -64,8 +64,9 @@ static void spawn_everyone(void)
             start_ty = s->ty;
         } else if (s->kind == 'T') {
             boss_spawn(s->tx, s->ty);
-        } else if (s->kind == 'g' || s->kind == 'b') {
-            body_spawn(s->kind == 'b' ? KIND_BRUTE : KIND_GRUNT, FEET_X(s->tx), FEET_Y(s->ty));
+        } else if (s->kind == 'g' || s->kind == 'b' || s->kind == 't') {
+            body_spawn(s->kind == 'b' ? KIND_BRUTE : s->kind == 't' ? KIND_TROOPER : KIND_GRUNT,
+                       FEET_X(s->tx), FEET_Y(s->ty));
         }
     }
     body_spawn(KIND_PLAYER, FEET_X(start_tx), FEET_Y(start_ty));
@@ -288,7 +289,7 @@ static void tb_ruler(int x, int y)
             gfx_rect(x + i * li->ruler, y, li->ruler + 1, 3, C_WHITE);
     }
     gfx_text(x - 1, y + 5, "0", C_LBLUE);
-    sprintf(buf, "%d", n);
+    int_text(buf, n);
     gfx_text(x + n * li->ruler - 1, y + 5, buf, C_LBLUE);
     gfx_text(x + n * li->ruler + 4, y - 1, li->unit, C_LBLUE);
 }
@@ -379,7 +380,7 @@ static void draw_hud_bar(void)
         if (i == player->weapon)
             sprintf(buf, "%d %s", i + 1, weapons[i].name);
         else
-            sprintf(buf, "%d", i + 1);
+            int_text(buf, i + 1);
         x += gfx_text(x, 2, buf, i == player->weapon ? C_YELLOW : C_LBLUE);
         if (i == player->weapon && player_ammo[i] > 0) {
             sprintf(buf, " %d", player_ammo[i]);

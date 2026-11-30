@@ -43,6 +43,8 @@
 #include "settings.h"
 #include "version.h"
 #include "screen.h"
+#include "particle.h"
+#include "gib.h"
 
 #define MAX_TICKS_A_FRAME 4
 #define BENCH_SCENES 10
@@ -223,13 +225,15 @@ typedef struct {
     unsigned long total, part[PROF_COUNT];     /* plat_clock counts, over all the frames */
     long whole, moved;                          /* frames sent whole; pages moved (plat.h) */
     unsigned long worst;                        /* the longest frame, after the first three */
+    unsigned long worst_part[PROF_COUNT];       /* ... where its time went */
+    int worst_tick, worst_particles, worst_gibs;    /* ... when, and what was about */
 } Bench;
 
 static void run_bench(int n, Bench *b)
 {
     Input in;
     int t, i, length = demo_start(n);
-    unsigned long start, before, took;
+    unsigned long start, before, took, was[PROF_COUNT];
 
     memset(b, 0, sizeof *b);
     b->name = demo_name(n);
@@ -238,6 +242,7 @@ static void run_bench(int n, Bench *b)
     prof_on = 1;
     start = plat_clock();
     for (t = 0; t < length + 140; t++) {
+        memcpy(was, prof, sizeof was);
         before = plat_clock();
         prof_start();
         demo_input(n, &in);
@@ -247,8 +252,14 @@ static void run_bench(int n, Bench *b)
         plat_present(gfx_fb);                   /* marks CELLS, CONVERT, WAIT, SEND */
         b->frames++;
         took = plat_clock() - before;
-        if (t >= 3 && took > b->worst)          /* the first three fill the three pages */
+        if (t >= 3 && took > b->worst) {        /* the first three fill the three pages */
             b->worst = took;
+            for (i = 0; i < PROF_COUNT; i++)
+                b->worst_part[i] = prof[i] - was[i];
+            b->worst_tick = t;
+            b->worst_particles = particle_count();
+            b->worst_gibs = gib_count();
+        }
     }
     b->total = plat_clock() - start;
     prof_on = 0;
@@ -286,6 +297,16 @@ static void print_bench(const Bench *b)
         printf("  %-7s%4ld.%ld", names[i], t / 10, t % 10);
     }
     printf("  whole %ld moved %ld\n", b->whole, b->moved);
+    /* And the worst frame, the same way: where a hitch comes from. */
+    printf("  worst, tick %d, %d particles, %d gibs:\n", b->worst_tick, b->worst_particles,
+           b->worst_gibs);
+    for (i = 0; i < PROF_COUNT; i++) {
+        if (i == PROF_CELLS)
+            printf("\n");
+        t = (long)(b->worst_part[i] * 100 / (PLAT_CLOCK_HZ / 100));
+        printf("  %-7s%4ld.%ld", names[i], t / 10, t % 10);
+    }
+    printf("\n");
 }
 
 int main(int argc, char **argv)
@@ -408,7 +429,7 @@ int main(int argc, char **argv)
     for (i = 0; i < bench; i++)
         print_bench(&results[i]);
     if (screen_check) {
-        printf("cells drawn on but not marked: %ld\n", screen_check_failures);
+        printf("cells drawn on but not marked, or the sheet wrong: %ld\n", screen_check_failures);
         if (screen_check_failures > 0)
             ok = 0;
     }
