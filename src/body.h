@@ -15,7 +15,7 @@ enum {
 #define PART_LEGS (PART_LEG_BACK | PART_LEG_FRONT)
 
 enum { TEAM_PLAYER, TEAM_ENEMY };
-enum { KIND_PLAYER, KIND_GRUNT, KIND_BRUTE, KIND_COUNT };
+enum { KIND_PLAYER, KIND_GRUNT, KIND_BRUTE, KIND_TROOPER, KIND_COUNT };
 
 typedef struct {
     const char *name;
@@ -34,6 +34,11 @@ typedef struct {
     int aim_error;              /* out of 256 */
     int crouch;                 /* fastest walk ducking, fixed px/tick; 0: it can't duck */
     int cover_down, cover_up;   /* behind low cover, fighting: ticks ducked, then up to shoot */
+    /* In the open with its shield (a trooper): shots in a burst, with the shield down, then
+     * ticks behind the shield before the next; 0: it doesn't fight that way. */
+    int burst, burst_gap;
+    /* Grenades it throws: their damage (0: none), and ticks between throws at least. */
+    int grenade, grenade_every;
 } Kind;
 
 extern const Kind kinds[KIND_COUNT];
@@ -76,6 +81,10 @@ typedef struct Body {
     int hurt;                   /* ticks to flash white */
     int ai_state, ai_timer, ai_seen, ai_wait;
     int ai_ducked, ai_cover;    /* behind cover: ducked now, and ticks until it changes */
+    int ai_sees;                /* it saw you when it last looked, and where: ai_lx, ai_ly */
+    int ai_lx, ai_ly;           /* world pixels, your feet */
+    int ai_burst;               /* shots left in this burst */
+    int ai_grenade;             /* ticks until it may throw another grenade */
     int choke;                  /* ticks with its head in gas: every GAS_CHOKE_EVERY, it hurts */
     int serial;                 /* unique to this spawning: its gibs carry it */
     int lost;                   /* parts lost so far: their numbers in the exploded view */

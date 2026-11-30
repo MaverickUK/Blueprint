@@ -64,8 +64,9 @@ static void spawn_everyone(void)
             start_ty = s->ty;
         } else if (s->kind == 'T') {
             boss_spawn(s->tx, s->ty);
-        } else if (s->kind == 'g' || s->kind == 'b') {
-            body_spawn(s->kind == 'b' ? KIND_BRUTE : KIND_GRUNT, FEET_X(s->tx), FEET_Y(s->ty));
+        } else if (s->kind == 'g' || s->kind == 'b' || s->kind == 't') {
+            body_spawn(s->kind == 'b' ? KIND_BRUTE : s->kind == 't' ? KIND_TROOPER : KIND_GRUNT,
+                       FEET_X(s->tx), FEET_Y(s->ty));
         }
     }
     body_spawn(KIND_PLAYER, FEET_X(start_tx), FEET_Y(start_ty));

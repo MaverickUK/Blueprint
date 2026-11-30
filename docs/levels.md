@@ -12,6 +12,7 @@ One character a tile (8×8 pixels), up to 160 tiles wide and 64 tall. The edges 
 |---|---|
 | `.` | air |
 | `#` | bedrock: indestructible, holds everything up |
+| `R` | concrete: indestructible too, and spans as far as anything can (the fortress) |
 | `S` | steel: only rockets dent it |
 | `s` `B` | stone, brick |
 | `W` | wood: burns |
@@ -22,12 +23,14 @@ One character a tile (8×8 pixels), up to 160 tiles wide and 64 tall. The edges 
 | `F` | frame: holds things up, but you walk and shoot straight through it |
 | `<` `>` | a conveyor belt, carrying whoever stands on it that way |
 | `P` | where the player starts |
-| `g` `b` | a grunt (pistol), a brute (shotgun) |
+| `g` `b` `t` | a grunt (pistol), a brute (shotgun), a trooper (machine gun, shield, grenades) |
 | `T` | the walker, a boss (one a level at most) |
 | `2` to `6` | a spot for a weapon pickup; which weapon is chosen each game (but see `@WEAPONS FIXED`) |
 | `+` `=` `j` | health, shield, jetpack fuel |
 
 **Doorways need frames.** A wall stands on its door, so if the door is all that's under it, shooting the door brings the wall down. Put a frame (`F`) beside the doorway, standing on the ground, to carry the wall above it.
+
+**Or build it to stand as built.** Whatever is joined to nothing on the ground when the level loads is fixed where it is, and never falls (an *anchor*). The fortress uses that: each gate is a tile shorter than its passage, so the wall over it doesn't touch it, and the keep stops a tile short of the level's edge, so it touches nothing; shoot out its door, its hatch or anything else, and it stands. In a side view, a wall over a passage at ground level can stand on nothing else: steps up to it, or a pier, would stand in the way.
 
 **Everything needs support.** A tile is held up by bedrock or by tiles under it, and each material only reaches so far sideways from its support (its *span*). Shoot out what holds something up, and it creaks, then falls. A level stands as it's built; the [design notes](design.md#the-world) explain the rules.
 

@@ -69,6 +69,7 @@ The level is a grid of 8x8 tiles, read from a text file: one character a tile, w
 | | material | hit points | armour | span | |
 |---|---|---|---|---|---|
 | `#` | bedrock | | indestructible | | holds everything up |
+| `R` | concrete | | indestructible | 200 | the fortress: nothing breaks it, and with that span it stands while anything joins it to the ground |
 | `S` | steel | 30 | 16 | 12 | bullets do nothing; about 4 rockets |
 | `s` | stone | 120 | 4 | 6 | |
 | `B` | brick | 40 | 2 | 4 | a rocket blows a hole |
@@ -235,6 +236,15 @@ Each kind's movement is a row of `kinds[]` in [body.c](../src/body.c):
 | player | 410 (1.6 px/tick) | 922 | 36 | 100 | 448 (1.75 px/tick) | 630 (9 s) | 100 | 160 (0.6 px/tick) | |
 | grunt | 180 | 800 | 0 | 0 | 0 | 0 | 0 | 100 | 80, 50 ticks |
 | brute | 140 | 700 | 0 | 0 | 0 | 0 | 0 | 0 | 0, 0 |
+| trooper | 150 | 800 | 0 | 0 | 0 | 0 | 40 | 90 | 70, 35 ticks |
+
+And how each fights:
+
+| | hp | weapon | sight | reaction | aim error | burst, gap | grenade, every |
+|---|---|---|---|---|---|---|---|
+| grunt | 30 | pistol | 150 px | 35 ticks | 30 | | |
+| brute | 80 | shotgun | 120 | 50 | 20 | | |
+| trooper | 40 | machine gun | 180 | 50 | 44 | 4 shots, 60 ticks | 40 damage, 350 ticks |
 
 **The shield.** Hold the right mouse button (or Left Shift) and it comes up: a plate held the way you aim, square to the aim, 17 pixels long, drawn edge on with the arm that holds it. Its centre swings round the shoulder on an oval: 6 pixels out ahead of you, 8 up (just over your head), 12 down (by your shins, so it goes under your feet) (`body_shield_centre`). Behind it you can't fire (the gun's put away, and the aim line goes), and you walk at half speed. It stops whatever reaches it: a bullet or a flame loses its damage from the shield's strength, and pushes you half as hard across and a quarter as hard up or down as it would have; a rocket or a grenade goes off against it. A blast within about 70 degrees of the aim is taken by the shield, damage and all, and the plate catches its push like a sail: 1.5 times what it would have given you (`SHIELD_CATCH`). So a grenade at your feet with the shield held under you is a *grenade jump*, about twice as high as a jump, for some of the shield and none of your health. A falling block that meets the plate shatters on it and takes half what it would have done to you from the shield, so held up, it keeps a collapsing roof off you. Everything that misses the plate gets through. Its strength is a bar on the right of the HUD; hit, it flashes red, and with a third left it's drawn dashed. At none it breaks, in a burst of pieces, and can't be raised again: it doesn't recharge (yet). For a projectile stepping 3 pixels at a time not to slip through, the plate counts as 5 pixels deep, and a falling block (up to 7 pixels a tick) is looked for over the last 6 pixels it fell (`body_shield_at`).
 
@@ -259,6 +269,8 @@ A body that dies bursts apart: every part left on it, and its gun, becomes its o
 Enemies patrol, turning at walls and edges, and look for you every 8 ticks along a line of sight (walls and glass block it). Once they see you they wait for their reaction time, then shoot. Brutes come at you; grunts stand. On fire, they run about.
 
 **Enemies in cover.** A grunt fighting you with low cover just ahead of it (a wall one tile high with air above, within 3 tiles the way it faces, so a shot that knocks it back doesn't lose it the wall) uses it. It ducks for *cover down* ticks (and up to half as many again), then stands for *cover up* ticks (and up to half again) to shoot, and repeats. Hit while standing, it ducks at once. Ducked, it doesn't shoot. Brutes (0) don't take cover; they come at you. Against a grunt behind a low wall, the pistol takes about five seconds, against one in the open less than one: you time your shots for when it comes up.
+
+**Troopers** (`t`, since 0.20.0-alpha.7) carry a machine gun, a shield and grenades, and hold their post: they don't patrol. Behind low cover they fight as grunts do, and don't fire at the wall when they can't see you. In the open, with shield left, they keep it up towards you, walking at half speed towards you if you're further than half their sight, then lower it for a *burst* (four shots) and raise it again for *gap* ticks (and up to half again) (`fight_with_shield`). Shot while it's up, the shield takes the damage; with it broken, they fight like grunts. Their *grenades* are the player's, lobbed the way the walker lobs its mortars (a flight time from the distance, the launch speed from it), at where they last saw you: mostly once you've gone out of sight behind cover, now and then anyway, from 40 to 200 pixels away, and no more often than every *every* ticks (and up to half again). Each throw is flown through first, tick by tick as the grenade will fly, and only made if it would come down within a tile and a half of there before hitting anything; else a flatter one is tried, and failing that it waits two seconds (`throw_grenade`). The fuse is the flight and 40 ticks more: time to move. They do 40 at the centre, against the player's 130. Only troopers draw random numbers for any of this, so levels without them play exactly as before.
 
 ## The boss: the walker
 

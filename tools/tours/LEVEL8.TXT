@@ -1,0 +1,103 @@
+; Level 8, the fortress: ticks keys aim-x aim-y (see src/tour.h)
+40  -    80   0
+; the approach: over the bunker wall with the machine gun, then fight from behind the blocks
+10  3R   80   0
+6   RJ   80 -20
+40  R    80   0
+150 AF   80   0
+60  RAF  80   0
+150 AF   80   0
+; on, hopping the blocks, to the moat, and down into it: out of sight of the wall walk
+6   RJ   80 -20
+30  RAF  80   0
+6   RJ   80 -20
+30  RAF  80   0
+6   RJ   80 -20
+30  RAF  80   0
+6   RJ   80 -20
+30  RAF  80   0
+60  R    80   0
+; out by the step, into the gate passage, and the gate shot down
+6   RJ   80 -20
+20  R    80   0
+6   RJ   80 -20
+20  R    80   0
+200 RF   80   0
+; through, and out into the courtyard: the two on the wall walk first, from right under it
+12  R    80   0
+200 AF  -60 -60
+; the courtyard: behind the low wall, ducking between bursts, then on past the barracks
+40  RAF  80   0
+50  D    80   0
+60  AF   80   0
+50  D    80   0
+60  AF   80   0
+6   RJ   80 -20
+60  RAF  80   0
+50  D    80   0
+60  AF   80   0
+150 RAF  80   0
+; on through the barracks to the fuel store, and up onto the firing step
+100 RAF  80   0
+50  D    80   0
+60  AF   80   0
+50  D    80   0
+80  AF   80 -20
+20  R    80   0
+6   RJ   80 -20
+70  R    80   0
+6   RJ   80 -40
+20  R    80 -40
+18  RJ   80 -40
+20  R    80   0
+200 AF   80   0
+; down to the keep's door, and through it
+60  R    80   0
+200 RF   80   0
+; the ground floor: the trooper in the open; the grunt behind the brick from out of sight
+; of the trooper at the far end (it would lob a grenade over the brick at you)
+150 AF   80   0
+30  RAF  80   0
+250 AF   80   0
+; the health, over the brick, and rockets for the trooper at the far end, from well back
+40  R    80   0
+6   RJ   80 -20
+40  -    80   0
+10  4    80   0
+150 AF   80   0
+10  3    80   0
+; over the two bricks, on under the landing, and back at it: onto it, its step, and up
+60  RAF  80   0
+6   RJ   80 -20
+60  R    80   0
+6   RJ   80 -20
+50  R    80   0
+30  -   -80   0
+30  L   -80   0
+18  LJ  -80 -60
+30  L   -80 -60
+6   LJ  -80 -60
+14  L   -80 -60
+18  LJ  -80 -60
+20  L   -80 -60
+; the first floor, going left: the trooper behind the brick, the grunt, the trooper behind
+; the other brick, and the plans
+200 AF  -80   0
+50  D   -80   0
+80  AF  -80   0
+50  D   -80   0
+80  AF  -80   0
+6   LJ  -80 -20
+60  LAF -80   0
+200 AF  -80   0
+6   LJ  -80 -20
+60  LAF -80   0
+; the hatch: back under it, shoot it out, then up through it on the jetpack, to the roof
+48  R    80   0
+30  -     2 -80
+80  F     2 -80
+6   J     2 -80
+4   -     2 -80
+50  J     2 -80
+30  L   -80   0
+300 AF  -80   0

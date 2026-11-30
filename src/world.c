@@ -50,6 +50,11 @@ const Material materials[M_COUNT] = {
         {0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF}},      /* a belt: its chevrons move */
     {"conveyor", '>', C_LBLUE,   C_WHITE,   30,  8, 12, MF_SOLID,
         {0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF}},
+    /* Reinforced concrete: nothing breaks it (no armour, like bedrock), and it spans as far
+     * as anything can, so it stands while anything joins it to the ground. Its hatching,
+     * as on a drawing: dots, and the little triangles of the stones in it. */
+    {"concrete", 'R', C_LBLUE,   C_WHITE,    0,  0, 200, MF_SOLID,
+        {0x08, 0x14, 0x00, 0x81, 0x00, 0x20, 0x50, 0x02}},
 };
 
 /* Cracks over a damaged tile: past a third gone, then past two thirds. */
@@ -790,7 +795,7 @@ int world_load(const char *path)
             world_w = len;
         for (x = 0; x < len; x++) {
             char ch = line[x];
-            if ((strchr("PgbT23456+=j", ch) != 0) && spawn_count < MAX_SPAWNS) {
+            if ((strchr("PgbtT23456+=j", ch) != 0) && spawn_count < MAX_SPAWNS) {
                 spawns[spawn_count].kind = ch;
                 spawns[spawn_count].tx = x;
                 spawns[spawn_count].ty = y;

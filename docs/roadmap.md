@@ -307,6 +307,7 @@ Ideas from 27 November 2026, not yet in order. Most take a convention of technic
     - thrown props that stay as platforms (the derrick's pipes);
     - structures that rotate as one body about a pivot. The span rule can only drop tiles straight down.
 
+- **Troopers, and the fortress.** *Done in 0.20.0-alpha.7:* a trooper (`t`) has a machine gun, a shield and grenades: in the open it keeps the shield up towards you between bursts, behind cover it ducks as grunts do, and when you go to ground it lobs a grenade at where it last saw you. Level 8, the fortress, is built for them: concrete (`R`) nothing breaks, low walls and crenellations for cover on both sides, and only the gates, a wooden barracks, canisters, brick, windows, a hatch and a steel shutter to break. Still to try: troopers that advance from cover to cover, and that duck a grenade's blast behind their shield.
 - **Revisions: REV A, REV B, REV C.** An enemy's tag reads "GRUNT REV A 30". Later revisions are better built: more hit points, faster or more accurate fire, better parts. A level can mix revisions as a difficulty curve, and the tag tells you what you're facing before you fight it. Needs: a revision on each enemy in the level file, and per-revision numbers in `kinds[]` (or a multiplier table).
 
 ### Moving

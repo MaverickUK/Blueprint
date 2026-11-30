@@ -2,6 +2,21 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.20.0-alpha.7] - 2026-11-30
+
+The trooper, and a fortress for it, on the `feature/fortress` branch.
+
+### Added
+
+- **The trooper** (`t` in a level): a machine gun, a shield and grenades. It holds its post rather than patrolling. In the open it keeps its shield up towards you between bursts of four, so you shoot when it lowers it, or get a grenade or a rocket round it; behind low cover it ducks and comes up to shoot, as grunts do, and doesn't waste shots on the wall. When you go to ground behind cover, it lobs a grenade over at where it last saw you (and now and then anyway), flown through first so it only throws one that will get there; its grenades do 40 against the player's 130, with a fuse long enough to move. Its numbers are a row in `kinds[]`, with new columns for bursts and grenades (design.md, "Bodies and dismemberment").
+- **Concrete** (`R`): nothing breaks it, and it spans as far as anything can, hatched with dots and the little triangles of its stones.
+- **Level 8, the fortress** (`tools/levelgen/level8.py`): an approach with low concrete blocks, a dry moat, a curtain wall with a gate and a crenellated wall walk, a courtyard with a wooden barracks, a fuel store whose cover is gas canisters and a firing step, and a keep of two storeys and a roof, with an armoury behind a steel shutter only a blast opens, and a hatch to the roof. Almost all of it is concrete; cover everywhere, for both sides. Three notes on the drawing; reach the keep's roof, or bring back the fortress plans. A tour plays it through to the last trooper (`tools/tours/LEVEL8.TXT`), and two scripted scenes show it (`fortress` 37, `trooper` 38).
+- `tools/check_levels.py` knows troopers and concrete; levels.md says how to build a wall over a passage so it stands (the gate is a tile shorter than its passage, so the wall is joined to nothing and fixed as built).
+
+### Changed
+
+- Every level, scene and tour before this plays exactly as it did: only troopers take the new random numbers.
+
 ## [0.20.0-alpha.6] - 2026-11-30
 
 ### Faster
