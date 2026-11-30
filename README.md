@@ -2,6 +2,8 @@
 
 A side-scrolling platform shooter for DOS, about physics. Recoil throws you about, walls blast open, buildings collapse when you cut what holds them up, wood burns and gas explodes. It's all drawn as an annotated blueprint in the EGA's 16 colours.
 
+<p align="center"><a href="https://www.youtube.com/watch?v=3McXPRz7_0E"><img src="https://img.youtube.com/vi/3McXPRz7_0E/hqdefault.jpg" alt="Watch Blueprint in action on YouTube" width="480"></a><br><a href="https://www.youtube.com/watch?v=3McXPRz7_0E">▶ Watch it in action on YouTube</a></p>
+
 | | |
 |---|---|
 | ![A rocket through the house's wall brings the house down](docs/img/rocket-after.png) | ![Gas from a canister, lit with the flamer](docs/img/gas-fire.png) |
