@@ -249,7 +249,10 @@ static void set_edges_around(int tx, int ty)
 
 /* Does material m bear loads? Solid, or a frame; but not glass: a window holds nothing up,
  * and nothing holds it up but its frame, so it never falls; it can only be broken. */
-#define BEARS(m) ((materials[m].flags & (MF_SOLID | MF_FRAME)) && !(materials[m].flags & MF_PANE))
+/* Whether material m bears load: solid or a frame, and not a pane of glass. A table, made
+ * by world_reset: the searches for support ask it of every tile they pass. */
+static unsigned char bears[M_COUNT];
+#define BEARS(m) (bears[m])
 
 /* How far round a break the structure is weakened, in tiles; and how much further than as
  * built the load can go round outside that. */
@@ -264,6 +267,30 @@ static unsigned char weak[MAX_MAP_H][MAX_MAP_W];       /* in the weak zone round
 static int any_damaged;
 static short queue_x[MAX_MAP_W * MAX_MAP_H], queue_y[MAX_MAP_W * MAX_MAP_H];
 static short next_x[MAX_MAP_W * MAX_MAP_H], next_y[MAX_MAP_W * MAX_MAP_H];
+
+/* Where the search for support starts: the bedrock and the anchors, in order along the rows,
+ * found by find_seeds when the level is reset. Neither appears later; an anchor can go. */
+static short seed_x[MAX_MAP_W * MAX_MAP_H], seed_y[MAX_MAP_W * MAX_MAP_H];
+static int seed_count;
+/* How many tiles bear load, and how many the last find_reach reached: when they're equal,
+ * nothing is out of reach, and check_support need not look for what is. */
+static int bearing_count, reached_count;
+/* A box round the weak zone (empty when x1 < x0): it only grows, until the level is reset. */
+static int weak_x0, weak_y0, weak_x1, weak_y1;
+
+static void find_seeds(void)
+{
+    int x, y;
+
+    seed_count = 0;
+    for (y = 0; y < world_h; y++)
+        for (x = 0; x < world_w; x++)
+            if (world[y][x].mat == M_BEDROCK || world[y][x].anchor) {
+                seed_x[seed_count] = (short)x;
+                seed_y[seed_count] = (short)y;
+                seed_count++;
+            }
+}
 
 /* How far tile (x, y) may reach: its span, or its reach as built if that was longer; and
  * DETOUR tiles further outside the weak zone. unlimited: as far as it likes anywhere (to find the
@@ -286,14 +313,18 @@ static void find_reach(int unlimited)
     int x, y, i, d, nx, ny, nd, n = 0, n_next, head;
 
     memset(reach, NO_REACH, sizeof reach);
-    for (y = 0; y < world_h; y++)
-        for (x = 0; x < world_w; x++)
-            if (world[y][x].mat == M_BEDROCK || world[y][x].anchor) {
-                reach[y][x] = 0;
-                queue_x[n] = (short)x;
-                queue_y[n] = (short)y;
-                n++;
-            }
+    reached_count = 0;
+    for (i = 0; i < seed_count; i++) {
+        x = seed_x[i];
+        y = seed_y[i];
+        if (world[y][x].mat == M_BEDROCK || world[y][x].anchor) {   /* an anchor can go */
+            reach[y][x] = 0;
+            reached_count++;
+            queue_x[n] = (short)x;
+            queue_y[n] = (short)y;
+            n++;
+        }
+    }
     for (d = 0; n > 0 && d < NO_REACH - 1; d++) {
         n_next = 0;
         for (head = 0; head < n; head++) {      /* n grows as free steps up are added */
@@ -311,6 +342,8 @@ static void find_reach(int unlimited)
                 nd = i == 0 ? d : d + 1;        /* resting on top is free, and needs no span */
                 if (nd >= reach[ny][nx] || (i != 0 && nd > allowed(nx, ny, unlimited)))
                     continue;
+                if (reach[ny][nx] == NO_REACH)
+                    reached_count++;
                 reach[ny][nx] = (unsigned char)nd;
                 if (nd == d) {
                     queue_x[n] = (short)nx;
@@ -335,11 +368,13 @@ static void as_built(void)
 {
     int x, y;
 
+    find_seeds();
     find_reach(1);
     for (y = 0; y < world_h; y++)
         for (x = 0; x < world_w; x++)
             if (BEARS(world[y][x].mat) && reach[y][x] == NO_REACH)
                 world[y][x].anchor = 1;
+    find_seeds();
     find_reach(1);
     memcpy(built, reach, sizeof built);
 }
@@ -406,22 +441,34 @@ static void start_creak(int x, int y)
 /* After tiles go: whatever is now out of reach of support starts to creak. */
 static void check_support(void)
 {
-    int x, y, changed;
+    int x, y, changed, x0, y0, x1, y1;
 
     memcpy(before, reach, sizeof before);
     world_version++;
     do {                        /* losing an allowance can lengthen other reaches: repeat */
         find_reach(0);
         changed = 0;
-        for (y = 0; y < world_h; y++)
-            for (x = 0; x < world_w; x++)
+        for (y = weak_y0; y <= weak_y1; y++)    /* only weak tiles: only in its box */
+            for (x = weak_x0; x <= weak_x1; x++)
                 if (weak[y][x] && over_span(x, y) && reach[y][x] != built[y][x]) {
                     lose_allowance(x, y);
                     changed = 1;
                 }
     } while (changed);
-    for (y = 0; y < world_h; y++)
-        for (x = 0; x < world_w; x++) {
+    /* What's out of reach creaks, wherever it is; what's reached the long way round is
+     * damaged, if it's weak. With everything reached, only the weak zone need be looked at. */
+    if (reached_count < bearing_count) {
+        x0 = y0 = 0;
+        x1 = world_w - 1;
+        y1 = world_h - 1;
+    } else {
+        x0 = weak_x0;
+        y0 = weak_y0;
+        x1 = weak_x1;
+        y1 = weak_y1;
+    }
+    for (y = y0; y <= y1; y++)
+        for (x = x0; x <= x1; x++) {
             if (!BEARS(world[y][x].mat))
                 continue;
             if (reach[y][x] == NO_REACH)
@@ -488,9 +535,23 @@ static void weaken(int tx, int ty)
 {
     int x, y;
 
-    for (y = MAX(0, ty - WEAK_RADIUS); y <= MIN(world_h - 1, ty + WEAK_RADIUS); y++)
-        for (x = MAX(0, tx - WEAK_RADIUS); x <= MIN(world_w - 1, tx + WEAK_RADIUS); x++)
+    int x0 = MAX(0, tx - WEAK_RADIUS), x1 = MIN(world_w - 1, tx + WEAK_RADIUS);
+    int y0 = MAX(0, ty - WEAK_RADIUS), y1 = MIN(world_h - 1, ty + WEAK_RADIUS);
+
+    for (y = y0; y <= y1; y++)
+        for (x = x0; x <= x1; x++)
             weak[y][x] = 1;
+    if (weak_x1 < weak_x0) {
+        weak_x0 = x0;
+        weak_y0 = y0;
+        weak_x1 = x1;
+        weak_y1 = y1;
+    } else {
+        weak_x0 = MIN(weak_x0, x0);
+        weak_y0 = MIN(weak_y0, y0);
+        weak_x1 = MAX(weak_x1, x1);
+        weak_y1 = MAX(weak_y1, y1);
+    }
 }
 
 /* Empties a tile, keeping everything that depends on it up to date. */
@@ -507,6 +568,7 @@ static void remove_tile(int tx, int ty)
     world_version++;
     if (!bore)
         return;                                 /* glass: the structure doesn't notice */
+    bearing_count--;
     structure_changed = 1;                      /* what stood on it is worked out again */
     if (door)
         return;                                 /* a doorway is made to be open: nothing's weakened */
@@ -763,12 +825,18 @@ void world_reset(void)
 {
     int x, y;
 
+    for (x = 0; x < M_COUNT; x++)
+        bears[x] = (unsigned char)((materials[x].flags & (MF_SOLID | MF_FRAME))
+                                   && !(materials[x].flags & MF_PANE));
     memcpy(world, original, sizeof world);
+    bearing_count = 0;
     belt_x0 = belt_y0 = 1;
     belt_x1 = belt_y1 = 0;
     for (y = 0; y < world_h; y++)
         for (x = 0; x < world_w; x++) {
             set_edges(x, y);
+            if (BEARS(world[y][x].mat))
+                bearing_count++;
             if (world[y][x].mat == M_BELT_LEFT || world[y][x].mat == M_BELT_RIGHT) {
                 if (belt_x1 < belt_x0) {
                     belt_x0 = belt_x1 = x;
@@ -784,6 +852,8 @@ void world_reset(void)
     world_version++;
     memset(damaged, 0, sizeof damaged);
     memset(weak, 0, sizeof weak);
+    weak_x0 = weak_y0 = 1;
+    weak_x1 = weak_y1 = 0;
     any_damaged = 0;
     act_x0 = 1;
     act_x1 = 0;

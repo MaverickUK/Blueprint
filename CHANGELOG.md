@@ -2,6 +2,12 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.20.0-alpha.4] - 2026-11-30
+
+### Faster
+
+- **The check for what's still held up, after something breaks,** is the biggest hitch the logic has: a search over the whole level, 40-55 ms on a 386. Leaner now, with the same results in the same order: whether a material bears load is a table; the bedrock and anchors it starts from are listed when the level's reset rather than found by a scan each time; the scan for tiles losing their allowance looks only in a box round the weak zone; and the scan for what's out of reach is skipped when everything was reached. In DOSBox-X at 386 speed, the worst frame of gas burning from 150 ms to 133 (its logic 69 to 55), the walker's from 125 to 117. Every tour plays out as before.
+
 ## [0.20.0-alpha.3] - 2026-11-30
 
 ### Faster
