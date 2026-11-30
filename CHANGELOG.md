@@ -7,7 +7,7 @@ All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep
 ### Changed
 
 - **The shield faces the way you aim,** not the way you face: a plate square to the aim, swinging round your shoulder from ahead of you to over your head or under your feet. Held up, it keeps a collapsing roof off you: a falling block shatters on it and takes half its damage from the shield's strength, not you. A blast is the shield's when it's beyond the plate's line.
-- **The grenade jump:** a blast taken on the shield pushes you 1.5 times as hard as it would have (the plate catches it like a sail), so with the shield under you over a grenade, you go up about twice as high as a jump, for some of the shield and none of your health. A new scripted scene, `shield-jump` (36), shows it.
+- **The grenade jump:** a blast taken on the shield pushes you 1.5 times as hard as it would have (the plate catches it like a sail), so with the shield under you over a grenade, you go up about twice as high as a jump, for some of the shield and none of your health. A new scripted scene, `shield-jump` (35), shows it.
 - Bullets and flames on the shield push you as before: half across, a quarter up or down.
 - Level 1's note 17 says so; level 3's tour ducks behind its shield, to play out as it did.
 

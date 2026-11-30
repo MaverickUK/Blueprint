@@ -1,0 +1,103 @@
+# Builds Blueprint on every push and pull request, and publishes a release for a version tag.
+#
+#   push / pull request   the DOS build (Open Watcom), the host build (gcc) and every demo
+#                         scene run on the host as a test; the zip and the screenshots are
+#                         kept as the run's artifacts
+#   tag vX.Y.Z            the same, then a GitHub release with the zip, its notes taken from
+#                         that version's section of CHANGELOG.md (a tag with a "-", such as
+#                         v0.20.0-alpha.1, is published as a pre-release)
+
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write        # to create the release
+
+env:
+  # Pinned: the build the game is developed with. To move on, change it here and in
+  # docs/building.md (a tag from https://github.com/open-watcom/open-watcom-v2/releases).
+  WATCOM_BUILD: 2026-11-01-Build
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Open Watcom
+        id: watcom
+        uses: actions/cache@v4
+        with:
+          path: ~/opt/openwatcom
+          key: openwatcom-${{ env.WATCOM_BUILD }}
+
+      - name: Download Open Watcom
+        if: steps.watcom.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/opt/openwatcom
+          curl -fsSL "https://github.com/open-watcom/open-watcom-v2/releases/download/$WATCOM_BUILD/ow-snapshot.tar.xz" \
+            | tar -xJ -C ~/opt/openwatcom
+
+      - name: Version
+        id: version
+        run: |
+          version=$(sed -n 's/^#define BLUEPRINT_VERSION "\(.*\)"/\1/p' src/version.h)
+          [ -n "$version" ] || { echo "no version in src/version.h" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME doesn't match src/version.h ($version)"
+            exit 1
+          fi
+
+      - name: Build for DOS
+        run: make
+
+      - name: Build for the host, and run every demo scene
+        run: |
+          make host
+          make shots
+
+      - name: Package
+        run: |
+          dir=build/package/BLUEPRT
+          mkdir -p "$dir"
+          cp build/BLUEPRT.EXE levels/*.TXT data/SOUNDS.DAT "$dir/"
+          (cd build/package && zip -qr "../blueprint-${{ steps.version.outputs.version }}-dos.zip" BLUEPRT)
+          unzip -l "build/blueprint-${{ steps.version.outputs.version }}-dos.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blueprint-${{ steps.version.outputs.version }}-dos
+          path: build/package
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: build/shots
+
+      - name: Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          {
+            echo 'Unzip, and run `BLUEPRT` in the folder, in [DOSBox-X](https://dosbox-x.com) or on a real PC with a 386 or better and an EGA or VGA card.'
+            echo
+            awk -v v="## [$VERSION]" 'index($0, v) == 1 {on = 1; next} /^## \[/ {on = 0} on' CHANGELOG.md
+            echo
+            echo "All the details: [CHANGELOG.md](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/CHANGELOG.md)."
+          } > build/notes.md
+          prerelease=; case "$VERSION" in *-*) prerelease=--prerelease;; esac
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "build/blueprint-$VERSION-dos.zip" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "build/blueprint-$VERSION-dos.zip" \
+              --title "Blueprint $VERSION" --notes-file build/notes.md $prerelease
+          fi

@@ -20,6 +20,16 @@ It's a 32-bit protected-mode program: Open Watcom C, running under the DOS/32A e
 
 Copy `BLUEPRT.EXE`, `SOUNDS.DAT` and the `LEVEL*.TXT` files to one directory and run `BLUEPRT`. The DOS/32A extender is bound into the EXE, so nothing else is needed. It needs an EGA or VGA card, and a mouse driver for aiming; without one, you aim straight ahead. For a Sound Blaster (2.0 or later), DOS's `BLASTER` setting has to say where it is, as its install sets it: `SET BLASTER=A220 I5 D1`. Each [release](https://github.com/MaverickUK/Blueprint/releases) has these files zipped, ready to run.
 
+## Releases
+
+GitHub Actions ([`.github/workflows/build.yml`](../.github/workflows/build.yml)) builds every push and pull request on Linux, with the same Open Watcom build pinned (2026-11-01), runs every demo scene on the host build as a test, and keeps the zip and the screenshots with the run. To publish a version, push its tag:
+
+```sh
+git tag -a v0.20.0 -m "Blueprint 0.20.0" && git push origin v0.20.0
+```
+
+The tag has to match `src/version.h`. The release gets the zip, and its notes from that version's section of `CHANGELOG.md`; a version with a `-` (`0.20.0-alpha.1`) is a pre-release. Edit the notes on GitHub afterwards if they want a shorter summary.
+
 ## Tools
 
 | | |
