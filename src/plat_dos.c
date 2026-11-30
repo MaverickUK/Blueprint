@@ -56,6 +56,11 @@ static unsigned long pairs[0x1000]; /* see make_pairs */
 /* planes.asm: fb to the four planes, using pairs. Its registers, spelled out: */
 void to_planes(const unsigned char *fb, unsigned char *planes, const unsigned long *pairs, int n);
 #pragma aux to_planes "*" parm [esi] [edi] [ebx] [ecx] modify [eax ecx edx esi edi]
+/* And for each screen cell, from its flag (0 no, 1 if it differs from old, 2 yes), whether
+ * to send it, into out. */
+void compare_cells(const unsigned char *fb, const unsigned char *old, const unsigned char *flags,
+                   unsigned char *out);
+#pragma aux compare_cells "*" parm [esi] [edi] [ebx] [edx] modify [eax ebx ecx edx esi edi]
 
 /* Pages: three if the EGA has the memory (128 KB or more), else two. We draw into
  * back_page; the others are on the screen, or waiting to be.
@@ -245,20 +250,11 @@ static void wait_retrace_start(void)
  * Cells are screen cells. With the panning at p, a screen cell's 8 pixels are in two
  * bytes of video memory (p of them in the second), so both are sent. */
 static unsigned char sending[CELLS];
+static unsigned char flags[CELLS];          /* for compare_cells: 0 no, 1 compare, 2 yes */
 static struct { short line, byte, count; } runs[SCREEN_H * (WIDE / 2 + 1)];
 static int run_count;
 
-/* 1 if the 8 x 8 squares at a and b (their top left) differ: two 32-bit words a row, a row
- * SCREEN_W bytes on. b needn't be on a 4-byte boundary: the x86 doesn't mind. Written out
- * in full, with no loop or call: it's done for hundreds of cells a frame. */
-#define ROW_DIFFERS(a, b, n) \
-    (((const unsigned int *)(a))[(n) * (SCREEN_W / 4)] != ((const unsigned int *)(b))[(n) * (SCREEN_W / 4)] \
-     || ((const unsigned int *)(a))[(n) * (SCREEN_W / 4) + 1] != ((const unsigned int *)(b))[(n) * (SCREEN_W / 4) + 1])
-#define CELL_DIFFERS(a, b) \
-    (ROW_DIFFERS(a, b, 0) || ROW_DIFFERS(a, b, 1) || ROW_DIFFERS(a, b, 2) || ROW_DIFFERS(a, b, 3) \
-     || ROW_DIFFERS(a, b, 4) || ROW_DIFFERS(a, b, 5) || ROW_DIFFERS(a, b, 6) || ROW_DIFFERS(a, b, 7))
-
-/* Marks in sending the cells under the rectangle (x, y, w, h), screen pixels, clipped. */
+/* Flags the cells under the rectangle (x, y, w, h), screen pixels, clipped, to compare. */
 static void send_rect(int x, int y, int w, int h)
 {
     int cx0, cy0, cx1, cy1, cy;
@@ -274,7 +270,7 @@ static void send_rect(int x, int y, int w, int h)
     cy0 = y >> 3;
     cy1 = (y + h - 1) >> 3;
     for (cy = cy0; cy <= cy1; cy++)
-        memset(sending + cy * CELLS_X + cx0, 1, cx1 - cx0 + 1);
+        memset(flags + cy * CELLS_X + cx0, 1, cx1 - cx0 + 1);
 }
 
 static void add_run(int line, int byte, int count)
@@ -327,7 +323,9 @@ static void find_runs(const unsigned char *fb, unsigned *origin, int *pan)
     Page *pg = &page_info[back_page];
     int x = screen_frame_of(fb), k = pg->frame, camx, camy, dx, dy, dbyte, i, cx, cy;
     const ScreenFrame *now, *old;
-    const unsigned char *a, *b;
+    const unsigned int *d, *e, *f;
+    unsigned int *g;
+    unsigned char col_in[CELLS_X], row_in[CELLS_Y];
     long o;
 
     run_count = 0;
@@ -354,15 +352,14 @@ static void find_runs(const unsigned char *fb, unsigned *origin, int *pan)
         return;
     }
     *origin = pg->origin = (unsigned)o;
-    memset(sending, 0, CELLS);
     if (dx == 0 && dy == 0) {                   /* still: compare the cells that may differ */
-        for (cy = 0, i = 0; cy < CELLS_Y; cy++) {   /* no divides: 43 clocks each on a 386 */
-            a = fb + cy * CELL * SCREEN_W;
-            b = old->fb + cy * CELL * SCREEN_W;
-            for (cx = 0; cx < CELLS_X; cx++, i++, a += CELL, b += CELL)
-                sending[i] = (unsigned char)((now->drawn[i] | old->drawn[i] | old->owed[i])
-                                             && CELL_DIFFERS(a, b));
-        }
+        d = (const unsigned int *)now->drawn;   /* four cells at a time */
+        e = (const unsigned int *)old->drawn;
+        f = (const unsigned int *)old->owed;
+        g = (unsigned int *)flags;
+        for (i = 0; i < CELLS / 4; i++)
+            g[i] = d[i] | e[i] | f[i];
+        compare_cells(fb, old->fb, flags, sending);
         runs_from_cells(*pan, 0, 0);
         return;
     }
@@ -373,21 +370,22 @@ static void find_runs(const unsigned char *fb, unsigned *origin, int *pan)
      * moved sideways, and the new lines, if it moved up or down. A byte b of the page was
      * wholly on the screen before if it's now b + dbyte of 1 to 39 there: so on the left,
      * bytes 0 to -dbyte are sent, and on the right, 40 - dbyte to 40. */
-    for (i = 0; i < CELLS; i++)
-        sending[i] = now->drawn[i];
+    memcpy(flags, now->drawn, CELLS);
     for (cy = 0, i = 0; cy < CELLS_Y; cy++)
         for (cx = 0; cx < CELLS_X; cx++, i++)
             if (old->drawn[i] || old->owed[i])
                 send_rect(cx * CELL - dx, cy * CELL - dy, CELL, CELL);
+    /* A cell can only be compared if where it was is wholly on the old screen; else it's
+     * sent. */
+    for (cx = 0; cx < CELLS_X; cx++)
+        col_in[cx] = (unsigned char)(cx * CELL + dx >= 0 && cx * CELL + dx <= SCREEN_W - CELL);
+    for (cy = 0; cy < CELLS_Y; cy++)
+        row_in[cy] = (unsigned char)(cy * CELL + dy >= 0 && cy * CELL + dy <= SCREEN_H - CELL);
     for (cy = 0, i = 0; cy < CELLS_Y; cy++)
-        for (cx = 0; cx < CELLS_X; cx++, i++) {
-            int ox = cx * CELL + dx, oy = cy * CELL + dy;   /* where it was, on the old screen */
-
-            if (sending[i] && ox >= 0 && oy >= 0 && ox <= SCREEN_W - CELL && oy <= SCREEN_H - CELL
-                    && !CELL_DIFFERS(fb + cy * CELL * SCREEN_W + cx * CELL,
-                                     old->fb + oy * SCREEN_W + ox))
-                sending[i] = 0;
-        }
+        for (cx = 0; cx < CELLS_X; cx++, i++)
+            if (flags[i] && !(row_in[cy] && col_in[cx]))
+                flags[i] = 2;
+    compare_cells(fb, old->fb + dy * SCREEN_W + dx, flags, sending);
     /* The edge bytes, as the cells that cover them: cell c is in bytes c and c + 1. */
     if (dx != 0)
         for (cy = 0; cy < CELLS_Y; cy++) {

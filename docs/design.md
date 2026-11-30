@@ -309,7 +309,9 @@ Each frame is drawn into `gfx_fb`, 320x200 at a byte a pixel. Each material at e
 **The sheet.** Most of a frame is the same every time: the paper and its grid, the back walls, the room labels, the background drawings that don't move, and the tiles. So as a level starts, all of that is drawn once for the whole level into the *sheet* ([sheet.c](../src/sheet.c)), a picture the size of the level at a byte a pixel (up to 640 KB, which the flat 32-bit memory makes easy). A frame starts as a copy of the 320x200 window of it the camera sees: 200 `memcpy`s of a row, instead of thousands of small drawings (or, with the camera still, only the cells drawn over last time: below). Then, over that:
 - the moving background: clouds, birds, the flare's flame (`props_draw(..., PROPS_MOVING)`), with the tiles in front of them copied back from the sheet (`sheet_restore`), so a cloud passes behind a building;
 - what changes on the tiles (`world_draw_overlay`): creaking tiles shaking, belt chevrons, fire, gas;
-- furniture, then gas, gibs, bodies, projectiles, particles, flashes, the annotations, the crosshair, the HUD, as before.
+- furniture's fire, then gas, gibs, bodies, projectiles, particles, flashes, the annotations, the crosshair, the HUD, as before.
+
+Furniture itself is in the sheet too, drawn over the tiles, as it looks now: when a piece breaks, or gets badly damaged and is drawn fainter, its tiles are marked and the sheet drawn again there (`look_changed` in prop.c). So fire, gas and a creaking tile now draw over furniture, where before furniture drew over them.
 
 When a tile's look changes (it breaks, cracks further, or a neighbour goes, changing its outline), world.c calls `sheet_mark` on it and its four neighbours. Before the next frame, `sheet_refresh` redraws each screenful of the level that has marks in it, and copies back only the marked 8x8 cells. If there isn't the memory for a sheet, or the camera is shaken off the level's edge, the static layer is drawn directly, as it used to be every frame.
 
@@ -324,7 +326,7 @@ The loop is the hottest code in the game, so it's written by hand in [planes.asm
 - **Cells.** The screen is 40 x 25 cells of 8 x 8 pixels; a cell is one byte wide in each plane. Every drawing call in gfx.c marks the cells it draws on, so nothing that draws has to remember to. (Small rectangles and tiles mark their four corners, text its whole string, lines each pixel's cell.) The few places that write to the frame without gfx (the walker's cached parts list) mark by hand.
 - **Four frame buffers, in turn.** With three pages (or two), the buffer a page last showed is never the one being drawn, so it's still there to compare with. Each buffer keeps its books: the cells drawn on when it was drawn (*drawn*), the cells whose sheet changed since (*owed*: a tile broke), and the camera it was drawn from.
 - **A frame begins as its buffer's last frame.** With the camera where it was then, only the cells drawn on then, and owed, are copied back from the sheet (`sheet_draw_cells`), instead of all 64,000 bytes. The sheet's own redrawing goes into a scratch screen, not the frame.
-- **Only some cells can differ** from what the page shows: those drawn on in this frame or in the page's last one, or owed by it. `plat_present` compares just those with the page's last frame, two 32-bit words a row, and converts and sends only the cells that differ. Marking alone would send too much: the HUD, the labels and the dimension lines are drawn again every frame in the same place, and come out the same. Comparing alone reads the whole frame twice.
+- **Only some cells can differ** from what the page shows: those drawn on in this frame or in the page's last one, or owed by it. `plat_present` compares just those with the page's last frame, two 32-bit words a row (`compare_cells` in [planes.asm](../src/planes.asm): 16 compares a cell written out, where Watcom's C ran out of registers and reloaded its loop from the stack), and converts and sends only the cells that differ. Marking alone would send too much: the HUD, the labels and the dimension lines are drawn again every frame in the same place, and come out the same. Comparing alone reads the whole frame twice.
 - **Runs:** neighbouring cells along a row are converted with one call a line, and a run of whole rows with one call.
 - **When the camera has moved**, the sheet is still copied whole into the frame, but on an EGA with 256 KB (or any VGA) only part of the frame is sent: below.
 
@@ -389,7 +391,19 @@ In DOSBox-X at 386DX-33 speed, level 1's start takes 33 ms: logic 2, sheet 3.8, 
 | 86Box, 386DX-33 (ASUS ISA-386C), IBM EGA | 34 ms: drawing 16, to the screen 16 | 71 ms: to the screen 52 |
 | a real 386 | 139 ms: drawing 60, to the screen 75 | |
 
-86Box charges the EGA on the ISA bus for its writes, so sending a whole frame costs half as much again as DOSBox says. The real 386 is about four times slower than 86Box's DX-33 at drawing too, which touches no hardware, so it's a slower 386 than that.
+86Box charges the EGA on the ISA bus for its writes, so sending a whole frame costs half as much again as DOSBox says. The real 386 is about four times slower than 86Box's DX-33 at drawing too, which touches no hardware, so it's a slower 386 than that. (A later run on the same machine took half the time, 75 ms a frame at level 1's door; the first is unexplained.)
+
+**On the real 386, 0.18.0-alpha.3** (cells, hardware scrolling, the HUD kept), against 0.17.3 on the same machine, ms a frame:
+
+| | 0.17.3 | alpha.3 |
+|---|---|---|
+| the door | 75.1 | 73.7 |
+| the office | 73.2 | 79.4 |
+| the walker | 101.6 | 110.6 |
+| gas burning | 130.2 | 143.6 |
+| the jetpack climb, camera moving | 101.8 (`/NOSCROLL`) | 80.3 |
+
+Moving, converting and sending fell from 42 ms to 12; choosing the cells cost 15–18 ms, against the old comparison's 12, so still scenes were no faster. On that machine the biggest part of a frame was *world* (fire, gas, furniture: 15–19 ms with furniture about), which is why furniture went into the sheet in alpha.4, and the cells' comparison into assembler.
 
 **The bench's cameras are mostly still,** and a still camera is where the strips save most. To see the other case, a build that sent every frame as if the camera had moved drew 17–18 frames a second on a 386DX-33 (55 ms a frame, against about 33 ms still), 14 with the walker. Scrolling is now the slow case, and what [2 in the roadmap](roadmap.md#2-redrawing-only-what-changed) is for. `BLUEPRT /BENCH=n` times one scripted scene.
 

@@ -299,6 +299,26 @@ void props_reset(void)
 
 /* ---- Breaking ---- */
 
+/* Its look has changed: the sheet is drawn again where it stands (prop.h). */
+static void look_changed(const Prop *p)
+{
+    int tx, ty;
+
+    for (ty = p->y0 >> 3; ty <= p->y1 >> 3; ty++)
+        for (tx = p->x0 >> 3; tx <= p->x1 >> 3; tx++)
+            sheet_mark(tx, ty);
+}
+
+/* Takes dmg off it; if that leaves a third or less, it's drawn fainter from now on. */
+static void lose_hp(Prop *p, int dmg)
+{
+    int faint = p->hp * 3 <= prop_kinds[p->kind].hp;
+
+    p->hp -= dmg;
+    if ((p->hp * 3 <= prop_kinds[p->kind].hp) != faint)
+        look_changed(p);
+}
+
 /* It falls to pieces: each stroke of its drawing (a box's four sides) flies off as a gib,
  * the way the hit was going (ivx, ivy), with chips and dust. */
 static void break_prop(int n, int ivx, int ivy)
@@ -334,6 +354,7 @@ static void break_prop(int n, int ivx, int ivy)
     particle_spawn(P_SMOKE, FIX(p->x), FIX((p->y0 + p->y1) / 2), rnd_pm(64), -rnd(64), 40, 0);
     p->alive = 0;
     mark_cells(n, 0);
+    look_changed(p);
 }
 
 int prop_at(int px, int py)
@@ -356,7 +377,7 @@ void prop_damage(int n, int dmg, int ivx, int ivy)
 
     if (!p->alive)
         return;
-    p->hp -= dmg;
+    lose_hp(p, dmg);
     particle_spawn(P_DEBRIS, FIX(p->x), FIX((p->y0 + p->y1) / 2), -ivx / 6 + rnd_pm(200),
                    -rnd(300), 60 + rnd(40), prop_kinds[p->kind].ink);
     if (p->hp <= 0)
@@ -398,7 +419,7 @@ void props_blast(int x, int y, int radius, int damage)
         d = normalise(dx, dy, &ux, &uy);
         if (d >= reach)
             continue;
-        p->hp -= damage * (reach - d) / reach;
+        lose_hp(p, damage * (reach - d) / reach);
         if (prop_kinds[p->kind].burns && rnd(2) == 0)
             p->burn = MAX(p->burn, 2 * TICK_HZ);
         if (p->hp <= 0)
@@ -456,8 +477,11 @@ void props_update(void)
                 particle_spawn(P_FIRE, FIX(p->x0 + rnd(p->x1 - p->x0 + 1)),
                                FIX(p->y0 + rnd(p->y1 - p->y0 + 1)), rnd_pm(48), -rnd(128),
                                10 + rnd(10), 0);
-            if (p->burn % 10 == 0 && --p->hp <= 0)
-                break_prop(i, 0, 0);
+            if (p->burn % 10 == 0) {
+                lose_hp(p, 1);
+                if (p->hp <= 0)
+                    break_prop(i, 0, 0);
+            }
         }
     }
 }
@@ -574,7 +598,8 @@ static void draw_captions(int camx, int camy)
 
 void props_draw(int camx, int camy, int which, int frame)
 {
-    int i, sx, sy, c, k, a, wrap, front = which == PROPS_FRONT, moving;
+    int i, sx, sy, c, k, a, wrap, moving;
+    int front = which == PROPS_FRONT || which == PROPS_FURNITURE;
     const Prop *p;
     const PropKind *kd;
 
@@ -636,10 +661,11 @@ void props_draw(int camx, int camy, int which, int frame)
             continue;
         if (front && p->hp * 3 <= kd->hp)
             c = C_LCYAN;                        /* badly damaged: fainter */
-        draw_shape(kd->shape, sx, sy, c);
+        if (which != PROPS_FRONT)               /* the furniture itself is in the sheet */
+            draw_shape(kd->shape, sx, sy, c);
         if (which == PROPS_MOVING)              /* a perched bird: behind the roof's edge */
             sheet_restore(p->x0, p->y0, p->x1, p->y1, camx, camy);
-        if (p->burn > 0)
+        if (which == PROPS_FRONT && p->burn > 0)
             gfx_pixel(p->x0 - camx + vrnd(p->x1 - p->x0 + 1), p->y0 - camy + vrnd(p->y1 - p->y0 + 1),
                       (frame & 1) ? C_YELLOW : C_LRED);
     }

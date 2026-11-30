@@ -53,5 +53,96 @@ next:
         ret
 to_planes endp
 
+; compare_cells(fb in esi, old in edi, flags in ebx, out in edx): for each of the screen's
+; 40 x 25 cells of 8 x 8 pixels, from its flag: 0, out is 0; 2, out is 1; 1, out is 1 if
+; the cell differs between fb and old, else 0. old is the old frame where the same part of
+; the world was, so it may be offset from fb (the camera moved); a flag of 1 is only given
+; where that's inside the old frame. Each cell is 16 compares written out, no loop: a mov
+; and a cmp of 32 bits, about 13 clocks a word on a 386. Watcom's C for it ran out of
+; registers. Changes eax, ebx, ecx, edx, esi, edi.
+        public  compare_cells
+
+compare_cells proc near
+        push    ebp
+        mov     ebp, 25                 ; rows of cells
+cells_row:
+        push    esi
+        push    edi
+        mov     ecx, 40                 ; cells along a row
+cells_next:
+        mov     al, [ebx]
+        cmp     al, 1
+        jb      same                    ; 0: not to be sent
+        ja      differs                 ; 2: sent, whatever it holds
+        mov     eax, [esi]
+        cmp     eax, [edi]
+        jne     differs
+        mov     eax, [esi+4]
+        cmp     eax, [edi+4]
+        jne     differs
+        mov     eax, [esi+320]
+        cmp     eax, [edi+320]
+        jne     differs
+        mov     eax, [esi+324]
+        cmp     eax, [edi+324]
+        jne     differs
+        mov     eax, [esi+640]
+        cmp     eax, [edi+640]
+        jne     differs
+        mov     eax, [esi+644]
+        cmp     eax, [edi+644]
+        jne     differs
+        mov     eax, [esi+960]
+        cmp     eax, [edi+960]
+        jne     differs
+        mov     eax, [esi+964]
+        cmp     eax, [edi+964]
+        jne     differs
+        mov     eax, [esi+1280]
+        cmp     eax, [edi+1280]
+        jne     differs
+        mov     eax, [esi+1284]
+        cmp     eax, [edi+1284]
+        jne     differs
+        mov     eax, [esi+1600]
+        cmp     eax, [edi+1600]
+        jne     differs
+        mov     eax, [esi+1604]
+        cmp     eax, [edi+1604]
+        jne     differs
+        mov     eax, [esi+1920]
+        cmp     eax, [edi+1920]
+        jne     differs
+        mov     eax, [esi+1924]
+        cmp     eax, [edi+1924]
+        jne     differs
+        mov     eax, [esi+2240]
+        cmp     eax, [edi+2240]
+        jne     differs
+        mov     eax, [esi+2244]
+        cmp     eax, [edi+2244]
+        jne     differs
+same:
+        mov     byte ptr [edx], 0
+        jmp     cells_step
+differs:
+        mov     byte ptr [edx], 1
+cells_step:
+        add     esi, 8
+        add     edi, 8
+        inc     ebx
+        inc     edx
+        dec     ecx
+        jnz     cells_next
+        pop     edi
+        pop     esi
+        add     esi, 2560               ; 8 lines of 320 on
+        add     edi, 2560
+        dec     ebp
+        jnz     cells_row
+        pop     ebp
+        ret
+compare_cells endp
+
 
         end

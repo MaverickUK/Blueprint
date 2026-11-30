@@ -31,6 +31,7 @@ static void draw_static(int camx, int camy)
     world_draw_paper(camx, camy);
     props_draw(camx, camy, PROPS_STATIC, 0);
     world_draw_tiles(camx, camy);
+    props_draw(camx, camy, PROPS_FURNITURE, 0);
     screen_marking(1);
 }
 

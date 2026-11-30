@@ -2,6 +2,18 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.18.0-alpha.4] - 2026-11-30
+
+### Changed
+
+- **Furniture is in the sheet.** It was drawn every frame; now it's drawn into the level's unchanging layer, over the tiles, as it looks now, and only its fire is drawn each frame. When a piece breaks, or gets badly damaged and fainter, its tiles are marked and the sheet drawn again there. Fire, gas and creaking tiles now draw over furniture rather than under it; no scene shows the difference.
+- **The cells are compared in assembler** (`compare_cells` in `planes.asm`): 16 compares a cell written out, for all 1,000 cells in one call, each flagged not to send, to compare, or to send. Watcom's C ran out of registers and reloaded its loop from the stack.
+
+### Measured
+
+- On the real 386, alpha.3 against 0.17.3: the jetpack climb, camera moving, 101.8 ms a frame to 80.3 (scrolling off and on); still scenes from 2% faster to 10% slower, choosing the cells costing 15-18 ms against the old comparison's 12. Now in design.md, Speed.
+- DOSBox-X, 386DX-33, alpha.3 to alpha.4: the office 40.7 ms a frame to 33.3, the jumbo's cabin 37.1 to 33.2, the rig 40.3 to 35.4, level 1's start 33.6 to 32.0.
+
 ## [0.18.0-alpha.3] - 2026-11-29
 
 ### Changed
