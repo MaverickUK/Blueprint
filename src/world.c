@@ -274,27 +274,44 @@ static int any_damaged;
 static short queue_x[MAX_MAP_W * MAX_MAP_H], queue_y[MAX_MAP_W * MAX_MAP_H];
 static short next_x[MAX_MAP_W * MAX_MAP_H], next_y[MAX_MAP_W * MAX_MAP_H];
 
-/* Where the search for support starts: the bedrock and the anchors, in order along the rows,
- * found by find_seeds when the level is reset. Neither appears later; an anchor can go. */
-static short seed_x[MAX_MAP_W * MAX_MAP_H], seed_y[MAX_MAP_W * MAX_MAP_H];
-static int seed_count;
+/* All surviving bedrock and anchors start at reach zero. Only seeds next to a
+ * non-seed bearing tile can extend the search. Removing tiles can close such
+ * a path; it never creates a new one. find_seeds rebuilds both at level reset. */
+static unsigned char seed_reach[MAX_MAP_H][MAX_MAP_W];
+static short frontier_x[MAX_MAP_W * MAX_MAP_H], frontier_y[MAX_MAP_W * MAX_MAP_H];
+static int seed_count, frontier_count;
 /* How many tiles bear load, and how many the last find_reach reached: when they're equal,
  * nothing is out of reach, and check_support need not look for what is. */
 static int bearing_count, reached_count;
 /* A box round the weak zone (empty when x1 < x0): it only grows, until the level is reset. */
 static int weak_x0, weak_y0, weak_x1, weak_y1;
 
+static int extends_seed(int x, int y)
+{
+    return seed_reach[y][x] != 0 && BEARS(world[y][x].mat);
+}
+
 static void find_seeds(void)
 {
     int x, y;
 
-    seed_count = 0;
+    seed_count = frontier_count = 0;
+    memset(seed_reach, NO_REACH, sizeof seed_reach);
     for (y = 0; y < world_h; y++)
         for (x = 0; x < world_w; x++)
             if (world[y][x].mat == M_BEDROCK || world[y][x].anchor) {
-                seed_x[seed_count] = (short)x;
-                seed_y[seed_count] = (short)y;
+                seed_reach[y][x] = 0;
                 seed_count++;
+            }
+    for (y = 0; y < world_h; y++)
+        for (x = 0; x < world_w; x++)
+            if (seed_reach[y][x] == 0 &&
+                    ((y > 0 && extends_seed(x, y - 1)) ||
+                     (x + 1 < world_w && extends_seed(x + 1, y)) ||
+                     (x > 0 && extends_seed(x - 1, y)) ||
+                     (y + 1 < world_h && extends_seed(x, y + 1)))) {
+                frontier_x[frontier_count] = (short)x;
+                frontier_y[frontier_count++] = (short)y;
             }
 }
 
@@ -318,14 +335,12 @@ static void find_reach(int unlimited)
     static const int dx[4] = {0, 1, -1, 0}, dy[4] = {-1, 0, 0, 1};    /* up first: free */
     int x, y, i, d, nx, ny, nd, n = 0, n_next, head;
 
-    memset(reach, NO_REACH, sizeof reach);
-    reached_count = 0;
-    for (i = 0; i < seed_count; i++) {
-        x = seed_x[i];
-        y = seed_y[i];
-        if (world[y][x].mat == M_BEDROCK || world[y][x].anchor) {   /* an anchor can go */
-            reach[y][x] = 0;
-            reached_count++;
+    memcpy(reach, seed_reach, sizeof reach);
+    reached_count = seed_count;
+    for (i = 0; i < frontier_count; i++) {
+        x = frontier_x[i];
+        y = frontier_y[i];
+        if (reach[y][x] == 0) {
             queue_x[n] = (short)x;
             queue_y[n] = (short)y;
             n++;
@@ -566,6 +581,10 @@ static void remove_tile(int tx, int ty)
     Cell *c = &world[ty][tx];
     int bore = BEARS(c->mat), door = (materials[c->mat].flags & MF_DOOR) != 0;
 
+    if (seed_reach[ty][tx] == 0) {
+        seed_reach[ty][tx] = NO_REACH;
+        seed_count--;
+    }
     c->mat = M_EMPTY;
     c->hp = 0;
     c->creaking = 0;
@@ -1223,7 +1242,7 @@ static int burn_air(int tx, int ty, Cell *c, int blasts_left)
     Cell *n;
 
     if (c->gas >= GAS_BLAST && blasts_left > 0) {
-        fx_explode(FIX(tx * TILE + 4), FIX(ty * TILE + 4), 14, 30, FIX(3), 6);
+        fx_gas_explode(tx, ty);
         sound_play(SND_GAS, tx * TILE + 4, ty * TILE + 4);
         bodies_in_blast(tx * TILE, ty * TILE, TILE, GAS_KILL);     /* in it: no surviving that */
         blew = 1;
