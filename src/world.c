@@ -252,7 +252,7 @@ static void set_edges_around(int tx, int ty)
  * over their span lose that allowance. Cut a long bridge and the middle falls, not just
  * the cut.
  *
- * When a tile is removed, every reach is worked out again from the bedrock and anchors;
+ * When a tile is removed, the distances that depended on it are worked out again;
  * tiles too far from support creak for a moment, then fall as blocks that crush what they
  * land on and shatter.
  *
@@ -301,8 +301,7 @@ static short next_x[MAX_MAP_W * MAX_MAP_H], next_y[MAX_MAP_W * MAX_MAP_H];
 static unsigned char seed_reach[MAX_MAP_H][MAX_MAP_W];
 static short frontier_x[MAX_MAP_W * MAX_MAP_H], frontier_y[MAX_MAP_W * MAX_MAP_H];
 static int seed_count, frontier_count;
-/* How many tiles bear load, and how many the last find_reach reached: when they're equal,
- * nothing is out of reach, and check_support need not look for what is. */
+/* Number of load-bearing tiles, and the subset with a finite support distance. */
 static int bearing_count, reached_count;
 /* A box round the weak zone (empty when x1 < x0): it only grows, until the level is reset. */
 static int weak_x0, weak_y0, weak_x1, weak_y1;
@@ -404,6 +403,115 @@ static void find_reach(int unlimited)
     }
 }
 
+/* Between resets a bearing tile can disappear and its permitted span can shrink.
+ * Reach can only increase. Revisit a neighbour only if its old distance could
+ * have come through the changed tile. Equal-cost routes are checked again here. */
+static unsigned char pending[MAX_MAP_H][MAX_MAP_W];
+/* queue_x/y hold the repair stack until a full search takes them over. */
+static int repair_count;
+
+/* Only tiles whose reach changed need the final creak/damage check. A full
+ * falling pool can defer a creak: keep its tile in the next check as well. */
+static unsigned char check_left[MAX_MAP_H], check_right[MAX_MAP_H]; /* right exclusive */
+static short span_row[MAX_MAP_H + 1];
+static unsigned char span_x[MAX_MAP_W * MAX_MAP_H];
+
+static void check_later(int x, int y)
+{
+    if (x < check_left[y])
+        check_left[y] = (unsigned char)x;
+    if (x >= check_right[y])
+        check_right[y] = (unsigned char)(x + 1);
+}
+
+static void queue_repair(int x, int y)
+{
+    if (reach[y][x] != NO_REACH && !pending[y][x]) {
+        pending[y][x] = 1;
+        queue_x[repair_count] = (short)x;
+        queue_y[repair_count++] = (short)y;
+    }
+}
+
+static int new_reach(int x, int y)
+{
+    int below = NO_REACH, side = NO_REACH;
+
+    if (seed_reach[y][x] == 0)
+        return 0;
+    if (!BEARS(world[y][x].mat))
+        return NO_REACH;
+    /* The full search records distance 254 but never expands that layer. */
+    if (y + 1 < world_h && reach[y + 1][x] < NO_REACH - 1)
+        below = reach[y + 1][x];             /* the step up is free, even over span */
+    if (x > 0)
+        side = reach[y][x - 1];
+    if (x + 1 < world_w && reach[y][x + 1] < side)
+        side = reach[y][x + 1];
+    if (y > 0 && reach[y - 1][x] < side)
+        side = reach[y - 1][x];
+    if (side + 1 < below && side + 1 <= allowed(x, y, 0))
+        return side + 1;
+    return below;
+}
+
+static void repair_reach(void)
+{
+    int x, y, old, distance, work = 0;
+
+    while (repair_count) {
+        /* A detached loop can take several rounds to exhaust its span. Bound
+         * that work by switching to the original whole-level search. */
+        if (++work > MAX(128, bearing_count)) {
+            find_reach(0);
+            memset(pending, 0, sizeof pending);
+            repair_count = 0;
+            memset(check_left, 0, world_h);
+            memset(check_right, world_w, world_h);
+            return;
+        }
+        --repair_count;
+        x = queue_x[repair_count];
+        y = queue_y[repair_count];
+        pending[y][x] = 0;
+        old = reach[y][x];
+        distance = new_reach(x, y);
+        if (distance == old)
+            continue;
+        reach[y][x] = (unsigned char)distance;
+        if (distance == NO_REACH)
+            reached_count--;
+        check_later(x, y);
+        if (y > 0 && reach[y - 1][x] == old)
+            queue_repair(x, y - 1);
+        if (x > 0 && reach[y][x - 1] == old + 1)
+            queue_repair(x - 1, y);
+        if (x + 1 < world_w && reach[y][x + 1] == old + 1)
+            queue_repair(x + 1, y);
+        if (y + 1 < world_h && reach[y + 1][x] == old + 1)
+            queue_repair(x, y + 1);
+    }
+}
+
+static void reset_repairs(void)
+{
+    int x, y, n = 0;
+
+    repair_count = 0;
+    memset(pending, 0, sizeof pending);
+    memset(check_left, MAX_MAP_W, sizeof check_left);
+    memset(check_right, 0, sizeof check_right);
+    /* Losing an as-built allowance only lowers it. Keep the initial candidates
+     * in map order, including those that may later lose the tile below them. */
+    for (y = 0; y < world_h; y++) {
+        span_row[y] = (short)n;
+        for (x = 0; x < world_w; x++)
+            if (BEARS(world[y][x].mat) && built[y][x] > materials[world[y][x].mat].span)
+                span_x[n++] = (unsigned char)x;
+    }
+    span_row[world_h] = (short)n;
+}
+
 /* At load: whatever isn't joined to bedrock becomes an anchor, and stays up; then every
  * tile's reach is noted as built. */
 static void as_built(void)
@@ -419,6 +527,7 @@ static void as_built(void)
     find_seeds();
     find_reach(1);
     memcpy(built, reach, sizeof built);
+    reset_repairs();
 }
 
 /* Is tile (x, y) standing on its as-built allowance: further from support than its span?
@@ -442,6 +551,7 @@ static void lose_allowance(int x, int y)
     int i, nx, ny, n = 0, head;
 
     built[y][x] = 0;
+    queue_repair(x, y);
     damaged[y][x] = 1;
     any_damaged = 1;
     next_x[n] = (short)x;
@@ -455,6 +565,7 @@ static void lose_allowance(int x, int y)
                     || !weak[ny][nx])
                 continue;                       /* only in the weak zone */
             built[ny][nx] = 0;
+            queue_repair(nx, ny);
             damaged[ny][nx] = 1;
             next_x[n] = (short)nx;
             next_y[n] = (short)ny;
@@ -483,43 +594,41 @@ static void start_creak(int x, int y)
 /* After tiles go: whatever is now out of reach of support starts to creak. */
 static void check_support(void)
 {
-    int x, y, changed, x0, y0, x1, y1;
+    int x, y, i, changed, first, end;
 
     memcpy(before, reach, sizeof before);
     world_version++;
     do {                        /* losing an allowance can lengthen other reaches: repeat */
-        find_reach(0);
+        repair_reach();
         changed = 0;
-        for (y = weak_y0; y <= weak_y1; y++)    /* only weak tiles: only in its box */
-            for (x = weak_x0; x <= weak_x1; x++)
+        for (y = weak_y0; y <= weak_y1; y++)
+            for (i = span_row[y]; i < span_row[y + 1]; i++) {
+                x = span_x[i];
                 if (weak[y][x] && over_span(x, y) && reach[y][x] != built[y][x]) {
                     lose_allowance(x, y);
                     changed = 1;
                 }
+            }
     } while (changed);
-    /* What's out of reach creaks, wherever it is; what's reached the long way round is
-     * damaged, if it's weak. With everything reached, only the weak zone need be looked at. */
-    if (reached_count < bearing_count) {
-        x0 = y0 = 0;
-        x1 = world_w - 1;
-        y1 = world_h - 1;
-    } else {
-        x0 = weak_x0;
-        y0 = weak_y0;
-        x1 = weak_x1;
-        y1 = weak_y1;
-    }
-    for (y = y0; y <= y1; y++)
-        for (x = x0; x <= x1; x++) {
+    /* Preserve the original map order: the creak delay consumes a random number. */
+    for (y = 0; y < world_h; y++) {
+        first = check_left[y];
+        end = check_right[y];
+        check_left[y] = MAX_MAP_W;
+        check_right[y] = 0;
+        for (x = first; x < end; x++) {
             if (!BEARS(world[y][x].mat))
                 continue;
-            if (reach[y][x] == NO_REACH)
+            if (reach[y][x] == NO_REACH) {
                 start_creak(x, y);
-            else if (reach[y][x] != before[y][x] && weak[y][x]) {  /* the long way round now */
+                if (!world[y][x].creaking)
+                    check_later(x, y);
+            } else if (reach[y][x] != before[y][x] && weak[y][x]) {  /* the long way round now */
                 damaged[y][x] = 1;
                 any_damaged = 1;
             }
         }
+    }
 }
 
 /* Does solid tile (x, y) only rest on the one below, at the same reach? */
@@ -582,7 +691,11 @@ static void weaken(int tx, int ty)
 
     for (y = y0; y <= y1; y++)
         for (x = x0; x <= x1; x++)
-            weak[y][x] = 1;
+            if (!weak[y][x]) {
+                weak[y][x] = 1;
+                if (reach[y][x] != NO_REACH && reach[y][x] > allowed(x, y, 0))
+                    queue_repair(x, y);
+            }
     if (weak_x1 < weak_x0) {
         weak_x0 = x0;
         weak_y0 = y0;
@@ -615,6 +728,7 @@ static void remove_tile(int tx, int ty)
     if (!bore)
         return;                                 /* glass: the structure doesn't notice */
     bearing_count--;
+    queue_repair(tx, ty);
     structure_changed = 1;                      /* what stood on it is worked out again */
     if (door)
         return;                                 /* a doorway is made to be open: nothing's weakened */

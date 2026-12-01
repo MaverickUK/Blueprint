@@ -2,6 +2,10 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.20.4] - 2026-12-01
+
+- After a tile breaks, structural support updates the tiles that depended on it. This reduces frame times during explosions and preserves the order and timing of collapses.
+
 ## [0.20.3] - 2026-12-01
 
 - The EGA renderer skips conversion and video writes for unchanged groups of eight pixels at either end of a scanline transfer.
