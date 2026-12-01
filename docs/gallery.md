@@ -2,7 +2,7 @@
 
 [← Back to the README](../README.md)
 
-Screenshots from the game's scripted scenes (`make shots`), at 320×200 in the EGA's 16 colours.
+Screenshots from the game's scripted scenes (`make shots`), at 320×200 in the EGA's 16 colours. Every level drawn whole is on [the level maps](maps.md).
 
 | | |
 |---|---|

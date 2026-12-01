@@ -212,7 +212,11 @@ static int update_grenade(Proj *p)
     int nx, ny;
     Body *b;
 
-    p->vy = MIN(p->vy + GRENADE_GRAVITY, FIX(6));
+    p->vy = MIN(p->vy + GRAV(GRENADE_GRAVITY), FIX(6));
+    if (world_breaches > 0 && world_suction(UNFIX(p->x), UNFIX(p->y), &p->vx, &p->vy)) {
+        p->vx = CLAMP(p->vx, -FIX(6), FIX(6));
+        p->vy = CLAMP(p->vy, -FIX(6), FIX(6));
+    }
     nx = p->x + p->vx;
     if (world_solid_px(UNFIX(nx), UNFIX(p->y))) {
         p->vx = -p->vx * GRENADE_BOUNCE / 256;

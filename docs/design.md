@@ -82,6 +82,8 @@ The level is a grid of 8x8 tiles, read from a text file: one character a tile, w
 | `<` `>` | conveyor | 30 | 8 | 12 | a belt, carrying whoever stands on it that way at 0.55 px/tick (`BELT_SPEED`), on top of their own walking. Its chevrons move |
 | `D` | door | 90 | 2 | 2 | the whole door shares the damage, and bursts into chunks |
 | `C` | canister | 6 | 1 | 1 | lets out gas |
+| `*` | powder | 6 | 1 | 1 | fireworks: burns, and a moment after it's broken or burnt out it goes off (see below) |
+| `I` | timber prop | 24 | 1 | 3 | a mine's: a frame of wood. You pass through it like a frame, and fire takes it, as a blast does |
 
 **Glass** is drawn as it is on a section drawing: its panes as fine lines across the opening, with the paper showing either side, upright in a window (a wall above and below) and flat in a skylight (air above and below). Thin glass is one line, double glazing two, thick glass three with the middle one white. Damaged, the lines break up. Glass breaks a pane at a time: the damage is shared by every glass tile of the same kind joined to the one hit, as a door's is, and when it goes the whole pane shatters into shards that fly on the way the shot went. Glass bears no load: a window in a one-tile wall cuts it right through, so if glass carried the wall above, every window shot out would bring a floor down. It holds nothing up, and nothing but its frame holds it, so it never falls; it can only be broken.
 
@@ -92,7 +94,7 @@ The level is a grid of 8x8 tiles, read from a text file: one character a tile, w
 
 Clouds and the flock are worked out from the tick count when they're drawn; a perched bird's flight is game logic, so a scene plays the same however many frames are drawn.
 
-More background, for the factory: `Q` a cog on the wall, and `Y` a hook on a chain, hung from the roof.
+More background, for the factory: `Q` a cog on the wall, and `Y` a hook on a chain, hung from the roof. And for the levels at other scales: `U` a chip and `x` circuit tracks (inside the PC), `F` a fan, `N` a locomotive, `Z` a sleeping cat, `V` a mine cart, `y` stars, `E` the earth far below (a shallow dome 30 tiles wide), and `m` a firework rocket.
 
 More background, for the later levels: `~` is water (little waves, like `:` a fill rather than a drawing), and the drawings `o` overhead locker and `J` wing and engine (both hung), `u` landing gear, `R` control tower, `q` ship's wheel, `r` lifebuoy, `M` radar mast, `K` crane, `X` flare stack (its flame flickers), `n` cabin window, `i` pipework and `z` cross-bracing; and furniture: `e` an airliner's seat, `a` a sofa, `b` a bed.
 
@@ -122,6 +124,16 @@ Tiles that fall don't weaken what's round them, or a collapse would run on for e
 
 When a tile is removed, the reaches are worked out again over the whole map (a breadth-first search, level by level of reach, from the bedrock and anchors), and any solid tile out of reach of support starts to creak. Those tiles creak (they shake, outlined in red, with dust trickling) for 2.5 to 3.5 seconds (`CREAK_TICKS`, plus up to a second), long enough to get out from under them, then let go one by one as falling blocks. A falling block crushes any body it lands on (20 damage plus 8 for each px/tick it's falling at, as a blast, so limbs come off) and shatters into chunks where it lands; a canister lets its gas out. Anything already floating when the level loads, like a platform in the air, counts as hung from something (an *anchor*, reach 0) and stays up. So level design has to think about load paths and spans: in the scenes' level, the house's roof hangs from its left wall alone (the right wall stops short of the ground at its doorway), and a rocket through that wall brings the house down.
 
+**Powder** (`*`, `MF_BLOWS`) goes off 5 to 14 ticks after it's broken or burnt out: a blast (`POWDER_RADIUS` 20 px, `POWDER_DAMAGE` 40) with stars of light red, yellow, light green and light magenta. That's enough to break the powder beside it (diagonally too), so a store goes up a keg at a time and a fuse, a trail of powder in the ground, carries it on to the next. Not at once: a blast never sets off another inside itself, so there's no recursion, and the chain runs at a pace you can see, and run from. At most 48 are waiting (`MAX_BLASTS`); past that one fizzles.
+
+**Timber props** (`I`) are frames of wood: they bear load (span 3) and you pass through them, but unlike a frame they burn. A burning prop is treated as a burning solid (it loses hit points and lights its neighbours), and burnt through, it's gone, and what it held up creaks. Bullets go through it, as through any frame; fire and blasts don't.
+
+**Scales.** The tiles and the player are always the same size (the player is 22 px), so a level's scale says what you are. `@RULER 12 M` is 12 pixels to a metre (1:100); `@RULER 12 5 CM` is 12 pixels to 5 cm (1:5), `@RULER 12 10 M` 12 pixels to 10 m (1:1000). Everything measured on the drawing (the dimensions, the level markers, the walker's height, the scale bar, a mission's distance) goes through `world_length`, which gives tenths of a unit, or whole units when a step of the ruler is ten or more of them ("120 MM", "53 M").
+
+**Gravity** is a level's: `@GRAVITY 25` is a quarter of the earth's. `GRAV(g)` scales every pull by it (bodies, pieces, falling blocks, particles, grenades), and the arcs that are worked out ahead (an enemy's grenade, the walker's mortars, the aim line's dots) use it too, so they still land where they're aimed. Out of 256, so it's a multiply and a shift, not a divide.
+
+**Vacuum.** With `@VACUUM`, the air outside the back walls (`:`) is no air. When a tile goes that had air (back wall) on one side of it and vacuum on another, it's a *breach*: for 3 seconds (`BREACH_TICKS`) the air rushes out through it, pulling bodies, pieces, grenades and particles towards it (`world_suction`: up to `BREACH_PULL`, 160 fixed px/tick/tick close by, fading to nothing 224 px away and as the breach weakens), only where there's air, and halving the gas near it each tick. Dust streams to it, to show the air going. A breach beside one that's open keeps that one open, rather than making another. With none open (`world_breaches` 0) none of this costs anything.
+
 **Doors.** All the door tiles that touch share their hit points: hitting any of them damages the whole door. When it breaks, every tile bursts into its four quarters, 4x4 chunks thrown the way the shot was going, which bounce, settle on the floor and fade after about 3 seconds.
 
 **Fire and gas** move 17.5 times a second (every 4th tick), and only in the rectangle of the map where something is burning or there is gas, so a quiet level costs nothing.
@@ -147,8 +159,9 @@ A mission is chosen on the register, with left and right (or a click on the miss
 | against the clock | the same, within the level's `@CLOCK` seconds (240 if none) | the same |
 | reach | get within 12 px of the level's `@REACH x y NAME` | the same |
 | retrieve | pick up the level's `@ITEM x y NAME`, and bring it back to where you started | the same |
+| demolition | break the level's `@QUOTA` percent of what can be broken (not canisters), within its `@CLOCK` | the same |
 
-A level without a place to reach or an item falls back to clearing the sheet. The scripted scenes and tours play in free play, so they don't change; `/MISSION=n` plays a level from the command line as mission n.
+A level without a place to reach, an item or a quota falls back to clearing the sheet. Demolition counts what can be broken as the level starts, and counts again only when the structure changes (`world_version`), not every tick. The scripted scenes and tours play in free play, so they don't change; `/MISSION=n` plays a level from the command line as mission n.
 
 **The notes.** The objectives are the drawing's numbered notes, in a box in the bottom left: what to do, and how it stands (enemies left, time left, the distance in the level's units). A done note is struck through in red. A place to go has a mark in the level, a survey target on a flag, and an arrow at the edge of the screen when it's off it.
 
@@ -509,3 +522,5 @@ With no `BLUEPRT.CFG`, `plat_cpu` decides: a 386 starts with essential detail, t
 - `make dosshots`: the same in DOSBox-X, read back from the EGA's planes. They should be identical to the host's (compare the PNGs): this checks the whole video path, and that the game is deterministic across compilers. For now only the still scenes match: see the roadmap.
 - `tools/smoke.sh`: plays the real loop with keys typed into DOSBox-X's keyboard, which the demos don't use, and checks Esc returns to DOS after the right number of seconds.
 - `make bench`: before and after anything meant to be faster.
+- `make maps`: every level drawn whole, as it starts, from the host build (`/MAP=`, which draws it a screenful at a time with `game_render_view`: the drawing without the HUD, the title block or the notes list), into `docs/img/maps/`. With `/TOUR=` too, it draws the level as the tour left it: a quick way to see what a chain of explosions or a collapse did.
+- `tools/levelgen/reach.py`: where you can get to on foot from the start, by walking, falling and jumping (higher with less gravity). What it lists needs the jetpack or something shot away, which may be the point, but then there should be fuel you can reach.

@@ -2,6 +2,41 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.21.0] - 2026-12-01
+
+Levels at other scales: the tiles and you are always the same size, so the scale says what you are.
+
+### Added
+
+- **Ten levels, 9 to 18**, each from a script in `tools/levelgen/` (`level9.py` to `level18.py`, sharing `scales.py`), each with three notes, a place to reach and (but the city) an item to fetch:
+  - *9, inside the 486* (1:5, you're 9 cm): a tower PC as a section. Climb the expansion cards, jet between the drive bays to the boot floppy; the power supply's a furnace, the capacitors gas, the heatsink steel, the ribbon cables frames.
+  - *10, the loft railway* (1:10, 18 cm): a model railway in an attic under a pitched roof, toy soldiers on it; the trains are belts, the scenery balsa (it all burns), the drawing in millimetres, and a cat asleep under the eaves.
+  - *11, the greenhouse* (1:25, 45 cm): thin glass on a dwarf wall, staging on long spans, a shed of paint and petrol, and sky.
+  - *12, the coal mine* (1:100): galleries through solid rock, shafts with ledges between them, the roof on timber props, firedamp leaking, carts on belts, a flooded sump and the cage.
+  - *13, the space station* (1:100): modules in orbit at a quarter of the gravity, tubes and trusses between them, airlocks; shoot through the skin and the air goes.
+  - *14, the river bridge* (1:100): a suspension bridge 150 m across, its hangers frames, its deck hung from them, the enemy convoy on it.
+  - *15, the fireworks works* (1:100): sheds and stores of powder between concrete blast walls, fuses in the ground from one to the next, and a gap before the magazine.
+  - *16, the tower going up* (1:200, a 3.6 m exosuit): floors on steel columns, two tower cranes with loads hung over them.
+  - *17, the container port* (1:500, a 9 m mech): stacks of containers, cranes on legs of frames, a ship at the quay, and the walker, your size.
+  - *18, the city* (1:1000, 18 m): a whole skyline, everything but the ground breakable.
+- **A ruler in any unit:** `@RULER 12 5 CM` is 12 pixels to 5 cm. Dimensions, level markers, the walker's height, the scale bar and a mission's distance all go through `world_length`, in tenths or, from tens up, whole units ("120 MM").
+- **Gravity per level** (`@GRAVITY 25`): everything that falls, and every arc worked out ahead, scaled by it.
+- **Vacuum** (`@VACUUM`): a hole from inside (the back wall) to out is a breach, and for 3 seconds the air rushes out through it, pulling bodies, pieces, grenades and dust with it, and taking the gas.
+- **Powder** (`*`): it burns, and goes off a few ticks after it's broken or burnt out, setting off the powder beside it, with stars of light red, yellow, light green and magenta.
+- **Timber props** (`I`): frames of wood. You pass through them; fire takes them, as blasts do.
+- **The Demolition mission** (5): break the level's `@QUOTA` percent of what can be broken, within its clock. Levels without a quota are cleared instead.
+- **Drawings** for the new levels: a chip, circuit tracks, a fan, a locomotive, a cat, a mine cart, stars, the earth, a firework rocket.
+- **Level maps:** `BLUEPRT /LEVEL=F /MAP=M.BIN` draws the whole level as it starts (with `/TOUR`, as the tour left it); `make maps` (`tools/maps.sh`) makes a PNG of every level in `docs/img/maps/`, shown on [docs/maps.md](docs/maps.md). `tools/dump2png.py` reads maps as well as screens.
+- `tools/levelgen/reach.py`: where you can get to on foot from a level's start, and what needs the jetpack.
+
+### Fixed
+
+- A header line with no value (`@VACUUM`) kept its line end, so it never matched.
+
+### Unchanged
+
+- Every scripted scene and every tour of levels 1 to 8 plays exactly as before, on the host and in DOSBox-X: only the new levels use the new headers and tiles.
+
 ## [0.20.0] - 2026-11-30
 
 The `perf/386` and `feature/fortress` branches, merged: the nine alphas below, together.

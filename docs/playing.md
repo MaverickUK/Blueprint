@@ -66,6 +66,8 @@ None of them changes the game, only what's drawn. Until you change one, a 386 st
 
 ![A trooper in the fortress's courtyard, its shield up between bursts](img/trooper.png)
 
+**Levels 9 to 18 play at other scales.** The tiles and you are always the same size, so the scale on the title block says what you are: at 1:5 a 9 cm figure inside a PC, at 1:1000 an 18 m giant in a city, and the drawing measures in centimetres or tens of metres to match. Inside the 486, you climb the expansion cards and jet between the drive bays. In the loft railway the scenery is balsa: the flamer burns it down round you. The greenhouse is thin glass that shatters a pane at a time. In the coal mine, timber props hold the roof up: fire or a blast takes one, and the roof comes down. The space station has a quarter of the gravity, so recoil is how you get about, and shooting through its skin lets the air out, pulling everything loose towards the hole. On the bridge, a blast cuts a hanger and the deck between falls. In the fireworks works, powder (magenta) blows and sets off the powder beside it, along fuses in the ground from store to store; shoot a gap in a fuse to stop a chain. In the tower going up, a blast cuts a crane's cable and its load falls on whoever's under it. In the container port you're the size of the walker, which is there too. And in the city everything breaks. Every level, whole, is on [the level maps](maps.md).
+
 **The walker** keeps its distance and fires bursts and mortars. Its hull is armoured until you shoot out the vent on its back, which only opens for a couple of seconds after each salvo. Shoot off a leg and it falls over; then get round behind it.
 
 ## Missions
@@ -77,6 +79,7 @@ None of them changes the game, only what's drawn. Until you change one, a 386 st
 | Against the clock | the same, in a time limit |
 | Reach | get to the place marked on the drawing |
 | Retrieve | find the item and bring it back to where you started |
+| Demolition | break a share of the level (the city's 40%) before the time runs out; levels without a quota are cleared instead |
 
 The objectives are the drawing's notes, in the bottom left, struck through as they're done. A place to go has a marker in the level, and an arrow at the edge of the screen when it's out of sight. When every note is done, the drawing is stamped APPROVED, with your time, kills, accuracy and the tiles you destroyed. Enter goes on to the next sheet. Against the clock, running out of time gets it REJECTED.
 
@@ -91,7 +94,7 @@ The objectives are the drawing's notes, in the bottom left, struck through as th
 |---|---|
 | `BLUEPRT` | start at the register |
 | `BLUEPRT /LEVEL=LEVEL3.TXT` | play one level straight away, in free play (Esc quits) |
-| `BLUEPRT /LEVEL=LEVEL3.TXT /MISSION=n` | the same as mission n: 1 clear the sheet, 2 against the clock, 3 reach, 4 retrieve |
+| `BLUEPRT /LEVEL=LEVEL3.TXT /MISSION=n` | the same as mission n: 1 clear the sheet, 2 against the clock, 3 reach, 4 retrieve, 5 demolition |
 | `... /DETAIL=ESSENTIAL /LETTERBOX /HALF` | play with these settings this time, instead of `BLUEPRT.CFG`'s (`/DETAIL=FULL`, `ESSENTIAL` or `OFF`) |
 
 `tools/run.sh 486dx2 LEVEL3.TXT` does the same in DOSBox-X.

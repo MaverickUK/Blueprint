@@ -102,7 +102,11 @@ static void update_one(Particle *p)
     const PType *t = &ptypes[p->type];
     int nx, ny, px, py;
 
-    p->vy += t->gravity;
+    p->vy += GRAV(t->gravity);
+    if (world_breaches > 0 && world_suction(UNFIX(p->x), UNFIX(p->y), &p->vx, &p->vy)) {
+        p->vx = CLAMP(p->vx, -FIX(7), FIX(7));  /* still slower than a tile a tick */
+        p->vy = CLAMP(p->vy, -FIX(7), FIX(7));
+    }
     p->vx = p->vx * t->drag / 256;
     p->vy = p->vy * t->drag / 256;
 

@@ -41,7 +41,9 @@ The tag has to match `src/version.h`. The release gets the zip, and its notes fr
 | `tools/smoke.sh` | plays the real loop in DOSBox-X with typed keys, through the register, and checks Esc gets back to DOS |
 | `tools/video.sh [n]` | a video of each level (or level n) being played, from a scripted tour in `tools/tours/`, in `build/video/` (needs ffmpeg) |
 | `make sounds` | makes the sound effects again (`tools/soundgen.py`, into `data/SOUNDS.DAT`) after a change to their recipes |
+| `make maps` | a picture of every level, whole, as it starts (`BLUEPRT /LEVEL=F /MAP=M.BIN`, from the host build), in `docs/img/maps/`, shown on [the level maps](maps.md); `tools/maps.sh n` for level n alone |
 | `tools/check_levels.py` | checks level files for spawns and furniture with nothing under them |
-| `tools/levelgen/` | the scripts that made levels 2 to 5 (they overwrite them: edit the levels by hand after) |
+| `tools/levelgen/reach.py` | where you can get to on foot from the start: lists the enemies, pickups and goals that need the jetpack (or something shot away) |
+| `tools/levelgen/` | the scripts that made levels 1 to 5 and 7 to 18 (they overwrite them: edit the levels by hand after) |
 
 How the game works inside is in [design.md](design.md).

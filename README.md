@@ -27,5 +27,6 @@ tools/run.sh    # play it in DOSBox-X
 - [Playing](docs/playing.md): controls, the levels, missions and pickups
 - [Building](docs/building.md): the toolchain, running on a real PC, and the tools
 - [Making levels](docs/levels.md): the level file format
+- [Level maps](docs/maps.md): every level, whole
 - [Gallery](docs/gallery.md): more screenshots
 - [How it works](docs/design.md) · [Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md)

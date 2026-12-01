@@ -14,7 +14,8 @@
 
 enum {
     M_EMPTY, M_BEDROCK, M_STEEL, M_STONE, M_BRICK, M_WOOD, M_GLASS, M_DOOR, M_CANISTER,
-    M_PANE, M_THICK_GLASS, M_ALUMINIUM, M_FRAME, M_BELT_LEFT, M_BELT_RIGHT, M_CONCRETE, M_COUNT
+    M_PANE, M_THICK_GLASS, M_ALUMINIUM, M_FRAME, M_BELT_LEFT, M_BELT_RIGHT, M_CONCRETE,
+    M_POWDER, M_PROP, M_COUNT
 };
 
 #define MF_SOLID  1
@@ -26,6 +27,8 @@ enum {
 #define MF_FRAME  64    /* structure you pass through: it bears load (as a ring frame in a
                          * fuselage holds the roof up), but bodies, bullets and gas go
                          * through it, and only a blast breaks it. Drawn as a pillar */
+#define MF_BLOWS 128    /* goes off a moment after it's broken or burnt out: a blast, with
+                         * coloured sparks, that breaks the same beside it (powder) */
 
 typedef struct {
     const char *name;
@@ -82,7 +85,9 @@ extern int spawn_count;
  * "@TITLE TEST RANGE" or "@RULER 12 M". Empty strings are left out of the block. */
 typedef struct {
     char title[20], number[16], sheet[16], scale[16], rev[8], date[16];
-    int ruler;                      /* pixels in one unit of the scale bar; 0: no bar */
+    int ruler;                      /* pixels in one step of the scale bar; 0: no bar */
+    int ruler_units;                /* how many units a step is: "@RULER 12 10 CM" is 12
+                                     * pixels to 10 cm (1 if it's left out, as in "12 M") */
     char unit[8];                   /* that unit, such as M */
     /* For the missions (mission.h): "@REACH x y THE ROOF" is a place to get to, "@ITEM x y
      * HARD DRIVE" a thing to fetch and bring back to the start, "@CLOCK 240" the seconds
@@ -92,6 +97,16 @@ typedef struct {
     /* "@WEAPONS FIXED": each weapon spot holds the weapon its digit names (2 the shotgun ...
      * 6 grenades), for a level that teaches them in order. Otherwise they're chosen. */
     int fixed_weapons;
+    /* "@GRAVITY 30": gravity at 30 percent of what it is everywhere else (100 if there's
+     * none): in orbit, recoil is how you get about. */
+    int gravity;
+    /* "@VACUUM": outside the back walls (':') there's no air. Break a hole from inside to
+     * out and the air rushes through it for a few seconds, pulling everything loose with
+     * it: a breach (world_suction). */
+    int vacuum;
+    /* "@QUOTA 40": for the Demolition mission, the percentage of what can be broken that
+     * has to be, against the clock. 0: the level has none. */
+    int quota;
 } LevelInfo;
 extern LevelInfo level_info;
 
@@ -117,6 +132,22 @@ typedef struct {
 #define MAX_LEVEL_NOTES 24
 extern LevelNote level_notes[MAX_LEVEL_NOTES];
 extern int level_note_count;
+
+/* A length of px pixels in the level's units, into buf: "4.0 M", or "120 MM" when the
+ * ruler counts in tens or more of them; with plus, signed ("+10.6 M"). Pixels, if the
+ * level has no ruler. 16 characters at most. */
+void world_length(char *buf, int px, int plus);
+
+/* Gravity, out of 256: from @GRAVITY. GRAV(g) is the pull g (fixed px/tick/tick) on this
+ * level: everything that falls uses it, so a grenade's arc is still worked out right. */
+extern int world_gravity;
+#define GRAV(g) (((g) * world_gravity) >> 8)
+
+/* Breaches (@VACUUM levels): the pull on something at pixel (px, py) towards a breach near
+ * it, added to (*vx, *vy) (fixed point); 1 if it was pulled. world_breaches is how many
+ * are open, so it costs nothing to ask when there are none. */
+extern int world_breaches;
+int  world_suction(int px, int py, int *vx, int *vy);
 
 int  world_load(const char *path);
 /* Just the title block of the level in path, for the level register. 0 if there's no file. */

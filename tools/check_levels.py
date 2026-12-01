@@ -24,7 +24,7 @@ for path in sys.argv[1:]:
     print(path, len(grid), 'rows x', max(map(len, grid)), '- spawn problems:', bad)
 
 # Furniture must stand on something solid (or it falls apart at once).
-SOLID = set('#SsBWGDC|HAR')
+SOLID = set('#SsBWGDC|HAR<>*')
 for path in sys.argv[1:]:
     rows = [l.rstrip('\r\n') for l in open(path) if not l.startswith(';')]
     if '@BACK' not in rows:

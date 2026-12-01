@@ -9,6 +9,8 @@
  *   AGAINST THE CLOCK  the same, within the level's @CLOCK seconds
  *   REACH              get to the level's @REACH place
  *   RETRIEVE           find the level's @ITEM and bring it back to where you started
+ *   DEMOLITION         break the level's @QUOTA percent of everything that can be broken,
+ *                      within its @CLOCK seconds
  *
  * Outside free play you start with only the pistol and no jetpack fuel, and pick up the
  * rest (pickup.h). When every note is done the drawing is APPROVED: a sheet of how it
@@ -18,10 +20,14 @@
 #define MISSION_H
 
 enum { MISSION_FREE, MISSION_CLEAR, MISSION_CLOCK, MISSION_REACH, MISSION_RETRIEVE,
-       MISSION_COUNT };
+       MISSION_DEMOLISH, MISSION_COUNT };
 
 extern const char *const mission_names[MISSION_COUNT];
 extern const char *const mission_blurbs[MISSION_COUNT];
+
+/* For Demolition: how much of what could be broken when the level started has been, in
+ * percent. */
+int  mission_demolished(void);
 
 /* How it went: counted by the game as it happens. */
 typedef struct {

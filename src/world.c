@@ -12,6 +12,8 @@
 #include "sheet.h"
 
 static int stage_of(const Cell *c);
+/* Drawn as a pillar, with what's behind it showing: a frame, or a timber prop. */
+#define IS_FRAME(m) ((m) == M_FRAME || (m) == M_PROP)
 #include "particle.h"
 #include "gib.h"
 #include "fx.h"
@@ -55,6 +57,15 @@ const Material materials[M_COUNT] = {
      * as on a drawing: dots, and the little triangles of the stones in it. */
     {"concrete", 'R', C_LBLUE,   C_WHITE,    0,  0, 200, MF_SOLID,
         {0x08, 0x14, 0x00, 0x81, 0x00, 0x20, 0x50, 0x02}},
+    /* Powder: fireworks, in their store or laid as a trail. It burns, and when it's broken
+     * or burnt out it goes off (MF_BLOWS), setting off what's beside it: a chain. A hazard,
+     * so in a colour of its own, as the canisters are; hatched with little stars. */
+    {"powder",   '*', C_LMAGENTA, C_LRED,    6,  1,  1, MF_SOLID | MF_BURNS | MF_BLOWS,
+        {0x00, 0x22, 0x77, 0x22, 0x00, 0x88, 0xDD, 0x88}},
+    /* A timber prop, in a mine: a frame (it holds the roof up, and you pass through it) of
+     * wood, so fire takes it, as a blast does. Drawn as a pillar, in the wood's white. */
+    {"timber prop", 'I', C_BLUE,  C_WHITE,   24,  1,  3, MF_FRAME | MF_NOEDGE | MF_BURNS,
+        {0x24, 0x24, 0x3C, 0x24, 0x24, 0x24, 0x3C, 0x24}},
 };
 
 /* Cracks over a damaged tile: past a third gone, then past two thirds. */
@@ -76,6 +87,15 @@ LevelNote level_notes[MAX_LEVEL_NOTES];
 int level_note_count;
 unsigned char backdrop[MAX_MAP_H][MAX_MAP_W];
 unsigned world_version;
+int world_gravity = 256;
+int world_breaches;
+/* Powder that's gone, about to go off (see "Powder", below). */
+#define MAX_BLASTS     48
+#define POWDER_RADIUS  20
+#define POWDER_DAMAGE  40
+typedef struct { int tx, ty, ticks; } Blast;
+static Blast blasts_due[MAX_BLASTS];
+static int blasts_due_count;
 static int any_inside;                                  /* the level has back walls at all */
 static unsigned char inside[MAX_MAP_H][MAX_MAP_W];     /* 1: inside a building (its back wall
                                                          * shows); WATER: in water */
@@ -560,6 +580,104 @@ static void weaken(int tx, int ty)
     }
 }
 
+/* ---- Breaches (@VACUUM) ----
+ *
+ * A level in space: outside the back walls there's no air. When a tile goes that had air
+ * inside (back wall) on one side and vacuum (none) on another, it's a breach: for a few
+ * seconds the air rushes out through it, pulling bodies, pieces, grenades and particles
+ * towards it (and out, as they keep going), and taking the gas with it. */
+#define MAX_BREACHES   8
+#define BREACH_TICKS   (3 * TICK_HZ)
+#define BREACH_RANGE   224          /* pixels (along and up, added): how far it pulls from */
+#define BREACH_PULL    160          /* fixed px/tick/tick, close by, as it opens */
+typedef struct { int x, y, ticks; } Breach;
+static Breach breaches[MAX_BREACHES];
+
+/* Is tile (x, y) air with air in it (1), vacuum (0), or neither (-1: solid, or the edge)? */
+static int air_kind(int x, int y)
+{
+    if (x < 0 || y < 0 || x >= world_w || y >= world_h || world_solid_mat[world[y][x].mat])
+        return -1;
+    return inside[y][x] == 1;
+}
+
+static void check_breach(int tx, int ty)
+{
+    static const int dx[4] = {1, -1, 0, 0}, dy[4] = {0, 0, 1, -1};
+    int i, k, in = air_kind(tx, ty) == 1, out = air_kind(tx, ty) == 0;
+    Breach *b;
+
+    for (i = 0; i < 4; i++) {
+        k = air_kind(tx + dx[i], ty + dy[i]);
+        in |= k == 1;
+        out |= k == 0;
+    }
+    if (!in || !out)
+        return;
+    for (i = 0; i < world_breaches; i++)           /* one that's open beside it: kept open */
+        if (ABS(breaches[i].x - (tx * TILE + 4)) <= 2 * TILE
+                && ABS(breaches[i].y - (ty * TILE + 4)) <= 2 * TILE) {
+            breaches[i].ticks = BREACH_TICKS;
+            return;
+        }
+    b = &breaches[world_breaches < MAX_BREACHES ? world_breaches++ : rnd(MAX_BREACHES)];
+    b->x = tx * TILE + 4;
+    b->y = ty * TILE + 4;
+    b->ticks = BREACH_TICKS;
+    sound_play(SND_CANISTER, b->x, b->y);           /* the hiss of the air going */
+}
+
+int world_suction(int px, int py, int *vx, int *vy)
+{
+    int i, dx, dy, d, f, pulled = 0;
+    const Breach *b;
+
+    for (i = 0; i < world_breaches; i++) {
+        b = &breaches[i];
+        dx = b->x - px;
+        dy = b->y - py;
+        d = ABS(dx) + ABS(dy);
+        if (d >= BREACH_RANGE)
+            continue;
+        /* Only what's in the air going out: inside, or at the hole itself. */
+        if (d > 2 * TILE && ((unsigned)(px >> 3) >= (unsigned)world_w
+                || (unsigned)(py >> 3) >= (unsigned)world_h || inside[py >> 3][px >> 3] != 1))
+            continue;
+        f = BREACH_PULL * b->ticks / BREACH_TICKS * (BREACH_RANGE - d) / BREACH_RANGE;
+        *vx += dx * f / (d + 1);
+        *vy += dy * f / (d + 1);
+        pulled = 1;
+    }
+    return pulled;
+}
+
+/* Each tick: the breaches weaken, and close; the air going out shows as dust streaming to
+ * them, and takes the gas near them. */
+static void update_breaches(void)
+{
+    int i, x, y, tx, ty;
+    Breach *b;
+
+    for (i = 0; i < world_breaches; i++) {
+        b = &breaches[i];
+        if (--b->ticks <= 0) {
+            *b = breaches[--world_breaches];
+            i--;
+            continue;
+        }
+        if (rnd(BREACH_TICKS) < b->ticks) {
+            x = b->x + rnd_pm(BREACH_RANGE / 2);
+            y = b->y + rnd_pm(BREACH_RANGE / 3);
+            if (!WORLD_SOLID_PX(x, y) && inside[y >> 3][x >> 3] == 1)
+                particle_spawn(P_SMOKE, FIX(x), FIX(y), 0, 0, 40 + rnd(30), 0);
+        }
+        for (ty = MAX(1, (b->y >> 3) - 4); ty <= MIN(world_h - 2, (b->y >> 3) + 4); ty++)
+            for (tx = MAX(1, (b->x >> 3) - 6); tx <= MIN(world_w - 2, (b->x >> 3) + 6); tx++)
+                if (world[ty][tx].gas > 0)
+                    world[ty][tx].gas = (unsigned char)(world[ty][tx].gas / 2);
+    }
+}
+
 /* Empties a tile, keeping everything that depends on it up to date. */
 static void remove_tile(int tx, int ty)
 {
@@ -572,6 +690,8 @@ static void remove_tile(int tx, int ty)
     c->anchor = 0;
     set_edges_around(tx, ty);
     world_version++;
+    if (level_info.vacuum)
+        check_breach(tx, ty);
     if (!bore)
         return;                                 /* glass: the structure doesn't notice */
     bearing_count--;
@@ -637,7 +757,10 @@ static void copy_field(char *dst, const char *src, int n)
  * captions, if with_captions. */
 static void read_info(char *line, LevelInfo *li, int with_captions)
 {
-    char *value = line + strcspn(line, " \t");
+    char *value;
+
+    line[strcspn(line, "\r\n")] = 0;          /* a key alone ("VACUUM") keeps no line end */
+    value = line + strcspn(line, " \t");
 
     if (*value != 0)
         *value++ = 0;
@@ -702,11 +825,23 @@ static void read_info(char *line, LevelInfo *li, int with_captions)
         m->a = (int)strtol(value, &value, 10);
     } else if (strcmp(line, "CLOCK") == 0) {
         li->clock = atoi(value);
-    } else if (strcmp(line, "RULER") == 0) {      /* "12 M": 12 pixels to a metre */
-        li->ruler = atoi(value);
+    } else if (strcmp(line, "RULER") == 0) {      /* "12 M": 12 pixels to a metre; */
+        li->ruler = atoi(value);                    /* "12 10 CM": 12 pixels to 10 cm */
         value += strspn(value, "0123456789");
         value += strspn(value, " \t");
+        li->ruler_units = 1;
+        if (*value >= '0' && *value <= '9') {
+            li->ruler_units = MAX(1, atoi(value));
+            value += strspn(value, "0123456789");
+            value += strspn(value, " \t");
+        }
         copy_field(li->unit, value, sizeof li->unit);
+    } else if (strcmp(line, "GRAVITY") == 0) {
+        li->gravity = atoi(value);
+    } else if (strcmp(line, "VACUUM") == 0) {
+        li->vacuum = 1;
+    } else if (strcmp(line, "QUOTA") == 0) {
+        li->quota = CLAMP(atoi(value), 1, 100);
     }
 }
 
@@ -822,9 +957,28 @@ int world_load(const char *path)
     for (y = 0; y < world_h; y++) {
         original[y][0].mat = original[y][world_w - 1].mat = M_BEDROCK;
     }
+    world_gravity = level_info.gravity > 0 ? level_info.gravity * 256 / 100 : 256;
+    if (level_info.ruler_units == 0)
+        level_info.ruler_units = 1;
     make_tile_gfx();
     world_reset();
     return 1;
+}
+
+void world_length(char *buf, int px, int plus)
+{
+    int tenths;
+    const char *sign = plus ? "+" : "";
+
+    if (level_info.ruler <= 0) {
+        sprintf(buf, "%s%d", sign, px);
+        return;
+    }
+    tenths = px * level_info.ruler_units * 10 / level_info.ruler;
+    if (level_info.ruler_units >= 10)               /* in tens: no tenths worth showing */
+        sprintf(buf, "%s%d %s", sign, (tenths + 5) / 10, level_info.unit);
+    else
+        sprintf(buf, "%s%d.%d %s", sign, tenths / 10, tenths % 10, level_info.unit);
 }
 
 void world_reset(void)
@@ -867,6 +1021,8 @@ void world_reset(void)
     act_x1 = 0;
     structure_changed = 0;
     falling_count = 0;
+    world_breaches = 0;
+    blasts_due_count = 0;
 }
 
 /* ---- Collision ---- */
@@ -1026,6 +1182,44 @@ static void shatter_pane(int n, const int *xs, const int *ys, int dvx, int dvy)
 }
 
 /* (dvx, dvy): which way the pieces go. */
+/* ---- Powder (MF_BLOWS) ----
+ *
+ * A powder tile that's gone goes off a few ticks later: not at once, so a chain runs along
+ * a trail at a pace you can see (and run from), and a blast never sets off another inside
+ * itself. */
+/* (blasts_due, near the top: world_reset empties it) */
+
+static void powder_lit(int tx, int ty)
+{
+    Blast *b;
+
+    if (blasts_due_count >= MAX_BLASTS)
+        return;                                 /* too many at once: this one fizzles */
+    b = &blasts_due[blasts_due_count++];
+    b->tx = tx;
+    b->ty = ty;
+    b->ticks = 5 + rnd(10);
+}
+
+static void update_blasts(void)
+{
+    static const unsigned char colours[4] = {C_LRED, C_YELLOW, C_LGREEN, C_LMAGENTA};
+    int i, x, y;
+    Blast b;
+
+    for (i = 0; i < blasts_due_count; i++) {
+        if (--blasts_due[i].ticks > 0)
+            continue;
+        b = blasts_due[i];
+        blasts_due[i--] = blasts_due[--blasts_due_count];
+        x = FIX(b.tx * TILE + 4);
+        y = FIX(b.ty * TILE + 4);
+        fx_explode(x, y, POWDER_RADIUS, POWDER_DAMAGE, FIX(4), 16);
+        fx_sparks(x, y, 0, -FIX(2), 6, colours[rnd(4)]);  /* a firework's stars */
+        fx_sparks(x, y, 0, -FIX(2), 6, colours[rnd(4)]);
+    }
+}
+
 static void destroy_tile(int tx, int ty, int dvx, int dvy)
 {
     Cell *c = &world[ty][tx];
@@ -1044,6 +1238,8 @@ static void destroy_tile(int tx, int ty, int dvx, int dvy)
         activate(tx, ty);
     if (materials[m].flags & MF_GAS)
         release_gas(tx, ty);
+    if (materials[m].flags & MF_BLOWS)
+        powder_lit(tx, ty);
 }
 
 int world_damage(int tx, int ty, int dmg, int kind, int ivx, int ivy)
@@ -1059,8 +1255,9 @@ int world_damage(int tx, int ty, int dmg, int kind, int ivx, int ivy)
     m = &materials[c->mat];
     if (!(m->flags & (MF_SOLID | MF_FRAME)) || m->armour == 0)
         return 0;
-    if ((m->flags & MF_FRAME) && kind != DMG_BLAST)
-        return 0;                               /* bullets go through a frame */
+    if ((m->flags & MF_FRAME) && kind == DMG_BULLET)
+        return 0;                               /* bullets go through a frame (fire burns a
+                                                 * wooden one, below) */
     if (kind == DMG_FIRE)
         eff = (m->flags & MF_BURNS) ? dmg : 0;  /* fire ignores armour, but only burns wood */
     else
@@ -1108,7 +1305,7 @@ void world_ignite(int tx, int ty)
     if (tx <= 0 || ty <= 0 || tx >= world_w - 1 || ty >= world_h - 1)
         return;
     c = &world[ty][tx];
-    if (materials[c->mat].flags & MF_SOLID) {
+    if (materials[c->mat].flags & (MF_SOLID | MF_BURNS)) {     /* a timber prop burns too */
         if ((materials[c->mat].flags & MF_BURNS) && c->fire == 0) {
             c->fire = 1;
             activate(tx, ty);
@@ -1240,7 +1437,7 @@ static int burn_air(int tx, int ty, Cell *c, int blasts_left)
         if (nx <= 0 || ny <= 0 || nx >= world_w - 1 || ny >= world_h - 1)
             continue;
         n = &world[ny][nx];
-        if (!(materials[n->mat].flags & MF_SOLID)) {
+        if (!(materials[n->mat].flags & (MF_SOLID | MF_BURNS))) {
             if (n->gas >= GAS_IGNITE)
                 world_ignite(nx, ny);
         } else if ((materials[n->mat].flags & MF_BURNS) && rnd(10) == 0) {
@@ -1306,6 +1503,10 @@ void world_update(void)
     Cell *c;
 
     update_collapse();
+    if (world_breaches > 0)
+        update_breaches();
+    if (blasts_due_count > 0)
+        update_blasts();
     if (++phase & 3)            /* fire and gas move at a quarter of the tick rate */
         return;
     if (act_x1 < act_x0)
@@ -1321,8 +1522,9 @@ void world_update(void)
             c = &world[y][x];
             if (c->fire == 0 && c->gas == 0)
                 continue;
-            if (materials[c->mat].flags & MF_SOLID) {
-                c->gas = 0;
+            if ((materials[c->mat].flags & MF_SOLID)
+                    || (c->fire && (materials[c->mat].flags & MF_BURNS))) {
+                c->gas = 0;                     /* (a timber prop burning: the gas goes too) */
                 if (c->fire)
                     burn_solid(x, y, c);
             } else if (c->fire) {
@@ -1451,7 +1653,7 @@ void world_draw_paper(int camx, int camy)
     for (ty = ty_a; ty <= ty_b; ty++) {
         sy = oy + (ty - ty0) * TILE;
         for (tx = tx_a; tx <= tx_b; tx++) {
-            if (!inside[ty][tx] || (world[ty][tx].mat != M_EMPTY && world[ty][tx].mat != M_FRAME))
+            if (!inside[ty][tx] || (world[ty][tx].mat != M_EMPTY && !IS_FRAME(world[ty][tx].mat)))
                 continue;
             sx = ox + (tx - tx0) * TILE;
             if (inside[ty][tx] == WATER) {          /* a little wave, every other one along */
@@ -1487,14 +1689,17 @@ static void draw_belt(int sx, int sy, int dir, int frame)
 
 /* A frame: a pillar, two lines down its tile; light red and shaking if it's creaking.
  * Only its own pixels: what's behind shows between them. */
-static void draw_frame(int sx, int sy, int creaking)
+/* A frame, or a timber prop (white, wedged), as a pillar over what's behind it. */
+static void draw_frame(int sx, int sy, int creaking, int prop)
 {
-    int c = creaking ? C_LRED : C_LBLUE;
+    int c = creaking ? C_LRED : prop ? C_WHITE : C_LBLUE;
 
     if (creaking)
         sx += vrnd_pm(1);
     gfx_rect(sx + 2, sy, 1, TILE, c);
     gfx_rect(sx + 5, sy, 1, TILE, c);
+    if (prop)
+        gfx_rect(sx + 2, sy + 3, 4, 1, c);
 }
 
 /* A solid tile's damage stage: 0 whole, 1 cracked, 2 badly. Cracks are part of its look. */
@@ -1515,7 +1720,7 @@ int world_tile_opaque(int tx, int ty)
     if (tx < 0 || ty < 0 || tx >= world_w || ty >= world_h)
         return 0;
     m = world[ty][tx].mat;
-    return m != M_EMPTY && m != M_FRAME;
+    return m != M_EMPTY && !IS_FRAME(m);
 }
 
 void world_draw_tiles(int camx, int camy)
@@ -1531,8 +1736,8 @@ void world_draw_tiles(int camx, int camy)
         for (tx = tx_a; tx <= tx_b; tx++) {
             sx = ox + (tx - tx0) * TILE;
             c = &world[ty][tx];
-            if (c->mat == M_FRAME)                  /* a pillar, over what's behind */
-                draw_frame(sx, sy, 0);
+            if (IS_FRAME(c->mat))                   /* a pillar, over what's behind */
+                draw_frame(sx, sy, 0, c->mat == M_PROP);
             else if (c->mat != M_EMPTY)
                 gfx_tile(sx, sy, tile_gfx[c->mat][stage_of(c)][c->edges]);
         }
@@ -1580,9 +1785,11 @@ void world_draw_overlay(int camx, int camy, int frame)
         for (tx = MAX(MAX(tx0, 0), x0); tx <= MIN(tx0 + SCREEN_W / TILE, x1) && tx < world_w; tx++) {
             sx = ox + (tx - tx0) * TILE;
             c = &world[ty][tx];
-            if (c->mat == M_FRAME) {
+            if (IS_FRAME(c->mat)) {
                 if (c->creaking)
-                    draw_frame(sx, sy, 1);
+                    draw_frame(sx, sy, 1, c->mat == M_PROP);
+                if (c->fire)
+                    draw_flames(sx, sy);
                 continue;
             }
             if (c->mat != M_EMPTY) {

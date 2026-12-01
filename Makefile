@@ -73,10 +73,13 @@ shots:
 dosshots: all
 	tools/shot.sh --dos
 
+maps:
+	tools/maps.sh
+
 bench: all
 	tools/bench.sh
 
 clean:
 	rm -rf build
 
-.PHONY: all host shots dosshots bench clean sounds
+.PHONY: all host shots dosshots maps bench clean sounds

@@ -3,6 +3,10 @@
 scaled to 640x480 so it looks as it would on a 4:3 monitor. Standard library only.
 
     dump2png.py FRAME.BIN out.png
+
+It also reads a level's map (BLUEPRT /MAP=: "BPMP", the width and height in pixels, 16 bits
+each, low byte first, then a byte a pixel), scaled the same way: twice as wide, 2.4 times as
+tall, as the EGA's pixels are on the screen.
 """
 import struct
 import sys
@@ -15,7 +19,7 @@ PALETTE = [
     (85, 85, 85), (85, 85, 255), (85, 255, 85), (85, 255, 255),
     (255, 85, 85), (255, 85, 255), (255, 255, 85), (255, 255, 255),
 ]
-W, H, OUT_W, OUT_H = 320, 200, 640, 480
+W, H = 320, 200
 
 
 def chunk(kind, data):
@@ -26,8 +30,16 @@ def chunk(kind, data):
 def main():
     src, dst = sys.argv[1], sys.argv[2]
     pixels = open(src, "rb").read()
-    if len(pixels) != W * H:
-        sys.exit(f"{src}: {len(pixels)} bytes, not {W * H}")
+    w, h = W, H
+    if pixels[:4] == b"BPMP":
+        w, h = struct.unpack("<HH", pixels[4:8])
+        pixels = pixels[8:]
+    if len(pixels) != w * h:
+        sys.exit(f"{src}: {len(pixels)} bytes, not {w * h}")
+    write_png(dst, pixels, w, h, w * 2, h * 12 // 5)
+
+
+def write_png(dst, pixels, W, H, OUT_W, OUT_H):
     rows = bytearray()
     for oy in range(OUT_H):
         y = oy * H // OUT_H

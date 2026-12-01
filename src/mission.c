@@ -12,14 +12,15 @@
 #include "sound.h"
 
 const char *const mission_names[MISSION_COUNT] = {
-    "FREE PLAY", "CLEAR THE SHEET", "AGAINST THE CLOCK", "REACH", "RETRIEVE"
+    "FREE PLAY", "CLEAR THE SHEET", "AGAINST THE CLOCK", "REACH", "RETRIEVE", "DEMOLITION"
 };
 const char *const mission_blurbs[MISSION_COUNT] = {
     "EVERY WEAPON, ENDLESS JET FUEL, NO OBJECTIVE: PLAY ABOUT",
     "DESTROY EVERY ENEMY. WEAPONS AND FUEL ARE IN THE LEVEL",
     "DESTROY EVERY ENEMY BEFORE THE TIME RUNS OUT",
     "GET TO THE PLACE MARKED ON THE DRAWING",
-    "FIND THE ITEM, AND BRING IT BACK TO THE START"
+    "FIND THE ITEM, AND BRING IT BACK TO THE START",
+    "BREAK THE QUOTA OF THE DRAWING BEFORE THE TIME RUNS OUT"
 };
 
 Stats stats;
@@ -30,6 +31,33 @@ Stats stats;
 static int chosen = MISSION_FREE;
 static int state, end_ticks;
 static long ticks;              /* playing time, to the end */
+/* Demolition: how many tiles could be broken as the level started, and how many still
+ * stand, counted again only when the structure changes (world_version). */
+static int breakable_at_start, breakable_now;
+static unsigned counted_version;
+
+static int count_breakable(void)
+{
+    int x, y, n = 0, m;
+
+    for (y = 0; y < world_h; y++)
+        for (x = 0; x < world_w; x++) {
+            m = world[y][x].mat;
+            n += materials[m].armour > 0 && m != M_CANISTER;
+        }
+    return n;
+}
+
+int mission_demolished(void)
+{
+    if (breakable_at_start == 0 || counted_version != world_version) {
+        breakable_now = count_breakable();
+        if (breakable_at_start == 0)
+            breakable_at_start = MAX(breakable_now, 1);
+        counted_version = world_version;
+    }
+    return (breakable_at_start - breakable_now) * 100 / breakable_at_start;
+}
 
 void mission_set(int mode)
 {
@@ -42,6 +70,8 @@ int mission_mode(void)
         return MISSION_CLEAR;
     if (chosen == MISSION_RETRIEVE && level_info.item_x == 0)
         return MISSION_CLEAR;
+    if (chosen == MISSION_DEMOLISH && level_info.quota == 0)
+        return MISSION_CLEAR;
     return chosen;
 }
 
@@ -51,6 +81,7 @@ void mission_start(void)
     state = MISSION_PLAYING;
     end_ticks = 0;
     ticks = 0;
+    breakable_at_start = 0;         /* counted at the first tick: the level's reset after this */
 }
 
 int mission_state(void)
@@ -134,6 +165,12 @@ void mission_tick(void)
         if (at(x, y) && (mode == MISSION_REACH || pickup_carrying()))
             state = MISSION_APPROVED;
         break;
+    case MISSION_DEMOLISH:
+        if (mission_demolished() >= level_info.quota)
+            state = MISSION_APPROVED;
+        else if (ticks >= clock_limit())
+            state = MISSION_REJECTED;
+        break;
     }
 }
 
@@ -168,7 +205,8 @@ static int notes(Note *n)
     case MISSION_RETRIEVE:
         target(&x, &y);
         d = level_info.ruler > 0 ? isqrt((UNFIX(player->x) - x) * (UNFIX(player->x) - x)
-                + (UNFIX(player->y) - y) * (UNFIX(player->y) - y)) / level_info.ruler : 0;
+                + (UNFIX(player->y) - y) * (UNFIX(player->y) - y)) * level_info.ruler_units
+                / level_info.ruler : 0;
         if (mode == MISSION_REACH) {
             sprintf(n[0].text, "REACH %s", level_info.reach);
             sprintf(n[0].value, "%d %s", d, level_info.unit);
@@ -180,6 +218,17 @@ static int notes(Note *n)
         n[0].done = pickup_carrying() || state == MISSION_APPROVED;
         n[1].done = state == MISSION_APPROVED;
         sprintf(n[n[0].done ? 1 : 0].value, "%d %s", d, level_info.unit);
+        count = 2;
+        break;
+    case MISSION_DEMOLISH:
+        sprintf(n[0].text, "DEMOLISH %d%% OF IT", level_info.quota);
+        sprintf(n[0].value, "%d%%", MIN(mission_demolished(), 100));
+        n[0].done = state == MISSION_APPROVED;
+        d = MAX(0, clock_limit() - (int)ticks) / TICK_HZ;
+        sprintf(n[1].text, "WITHIN %d:%02d", clock_limit() / TICK_HZ / 60,
+                clock_limit() / TICK_HZ % 60);
+        sprintf(n[1].value, "%d:%02d", d / 60, d % 60);
+        n[1].done = state == MISSION_APPROVED;
         count = 2;
         break;
     }

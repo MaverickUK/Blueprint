@@ -411,11 +411,11 @@ static int throw_grenade(Body *b, int tx, int ty, int damage)
     t = CLAMP(ABS(tx - sx) / 3, 30, 70);
     for (try_ = 0; try_ < 2; try_++, t = t * 2 / 3) {
         vx = CLAMP(FIX(tx - sx) / t, -FIX(5), FIX(5));
-        vy = MAX((FIX(ty - sy) - GRENADE_GRAVITY * t * t / 2) / t, -FIX(6));
+        vy = MAX((FIX(ty - sy) - GRAV(GRENADE_GRAVITY) * t * t / 2) / t, -FIX(6));
         x = FIX(sx);
         y = FIX(sy);
         for (gvy = vy, i = 0; i < t + 10; i++) {
-            gvy = MIN(gvy + GRENADE_GRAVITY, FIX(6));
+            gvy = MIN(gvy + GRAV(GRENADE_GRAVITY), FIX(6));
             if (world_solid_px(UNFIX(x + vx), UNFIX(y + gvy)))
                 break;
             x += vx;
@@ -648,7 +648,9 @@ static void move(Body *b)
         b->jet = 1;
     if (!b->want_jump || (b == player && player_fuel == 0))
         b->jet = 0;
-    b->vy += GRAVITY;
+    b->vy += GRAV(GRAVITY);
+    if (world_breaches > 0)                     /* the air going out of a breach */
+        world_suction(UNFIX(b->x), UNFIX(b->y), &b->vx, &b->vy);
     if (b->jet) {
         if (b->vy > -k->jet_rise)               /* it doesn't slow a faster rise */
             b->vy = MAX(b->vy - k->jet, -k->jet_rise);
@@ -657,7 +659,7 @@ static void move(Body *b)
         if (b == player && player_fuel > 0)
             player_fuel--;
     } else if (b->jumping && !b->want_jump && b->vy < -FIX(1)) {
-        b->vy += GRAVITY;                       /* let go of jump early: a lower jump */
+        b->vy += GRAV(GRAVITY);                 /* let go of jump early: a lower jump */
     }
     b->vx = CLAMP(b->vx, -MAX_SPEED, MAX_SPEED);
     b->vy = CLAMP(b->vy, -MAX_SPEED, MAX_FALL);

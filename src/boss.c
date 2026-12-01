@@ -775,7 +775,7 @@ static void shoot(void)
         tx = UNFIX(player->x) + rnd_pm(20);
         t = CLAMP(ABS(tx - pod.x) / 3, 35, 70);
         vx = CLAMP(FIX(tx - pod.x) / t, -FIX(5), FIX(5));
-        vy = (FIX(UNFIX(player->y) - pod.y) - GRENADE_GRAVITY * t * t / 2) / t;
+        vy = (FIX(UNFIX(player->y) - pod.y) - GRAV(GRENADE_GRAVITY) * t * t / 2) / t;
         vy = MAX(vy, -FIX(6));
         proj_spawn(PROJ_GRENADE, TEAM_ENEMY, FIX(pod.x), FIX(pod.y), vx, vy, t + 40,
                    SPEC.mortar_damage, 0);
@@ -1049,11 +1049,11 @@ void boss_annotate(int camx, int camy)
         x = UNFIX(w.x) - w.face * 44 - camx;
         top = to_world(4, -41).y - camy;
         ground = UNFIX(w.hy) + SPEC.stand - camy;
-        hgt = (ground - top) * 10 / level_info.ruler;
+        hgt = ground - top;
         gfx_line(x, top, x, ground, C_LCYAN);
         gfx_rect(x - 2, top, 5, 1, C_LCYAN);
         gfx_rect(x - 2, ground, 5, 1, C_LCYAN);
-        sprintf(buf, "%d.%d %s", hgt / 10, hgt % 10, level_info.unit);
+        world_length(buf, hgt, 0);
         y = (top + ground) / 2 - 3;
         gfx_rect(x - gfx_text_width(buf) / 2 - 1, y - 1, gfx_text_width(buf) + 1, 7, C_BLUE);
         gfx_text(x - gfx_text_width(buf) / 2, y, buf, C_LCYAN);
