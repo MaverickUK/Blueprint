@@ -262,21 +262,6 @@ typedef struct {
 static Dim dims[MAX_CANDIDATES];
 static int dim_count;
 
-/* Is tile (tx, ty) part of an edge of this kind: structure (steel, stone, brick, wood,
- * concrete or aluminium: not bedrock, doors, glass or canisters), with air that side? */
-static int on_edge(int tx, int ty, int edge)
-{
-    const Cell *c;
-
-    if (tx < 0 || ty < 0 || tx >= world_w || ty >= world_h)
-        return 0;
-    c = &world[ty][tx];
-    return (c->mat == M_STEEL || c->mat == M_STONE || c->mat == M_BRICK || c->mat == M_WOOD
-            || c->mat == M_CONCRETE
-            || c->mat == M_ALUMINIUM)
-        && (c->edges & edge);
-}
-
 /* A length in pixels, in the level's units: "4.0 M". Pixels if the level has no ruler. */
 static void measure(char *buf, int px)
 {
@@ -308,37 +293,80 @@ static void add_dim(int tx, int ty, int len, int edge)
     dim_count++;
 }
 
-/* Every edge wholly inside tiles tx0..tx1, ty0..ty1: runs along rows (undersides) and down
- * columns (faces). A run that carries on past the window isn't wholly seen: left out. */
+/* Index of the low set bit. Called only for nonzero words. */
+#ifdef __WATCOMC__
+static int first_bit(unsigned bits);
+#pragma aux first_bit = "bsf eax,eax" parm [eax] value [eax] modify exact [eax]
+#else
+static int first_bit(unsigned bits)
+{
+    int n = 0;
+
+    while (!(bits & 1u)) {
+        bits >>= 1;
+        n++;
+    }
+    return n;
+}
+#endif
+
+/* Find the next set bit (or clear bit with invert = ~0u) before end. */
+static int next_edge_bit(const unsigned *line, int pos, int end, unsigned invert)
+{
+    unsigned mask = ~0u << (pos & 31), bits;
+    int base = pos & ~31;
+
+    while (base < end) {
+        bits = (line[base >> 5] ^ invert) & mask;
+        if (bits) {
+            pos = base + first_bit(bits);
+            return MIN(pos, end);
+        }
+        base += 32;
+        mask = ~0u;
+    }
+    return end;
+}
+
+static void find_dim_line(const unsigned *line, int lo, int end, int limit, int fixed, int edge)
+{
+    int start, stop, pos = lo;
+
+    /* A run crossing either screen edge cannot be dimensioned. */
+    if (lo > 0 && (line[(lo - 1) >> 5] & (1u << ((lo - 1) & 31))))
+        pos = next_edge_bit(line, lo, end, ~0u);
+    while (pos < end && dim_count < MAX_CANDIDATES) {
+        start = next_edge_bit(line, pos, end, 0);
+        if (start == end)
+            break;
+        stop = next_edge_bit(line, start + 1, end, ~0u);
+        if (stop == end && end < limit && (line[end >> 5] & (1u << (end & 31))))
+            break;
+        if (stop - start >= 2) {
+            if (edge == EDGE_DOWN)
+                add_dim(start, fixed, stop - start, edge);
+            else
+                add_dim(fixed, start, stop - start, edge);
+        }
+        pos = stop + 1;
+    }
+}
+
 static void find_dims(int tx0, int ty0, int tx1, int ty1)
 {
-    static const int faces[2] = {EDGE_LEFT, EDGE_RIGHT};
-    int tx, ty, start, f;
+    int tx, ty, xend = MIN(tx1 + 1, world_w), yend = MIN(ty1 + 1, world_h);
 
+    tx0 = MAX(0, tx0);
+    ty0 = MAX(0, ty0);
     dim_count = 0;
-    for (ty = ty0; ty <= ty1; ty++)
-        for (tx = tx0; tx <= tx1; tx++) {
-            if (!on_edge(tx, ty, EDGE_DOWN) || on_edge(tx - 1, ty, EDGE_DOWN))
-                continue;                       /* not the start of an underside */
-            if (tx == tx0 && on_edge(tx0 - 1, ty, EDGE_DOWN))
-                continue;
-            start = tx;
-            while (tx + 1 <= tx1 && on_edge(tx + 1, ty, EDGE_DOWN))
-                tx++;
-            if (!on_edge(tx + 1, ty, EDGE_DOWN))
-                add_dim(start, ty, tx - start + 1, EDGE_DOWN);
-        }
-    for (f = 0; f < 2; f++)
-        for (tx = tx0; tx <= tx1; tx++)
-            for (ty = ty0; ty <= ty1; ty++) {
-                if (!on_edge(tx, ty, faces[f]) || on_edge(tx, ty - 1, faces[f]))
-                    continue;
-                start = ty;
-                while (ty + 1 <= ty1 && on_edge(tx, ty + 1, faces[f]))
-                    ty++;
-                if (!on_edge(tx, ty + 1, faces[f]))
-                    add_dim(tx, start, ty - start + 1, faces[f]);
-            }
+    if (tx0 >= xend || ty0 >= yend)
+        return;
+    for (ty = ty0; ty < yend; ty++)
+        find_dim_line(world_undersides[ty], tx0, xend, world_w, ty, EDGE_DOWN);
+    for (tx = tx0; tx < xend; tx++)
+        find_dim_line(world_left_faces[tx], ty0, yend, world_h, tx, EDGE_LEFT);
+    for (tx = tx0; tx < xend; tx++)
+        find_dim_line(world_right_faces[tx], ty0, yend, world_h, tx, EDGE_RIGHT);
 }
 
 static void arrow_side(int x, int y, int dir, int c)   /* dir: -1 points left, 1 right */
@@ -379,8 +407,8 @@ static void draw_dim(const Dim *d, int camx, int camy, const char *text)
 }
 
 /* The dimensions chosen for the tiles on screen, kept until the screen moves onto other
- * tiles or the structure changes (world_version): finding them is a scan of every tile on
- * the screen, too dear to do every frame on a 386. Boxes are in world pixels. */
+ * tiles or the structure changes (world_version): ties follow row order for undersides
+ * and column order for each face. Boxes are in world pixels. */
 static Dim chosen[MAX_DIMS];
 static int chosen_count;
 static int chosen_at[4] = {-1, -1, -1, -1};

@@ -316,15 +316,24 @@ static void add_run(int pixel, int offset, int count)
     run_count++;
 }
 
+static int same_eight_pixels(const unsigned char *a, const unsigned char *b)
+{
+    return *(const unsigned *)a == *(const unsigned *)b
+        && *(const unsigned *)(a + 4) == *(const unsigned *)(b + 4);
+}
+
 /* The runs from sending: along each row of cells, each run of cells sent (a byte more
  * when panned: a cell is then in two bytes), on each of its 8 lines; and the lines
  * new0..new1 - 1 whole. */
-static void runs_from_cells(int pan, int new0, int new1)
+static void runs_from_cells(const unsigned char *fb, const unsigned char *old,
+                            int dx, int dy, int pan, int new0, int new1)
 {
     static short row_b0[CELLS_X], row_n[CELLS_X];   /* a cell row's runs: the same on its 8 lines */
     int shown = pan ? LINE_BYTES + 1 : LINE_BYTES, cy, c0, c1, y, n, r, end;
     const unsigned char *row;
     int pixel = 0, offset = 0;
+    int left = MAX(0, -dx), right = MIN(SCREEN_W, SCREEN_W - dx);
+    int old_shift = dy * SCREEN_W + dx;
 
     for (cy = 0; cy < CELLS_Y; cy++) {
         row = sending + cy * CELLS_X;
@@ -352,8 +361,33 @@ static void runs_from_cells(int pan, int new0, int new1)
             if (y >= new0 && y < new1)
                 add_run(pixel, offset, shown);
             else
-                for (r = 0; r < n; r++)
-                    add_run(pixel + row_b0[r] * 8, offset + row_b0[r], row_n[r]);
+                for (r = 0; r < n; r++) {
+                    int first = row_b0[r], last = first + row_n[r];
+                    int x = first * 8 - pan;
+                    const unsigned char *a, *b;
+
+                    /* A changed cell covers eight lines. Trim matching eight-pixel
+                     * groups from both ends, keeping the middle in one transfer.
+                     * At either screen edge we may have no matching old pixels. */
+                    if (x >= left && last * 8 - pan <= right) {
+                        a = fb + pixel + x;
+                        b = old + (pixel + x + old_shift);
+                        while (first < last && same_eight_pixels(a, b)) {
+                            first++;
+                            a += 8;
+                            b += 8;
+                        }
+                        a += (last - first) * 8;
+                        b += (last - first) * 8;
+                        while (last > first && same_eight_pixels(a - 8, b - 8)) {
+                            last--;
+                            a -= 8;
+                            b -= 8;
+                        }
+                    }
+                    if (first < last)
+                        add_run(pixel + first * 8, offset + first, last - first);
+                }
         }
     }
 }
@@ -417,7 +451,7 @@ static void find_runs(const unsigned char *fb, unsigned *origin, int *pan)
         for (i = 0; i < CELLS / 4; i++)
             g[i] = d[i] | e[i] | f[i];
         compare_cells(fb, old->fb, flags, sending);
-        runs_from_cells(*pan, 0, 0);
+        runs_from_cells(fb, old->fb, dx, dy, *pan, 0, 0);
         return;
     }
     /* Moved: what's drawn now; what was drawn then, and owed, where it is now. Each is
@@ -448,7 +482,7 @@ static void find_runs(const unsigned char *fb, unsigned *origin, int *pan)
             for (cx = MIN(CELLS_X - 1, LINE_BYTES - dbyte - 1); cx < CELLS_X; cx++)
                 sending[cy * CELLS_X + cx] = 1;
         }
-    runs_from_cells(*pan, dy > 0 ? SCREEN_H - dy : 0, dy > 0 ? SCREEN_H : -dy);
+    runs_from_cells(fb, old->fb, dx, dy, *pan, dy > 0 ? SCREEN_H - dy : 0, dy > 0 ? SCREEN_H : -dy);
 }
 
 /* Moves n bytes of video memory, in all four planes at once, from one place to another

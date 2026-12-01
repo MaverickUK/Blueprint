@@ -188,10 +188,24 @@ static int material_of(char ch)
     return M_EMPTY;
 }
 
+unsigned world_undersides[MAX_MAP_H][(MAX_MAP_W + 31) / 32];
+unsigned world_left_faces[MAX_MAP_W][(MAX_MAP_H + 31) / 32];
+unsigned world_right_faces[MAX_MAP_W][(MAX_MAP_H + 31) / 32];
+
+static void set_edge_bit(unsigned *line, int pos, int present)
+{
+    unsigned bit = 1u << (pos & 31);
+
+    if (present)
+        line[pos >> 5] |= bit;
+    else
+        line[pos >> 5] &= ~bit;
+}
+
 /* Which sides of tile (tx, ty) face air, and so are outlined. */
 static void set_edges(int tx, int ty)
 {
-    int e = 0;
+    int e = 0, m;
 
     if (tx < 0 || ty < 0 || tx >= world_w || ty >= world_h)
         return;
@@ -200,6 +214,13 @@ static void set_edges(int tx, int ty)
     if (!world_solid(tx - 1, ty)) e |= EDGE_LEFT;
     if (!world_solid(tx + 1, ty)) e |= EDGE_RIGHT;
     world[ty][tx].edges = (unsigned char)e;
+    m = world[ty][tx].mat;
+    if (m != M_STEEL && m != M_STONE && m != M_BRICK && m != M_WOOD
+            && m != M_CONCRETE && m != M_ALUMINIUM)
+        e = 0;
+    set_edge_bit(world_undersides[ty], tx, e & EDGE_DOWN);
+    set_edge_bit(world_left_faces[tx], ty, e & EDGE_LEFT);
+    set_edge_bit(world_right_faces[tx], ty, e & EDGE_RIGHT);
 }
 
 static void set_edges_around(int tx, int ty)

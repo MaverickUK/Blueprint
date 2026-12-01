@@ -2,6 +2,11 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.20.3] - 2026-12-01
+
+- The EGA renderer skips conversion and video writes for unchanged groups of eight pixels at either end of a scanline transfer.
+- Dimension labels find exposed structural edges from a bit per tile, updated when the tile outlines change.
+
 ## [0.20.2] - 2026-12-01
 
 - Structural support searches skip bedrock and anchors that cannot reach another load-bearing tile.

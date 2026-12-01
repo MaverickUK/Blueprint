@@ -56,6 +56,12 @@ typedef struct {
 #define EDGE_LEFT  4
 #define EDGE_RIGHT 8
 
+/* Exposed structural edges used by dimension labels. Undersides run along rows,
+ * faces down columns, with one bit per tile in each direction. */
+extern unsigned world_undersides[MAX_MAP_H][(MAX_MAP_W + 31) / 32];
+extern unsigned world_left_faces[MAX_MAP_W][(MAX_MAP_H + 31) / 32];
+extern unsigned world_right_faces[MAX_MAP_W][(MAX_MAP_H + 31) / 32];
+
 extern Cell world[MAX_MAP_H][MAX_MAP_W];
 extern int world_w, world_h;        /* the level's size in tiles */
 
