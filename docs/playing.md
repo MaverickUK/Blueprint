@@ -95,3 +95,19 @@ The objectives are the drawing's notes, in the bottom left, struck through as th
 | `... /DETAIL=ESSENTIAL /LETTERBOX /HALF` | play with these settings this time, instead of `BLUEPRT.CFG`'s (`/DETAIL=FULL`, `ESSENTIAL` or `OFF`) |
 
 `tools/run.sh 486dx2 LEVEL3.TXT` does the same in DOSBox-X.
+
+## Sound on a newer PC
+
+A Sound Blaster 2.0, Pro or 16 (or one that copies them) plays everything; an Adlib, or a Sound Blaster 1.x, gets the PC speaker. On a PC too new for a Sound Blaster, with an HDA, AC'97 or PCI sound card, [SBEMU](https://github.com/crazii/SBEMU) or [VSBHDA](https://github.com/Baron-von-Riedesel/VSBHDA) can stand in for one, with one more step than most games need.
+
+The game's DOS extender, DOS/32A, uses JEMM's VCPI if it's there, in preference to the HDPMI32i host the emulator works through, and then the emulator can't see the game at all: no Sound Blaster is found. So turn VCPI off after the emulator is loaded, and on again after:
+
+```bat
+HDPMI32I -x
+VSBHDA
+JEMMEX NOVCPI
+BLUEPRT
+JEMMEX VCPI
+```
+
+With JEMM386 rather than JEMMEX, the same with `JEMM386`. The `BLASTER` setting chooses the card emulated: `SET BLASTER=A220 I5 D1 T3` is a Sound Blaster 2.0, and `A220 I5 D1 H5 T6` a Sound Blaster 16. Version 0.20.1 or later is needed: before it, the game froze the PC as soon as a sound played under these emulators.

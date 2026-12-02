@@ -18,7 +18,7 @@ It's a 32-bit protected-mode program: Open Watcom C, running under the DOS/32A e
 
 ## On a real PC
 
-Copy `BLUEPRT.EXE`, `SOUNDS.DAT` and the `LEVEL*.TXT` files to one directory and run `BLUEPRT`. The DOS/32A extender is bound into the EXE, so nothing else is needed. It needs an EGA or VGA card, and a mouse driver for aiming; without one, you aim straight ahead. For a Sound Blaster (2.0 or later), DOS's `BLASTER` setting has to say where it is, as its install sets it: `SET BLASTER=A220 I5 D1`. Each [release](https://github.com/MaverickUK/Blueprint/releases) has these files zipped, ready to run.
+Copy `BLUEPRT.EXE`, `SOUNDS.DAT` and the `LEVEL*.TXT` files to one directory and run `BLUEPRT`. The DOS/32A extender is bound into the EXE, so nothing else is needed. It needs an EGA or VGA card, and a mouse driver for aiming; without one, you aim straight ahead. For a Sound Blaster (2.0 or later), DOS's `BLASTER` setting has to say where it is, as its install sets it: `SET BLASTER=A220 I5 D1`. On a newer PC with SBEMU or VSBHDA, see [Sound on a newer PC](playing.md#sound-on-a-newer-pc). Each [release](https://github.com/MaverickUK/Blueprint/releases) has these files zipped, ready to run.
 
 ## Releases
 

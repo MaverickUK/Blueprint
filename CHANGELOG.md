@@ -2,6 +2,17 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.20.1] - 2026-12-01
+
+### Fixed
+
+- **The Sound Blaster froze the PC under SBEMU and VSBHDA,** the emulators for newer machines. They need the HDPMI32i DPMI host, which runs interrupts on a stack of its own, and the mixer, called from the Blaster's interrupt, read and wrote the wrong memory on it. It now runs on a stack of the game's own. Reproduced and checked in DOSBox-X under JEMM386 NOVCPI and HDPMI32i.
+- **A Sound Blaster 1.x** (or an emulated one) was taken for one the game can play through, and stayed silent. The DSP's version is now asked; below 2.0, the game uses the speaker.
+
+### Added
+
+- [Playing](docs/playing.md#sound-on-a-newer-pc): how to get sound from SBEMU or VSBHDA. The game's DOS extender, DOS/32A, uses VCPI if it can, and the emulators can't see a program that does, so JEMM's NOVCPI option has to be set before the game runs.
+
 ## [0.20.0] - 2026-11-30
 
 The `perf/386` and `feature/fortress` branches, merged: the nine alphas below, together.
