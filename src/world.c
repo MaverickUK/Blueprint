@@ -233,9 +233,9 @@ static void set_edges_around(int tx, int ty)
  * over their span lose that allowance. Cut a long bridge and the middle falls, not just
  * the cut.
  *
- * When a tile is removed, every reach is worked out again from the bedrock and anchors;
- * tiles too far from support creak for a moment, then fall as blocks that crush what they
- * land on and shatter.
+ * When a tile is removed, the reaches that depended on it are worked out again (below,
+ * "Keeping the reaches up to date"); tiles too far from support creak for a moment, then
+ * fall as blocks that crush what they land on and shatter.
  *
  * Damage is local. A break weakens the structure only within WEAK_RADIUS tiles of it (the
  * *weak zone*): there tiles are held to their span, or their reach as built, and lose the
@@ -379,6 +379,218 @@ static void find_reach(int unlimited)
 #undef VISIT
 }
 
+/* ---- Keeping the reaches up to date ----
+ *
+ * Between checks the structure only ever loses: tiles go (remove_tile), allowances shrink
+ * (lose_allowance), the weak zone grows (weaken). So reaches only lengthen, and only those
+ * whose shortest way to support went through something that changed. Each change is noted
+ * as it happens (note_change); then, rather than search the whole level again (find_reach,
+ * a few thousand tiles: the dearest thing a break did, 70-130 ms on a real 386), the
+ * search is done again only for the tiles that may have changed:
+ *   1. The set: each changed tile, and every tile whose reach came from one in the set
+ *      (the one below it at the same reach, a free step up; one beside or above it at one
+ *      less), and so on. A tile outside it still has its way to support untouched, and its
+ *      reach can't have shortened, so it's as it was.
+ *   2. The set's reaches are forgotten, then found again as find_reach finds them, layer by
+ *      layer, starting from the tiles round the set at their reaches. Shortest distances
+ *      don't depend on the order they're found in, so they come out as the whole search's.
+ * Too big a set (a great collapse), and it's the whole search after all. /CHECKREACH does
+ * the whole search after every repair, and counts the tiles where they differ. */
+#define MAX_NOTED   2048
+#define REPAIR_MOST 4000
+static short noted_x[MAX_NOTED], noted_y[MAX_NOTED];
+static int noted_count, noted_all;      /* noted_all: too many to say: the whole search */
+static unsigned char in_set[MAX_MAP_H][MAX_MAP_W];
+static short set_x[REPAIR_MOST], set_y[REPAIR_MOST];
+static int set_count;
+int world_check_reach;
+long world_reach_failures;
+/* Tiles out of reach that couldn't start to creak (the falling list was full): a check
+ * tries them again (check_support). pending_all: too many to list. */
+#define MAX_PENDING 1024
+static int pending[MAX_PENDING], pending_count, pending_all;
+
+static void note_change(int x, int y)
+{
+    if (noted_count < MAX_NOTED) {
+        noted_x[noted_count] = (short)x;
+        noted_y[noted_count] = (short)y;
+        noted_count++;
+    } else
+        noted_all = 1;
+}
+
+/* Adds (x, y) to the set, unless it's a seed (its reach is 0, whatever else changes): 0 if
+ * the set is full. */
+static int add_to_set(int x, int y)
+{
+    const Cell *c = &world[y][x];
+
+    if (in_set[y][x] || (BEARS(c->mat) && (c->mat == M_BEDROCK || c->anchor)))
+        return 1;
+    if (set_count >= REPAIR_MOST)
+        return 0;
+    in_set[y][x] = 1;
+    set_x[set_count] = (short)x;
+    set_y[set_count] = (short)y;
+    set_count++;
+    return 1;
+}
+
+/* Every tile whose reach may have changed since the last check, into the set (with the
+ * reaches as they were): 0 if it's too big. */
+static int find_set(void)
+{
+    int i, x, y, r, ok = 1;
+
+    for (i = 0; i < noted_count && ok; i++) {
+        x = noted_x[i];
+        y = noted_y[i];
+        if (reach[y][x] != NO_REACH)
+            ok = add_to_set(x, y);
+    }
+    for (i = 0; i < set_count && ok; i++) {    /* and what hung on each */
+        x = set_x[i];
+        y = set_y[i];
+        r = reach[y][x];
+        if (y > 0 && BEARS(world[y - 1][x].mat) && reach[y - 1][x] == r)
+            ok = add_to_set(x, y - 1);          /* resting on it */
+        if (ok && x > 0 && BEARS(world[y][x - 1].mat) && reach[y][x - 1] == r + 1)
+            ok = add_to_set(x - 1, y);          /* reaching out from it */
+        if (ok && x + 1 < world_w && BEARS(world[y][x + 1].mat) && reach[y][x + 1] == r + 1)
+            ok = add_to_set(x + 1, y);
+        if (ok && y + 1 < world_h && BEARS(world[y + 1][x].mat) && reach[y + 1][x] == r + 1)
+            ok = add_to_set(x, y + 1);          /* hanging from it */
+    }
+    return ok;
+}
+
+/* The set's reaches found again, from the tiles round it: as find_reach does, layer by
+ * layer, but stepping only into the set. */
+static void repair_set(int unlimited)
+{
+    static short src_next[REPAIR_MOST * 4];
+    static short src_head[NO_REACH];
+    static short src_x[REPAIR_MOST * 4], src_y[REPAIR_MOST * 4];
+    int i, k, x, y, d, nd, n, n_next, head, srcs = 0, lowest = NO_REACH;
+    unsigned char *nr;
+    static const int dx[4] = {0, 1, -1, 0}, dy[4] = {-1, 0, 0, 1};
+
+    for (i = 0; i < set_count; i++) {           /* forgotten */
+        x = set_x[i];
+        y = set_y[i];
+        if (reach[y][x] != NO_REACH)
+            reached_count--;
+        reach[y][x] = NO_REACH;
+    }
+    /* The tiles round the set, at their reaches, by reach (a list for each). */
+    for (d = 0; d < NO_REACH; d++)
+        src_head[d] = -1;
+    for (i = 0; i < set_count; i++)
+        for (k = 0; k < 4; k++) {
+            x = set_x[i] + dx[k];
+            y = set_y[i] + dy[k];
+            if (x < 0 || y < 0 || x >= world_w || y >= world_h || in_set[y][x]
+                    || reach[y][x] == NO_REACH || !BEARS(world[y][x].mat))
+                continue;
+            d = reach[y][x];
+            src_x[srcs] = (short)x;
+            src_y[srcs] = (short)y;
+            src_next[srcs] = src_head[d];
+            src_head[d] = (short)srcs;
+            srcs++;
+            lowest = MIN(lowest, d);
+        }
+#define VISIT(nx, ny, nd) do { \
+        nr = &reach[ny][nx]; \
+        if (in_set[ny][nx] && BEARS(world[ny][nx].mat) && (nd) < *nr) { \
+            if ((nd) != d && (nd) > ALLOWED(nx, ny, unlimited)) \
+                break; \
+            if (*nr == NO_REACH) \
+                reached_count++; \
+            *nr = (unsigned char)(nd); \
+            if ((nd) == d) { \
+                queue_x[n] = (short)(nx); \
+                queue_y[n] = (short)(ny); \
+                n++; \
+            } else { \
+                next_x[n_next] = (short)(nx); \
+                next_y[n_next] = (short)(ny); \
+                n_next++; \
+            } \
+        } \
+    } while (0)
+    n = 0;
+    for (d = lowest; d < NO_REACH - 1; d++) {
+        for (k = src_head[d]; k >= 0; k = src_next[k]) {    /* this layer's from round it */
+            queue_x[n] = src_x[k];
+            queue_y[n] = src_y[k];
+            n++;
+        }
+        if (n == 0) {
+            for (k = d + 1; k < NO_REACH - 1 && src_head[k] < 0; k++)
+                ;
+            if (k >= NO_REACH - 1)
+                break;                          /* nothing more to start from */
+            continue;
+        }
+        n_next = 0;
+        for (head = 0; head < n; head++) {      /* n grows as free steps up are added */
+            x = queue_x[head];
+            y = queue_y[head];
+            if (reach[y][x] != d)
+                continue;
+            nd = d + 1;
+            if (y > 0)
+                VISIT(x, y - 1, d);
+            if (x + 1 < world_w)
+                VISIT(x + 1, y, nd);
+            if (x > 0)
+                VISIT(x - 1, y, nd);
+            if (y + 1 < world_h)
+                VISIT(x, y + 1, nd);
+        }
+        memcpy(queue_x, next_x, n_next * sizeof next_x[0]);
+        memcpy(queue_y, next_y, n_next * sizeof next_y[0]);
+        n = n_next;
+    }
+#undef VISIT
+}
+
+/* Brings the reaches up to date with what's been noted: the set worked out again, or the
+ * whole search. Returns 1 if it was the whole search (and the set says nothing). */
+static int update_reach(void)
+{
+    static unsigned char was[MAX_MAP_H][MAX_MAP_W];
+    int i, x, y, whole, was_reached;
+
+    for (i = 0; i < set_count; i++)
+        in_set[set_y[i]][set_x[i]] = 0;
+    set_count = 0;
+    whole = noted_all || !find_set();
+    if (whole) {
+        for (i = 0; i < set_count; i++)
+            in_set[set_y[i]][set_x[i]] = 0;
+        set_count = 0;
+        find_reach(0);
+    } else
+        repair_set(0);
+    noted_count = 0;
+    noted_all = 0;
+    if (world_check_reach && !whole) {          /* /CHECKREACH: as the whole search has it? */
+        memcpy(was, reach, sizeof was);
+        was_reached = reached_count;
+        find_reach(0);
+        for (y = 0; y < world_h; y++)
+            for (x = 0; x < world_w; x++)
+                if (was[y][x] != reach[y][x])
+                    world_reach_failures++;
+        if (was_reached != reached_count)
+            world_reach_failures++;
+    }
+    return whole;
+}
+
 /* At load: whatever isn't joined to bedrock becomes an anchor, and stays up; then every
  * tile's reach is noted as built. */
 static void as_built(void)
@@ -394,6 +606,12 @@ static void as_built(void)
     find_seeds();
     find_reach(1);
     memcpy(built, reach, sizeof built);
+    noted_count = 0;
+    noted_all = 0;
+    memset(in_set, 0, sizeof in_set);
+    set_count = 0;
+    pending_count = 0;
+    pending_all = 0;
 }
 
 /* Is tile (x, y) standing on its as-built allowance: further from support than its span?
@@ -417,6 +635,7 @@ static void lose_allowance(int x, int y)
     int i, nx, ny, n = 0, head;
 
     built[y][x] = 0;
+    note_change(x, y);
     damaged[y][x] = 1;
     any_damaged = 1;
     next_x[n] = (short)x;
@@ -430,6 +649,7 @@ static void lose_allowance(int x, int y)
                     || !weak[ny][nx])
                 continue;                       /* only in the weak zone */
             built[ny][nx] = 0;
+            note_change(nx, ny);
             damaged[ny][nx] = 1;
             next_x[n] = (short)nx;
             next_y[n] = (short)ny;
@@ -455,15 +675,50 @@ static void start_creak(int x, int y)
     falling_count++;
 }
 
+/* What creaks and what's damaged, for tile (x, y), after a check (check_support). */
+static void creak_or_damage(int x, int y)
+{
+    if (!BEARS(world[y][x].mat))
+        return;
+    if (reach[y][x] == NO_REACH)
+        start_creak(x, y);
+    else if (reach[y][x] != before[y][x] && weak[y][x]) {  /* the long way round now */
+        damaged[y][x] = 1;
+        any_damaged = 1;
+    }
+}
+
+/* The tiles a check need look at (check_support): every one in a set worked out again,
+ * and those out of reach that couldn't start to creak (the falling list was full), as
+ * indexes y * MAX_MAP_W + x, put in map order. */
+static int looked[REPAIR_MOST * 8 + MAX_PENDING], looked_count;
+static unsigned char looked_at[MAX_MAP_H][MAX_MAP_W];
+
+static void look_at(int x, int y)
+{
+    if (!looked_at[y][x] && looked_count < (int)(sizeof looked / sizeof looked[0])) {
+        looked_at[y][x] = 1;
+        looked[looked_count++] = y * MAX_MAP_W + x;
+    }
+}
+
+static int by_map_order(const void *a, const void *b)
+{
+    return *(const int *)a - *(const int *)b;
+}
+
 /* After tiles go: whatever is now out of reach of support starts to creak. */
 static void check_support(void)
 {
-    int x, y, changed, x0, y0, x1, y1;
+    int x, y, i, changed, whole = 0, x0, y0, x1, y1;
 
     memcpy(before, reach, sizeof before);
     world_version++;
+    looked_count = 0;
     do {                        /* losing an allowance can lengthen other reaches: repeat */
-        find_reach(0);
+        whole |= update_reach();
+        for (i = 0; i < set_count && !whole; i++)
+            look_at(set_x[i], set_y[i]);
         changed = 0;
         for (y = weak_y0; y <= weak_y1; y++)    /* only weak tiles: only in its box */
             for (x = weak_x0; x <= weak_x1; x++)
@@ -472,29 +727,60 @@ static void check_support(void)
                     changed = 1;
                 }
     } while (changed);
-    /* What's out of reach creaks, wherever it is; what's reached the long way round is
-     * damaged, if it's weak. With everything reached, only the weak zone need be looked at. */
-    if (reached_count < bearing_count) {
-        x0 = y0 = 0;
-        x1 = world_w - 1;
-        y1 = world_h - 1;
+    if (looked_count >= (int)(sizeof looked / sizeof looked[0]) - 1)
+        whole = 1;
+    if (whole || pending_all) {
+        /* As it always was: what's out of reach creaks, wherever it is; what's reached
+         * the long way round is damaged, if it's weak. With everything reached, only the
+         * weak zone need be looked at. */
+        if (reached_count < bearing_count) {
+            x0 = y0 = 0;
+            x1 = world_w - 1;
+            y1 = world_h - 1;
+        } else {
+            x0 = weak_x0;
+            y0 = weak_y0;
+            x1 = weak_x1;
+            y1 = weak_y1;
+        }
+        for (y = y0; y <= y1; y++)
+            for (x = x0; x <= x1; x++)
+                creak_or_damage(x, y);
+        pending_count = 0;
+        pending_all = 0;
+        if (reached_count < bearing_count)      /* what couldn't start to creak, for next time */
+            for (y = 0; y < world_h; y++)
+                for (x = 0; x < world_w; x++)
+                    if (BEARS(world[y][x].mat) && reach[y][x] == NO_REACH
+                            && !world[y][x].creaking) {
+                        if (pending_count < MAX_PENDING)
+                            pending[pending_count++] = y * MAX_MAP_W + x;
+                        else
+                            pending_all = 1;
+                    }
     } else {
-        x0 = weak_x0;
-        y0 = weak_y0;
-        x1 = weak_x1;
-        y1 = weak_y1;
-    }
-    for (y = y0; y <= y1; y++)
-        for (x = x0; x <= x1; x++) {
-            if (!BEARS(world[y][x].mat))
-                continue;
-            if (reach[y][x] == NO_REACH)
-                start_creak(x, y);
-            else if (reach[y][x] != before[y][x] && weak[y][x]) {  /* the long way round now */
-                damaged[y][x] = 1;
-                any_damaged = 1;
+        /* Only the tiles whose reach may have changed can do either (any other is as it
+         * was: out of reach and creaking already, or waiting in pending), in the same map
+         * order as the whole loop above took them, so the creaks draw the same numbers. */
+        for (i = 0; i < pending_count; i++)
+            look_at(pending[i] % MAX_MAP_W, pending[i] / MAX_MAP_W);
+        qsort(looked, looked_count, sizeof looked[0], by_map_order);
+        pending_count = 0;
+        for (i = 0; i < looked_count; i++) {
+            x = looked[i] % MAX_MAP_W;
+            y = looked[i] / MAX_MAP_W;
+            creak_or_damage(x, y);
+            if (BEARS(world[y][x].mat) && reach[y][x] == NO_REACH && !world[y][x].creaking) {
+                if (pending_count < MAX_PENDING)
+                    pending[pending_count++] = looked[i];
+                else
+                    pending_all = 1;
             }
         }
+    }
+    for (i = 0; i < looked_count; i++)
+        looked_at[looked[i] / MAX_MAP_W][looked[i] % MAX_MAP_W] = 0;
+    looked_count = 0;
 }
 
 /* Does solid tile (x, y) only rest on the one below, at the same reach? */
@@ -557,7 +843,11 @@ static void weaken(int tx, int ty)
 
     for (y = y0; y <= y1; y++)
         for (x = x0; x <= x1; x++)
-            weak[y][x] = 1;
+            if (!weak[y][x]) {
+                weak[y][x] = 1;
+                if (BEARS(world[y][x].mat))
+                    note_change(x, y);          /* its allowance shrinks */
+            }
     if (weak_x1 < weak_x0) {
         weak_x0 = x0;
         weak_y0 = y0;
@@ -586,6 +876,7 @@ static void remove_tile(int tx, int ty)
     if (!bore)
         return;                                 /* glass: the structure doesn't notice */
     bearing_count--;
+    note_change(tx, ty);
     structure_changed = 1;                      /* what stood on it is worked out again */
     if (door)
         return;                                 /* a doorway is made to be open: nothing's weakened */

@@ -11,6 +11,7 @@
  *   BLUEPRT /BENCH                time the logic and the drawing on the busiest scenes
  *   BLUEPRT /BENCH /NOVSYNC       the same without waiting for the screen: the raw speed
  *   ... /PROFILE=F.BIN            sample where the time goes, into F.BIN (DOS: tools/profile.sh)
+ *   ... /CHECKREACH               after each repair of the structure, the whole search too: differences
  *   ... /CHECKCELLS               check every frame marked all it drew (screen.h), for the
  *                                 scenes and tours: says how many cells weren't
  *   ... /CHECKSCREEN              read each frame back from the EGA after sending it, and
@@ -343,6 +344,8 @@ int main(int argc, char **argv)
         }
         else if (arg_is(argv[i], "NOVSYNC", 0))
             plat_vsync = 0;
+        else if (arg_is(argv[i], "CHECKREACH", 0))
+            world_check_reach = 1;              /* the structure's repair against the whole search */
         else if (arg_is(argv[i], "CHECKCELLS", 0))
             screen_check = 1;
         else if (arg_is(argv[i], "CHECKSCREEN", 0))
@@ -435,6 +438,11 @@ int main(int argc, char **argv)
         printf("Blueprint %s; video: %s\n", BLUEPRINT_VERSION, plat_video());
     for (i = 0; i < bench; i++)
         print_bench(&results[i]);
+    if (world_check_reach) {
+        printf("reaches the repair got wrong: %ld\n", world_reach_failures);
+        if (world_reach_failures > 0)
+            ok = 0;
+    }
     if (screen_check) {
         printf("cells drawn on but not marked, or the sheet wrong: %ld\n", screen_check_failures);
         if (screen_check_failures > 0)

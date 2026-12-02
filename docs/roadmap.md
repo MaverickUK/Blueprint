@@ -9,7 +9,6 @@
 **Fixed in 0.22.0: `make dosshots` didn't match `make shots` in scenes where anything moves.** The cause was the order C evaluates a call's arguments in, which C leaves open: Watcom goes right to left, clang left to right, so `particle_spawn(..., rnd_pm(320), -rnd(400), ...)` handed the same random numbers to different arguments in the two builds. Now no expression calls `rnd()` or `vrnd()` twice; they're drawn into locals first, in the order written (the rule is in common.h). All 39 scenes and every tour match.
 
 **0.22.0: frames in the EGA's planes,** with assembly for sending them and for the particles, from the ideas in [pull request 1](https://github.com/MaverickUK/Blueprint/pull/1) (see design.md, Drawing). Left from it, worth trying next, each to be measured with `tools/profile.sh`:
-- **The structure's search, incrementally.** After a break, `find_reach` still searches the whole level (now faster, but whole). Only what depended on the broken tiles needs looking at again. The pull request did it; it's the hardest part to get right, and the worst frames come from it.
 - **Words drawn the same every frame** (labels, the aim line) are still put back, drawn and compared each frame: a band (as the HUD is) for anything fixed to the screen, or a cache by position.
 - **Real hardware.** DOSBox-X counts instructions; the owner's 386 says what the multiplies, divides and ISA writes saved.
 

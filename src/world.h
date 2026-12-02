@@ -58,6 +58,10 @@ typedef struct {
 
 extern Cell world[MAX_MAP_H][MAX_MAP_W];
 extern int world_w, world_h;        /* the level's size in tiles */
+/* /CHECKREACH: after each repair of the structure's reaches, the whole search too, and the
+ * tiles where they differ counted (world.c). */
+extern int world_check_reach;
+extern long world_reach_failures;
 
 /* What kind of damage: armour counts against bullets and blasts; fire hurts only what burns. */
 enum { DMG_BULLET, DMG_BLAST, DMG_FIRE };

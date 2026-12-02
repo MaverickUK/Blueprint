@@ -2,6 +2,17 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.22.2] - 2026-12-02
+
+### Changed
+
+- **The structure is repaired, not searched again, after a break.** Only the tiles whose way to support went through what changed are worked out again, from the tiles round them; the rest stand as they were. The same reaches as the whole search, exactly: `/CHECKREACH` runs both after every break and counts where they differ, and every tour and scene counts 0. Over the tours a repair is 1 to 154 tiles, against thousands. Gas burning's worst frame 103 ms to 77 at 386 speed in DOSBox-X (its logic 130 ms on the real 386, before), the office's 58 to 50.
+
+### Added
+
+- **`/CHECKREACH`.**
+- **The real 386's results for 0.22.1** in design.md: 22-37% less time a frame than 0.20.0-alpha.9, and twice DOSBox-X's 386DX-33 in every scene.
+
 ## [0.22.1] - 2026-12-02
 
 Faster again: 25-43% less time a frame than 0.20.1 in every benchmark scene at 386 speed in DOSBox-X (0.22.0: 18-36%).
