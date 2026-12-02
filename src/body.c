@@ -1,6 +1,7 @@
 /* body.c: movement, the enemies' AI, damage, dismemberment, and drawing bodies. */
 #include "common.h"
 #include "gfx.h"
+#include "drawroute.h"
 #include "world.h"
 #include "particle.h"
 #include "gib.h"

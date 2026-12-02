@@ -58,6 +58,8 @@ typedef struct {
 
 /* Exposed structural edges used by dimension labels. Undersides run along rows,
  * faces down columns, with one bit per tile in each direction. */
+/* The dimension renderer consumes these flags when it rebuilds an edge line. */
+extern unsigned char dim_down_dirty[MAX_MAP_H], dim_left_dirty[MAX_MAP_W], dim_right_dirty[MAX_MAP_W];
 extern unsigned world_undersides[MAX_MAP_H][(MAX_MAP_W + 31) / 32];
 extern unsigned world_left_faces[MAX_MAP_W][(MAX_MAP_H + 31) / 32];
 extern unsigned world_right_faces[MAX_MAP_W][(MAX_MAP_H + 31) / 32];
@@ -135,6 +137,20 @@ int  world_solid(int tx, int ty);                   /* outside the map counts as
  * particles): 1 for each material that's solid, made by world_reset. Its arguments are
  * used more than once, so they must have no side effects. */
 extern unsigned char world_solid_mat[M_COUNT];
+/* Padded rows let the particle loop address solidity with a single shift.
+ * The unused portion of each row is solid, including space beyond the map. */
+#define PARTICLE_ROW 256
+#if MAX_MAP_W > PARTICLE_ROW
+#error Particle solidity rows are smaller than the map
+#endif
+extern unsigned char particle_solid[MAX_MAP_H][PARTICLE_ROW];
+/* world_solid, inline, for everything outside world.c: the same answer from that grid (it's
+ * kept in step with the tiles, and its padding is solid, as outside the map is). The call
+ * and its four compares cost a 486 without a cache some 60 clocks, hundreds of times a
+ * frame. Its arguments are used twice, so they must have no side effects. */
+#ifndef WORLD_SOLID_IS_A_CALL
+#define world_solid(tx, ty)     ((unsigned)(tx) >= PARTICLE_ROW || (unsigned)(ty) >= MAX_MAP_H ? 1 : particle_solid[ty][tx])
+#endif
 #define WORLD_SOLID_PX(px, py) \
     ((unsigned)((px) >> 3) >= (unsigned)world_w || (unsigned)((py) >> 3) >= (unsigned)world_h \
      ? 1 : world_solid_mat[world[(py) >> 3][(px) >> 3].mat])

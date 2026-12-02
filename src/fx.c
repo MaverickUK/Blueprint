@@ -1,6 +1,8 @@
+#include "effect_rng.h"
 /* fx.c: explosions and the bits of show that go with them. */
 #include "common.h"
 #include "gfx.h"
+#include "drawroute.h"
 #include "world.h"
 #include "particle.h"
 #include "gib.h"
@@ -38,8 +40,8 @@ void fx_blood(int x, int y, int vx, int vy, int count)
     int i;
 
     for (i = 0; i < count; i++)
-        particle_spawn(P_BLOOD, x, y, vx + rnd_pm(300), vy + rnd_pm(300) - 128,
-                       2 * TICK_HZ + rnd(2 * TICK_HZ), C_LRED);
+        particle_spawn(P_BLOOD, x, y, vx + EFFECT_PM(300), vy + EFFECT_PM(300) - 128,
+                       2 * TICK_HZ + EFFECT_RND(2 * TICK_HZ), C_LRED);
 }
 
 void fx_sparks(int x, int y, int vx, int vy, int count, int colour)
@@ -47,13 +49,13 @@ void fx_sparks(int x, int y, int vx, int vy, int count, int colour)
     int i;
 
     for (i = 0; i < count; i++)
-        particle_spawn(P_SPARK, x, y, vx + rnd_pm(320), vy + rnd_pm(320), 12 + rnd(16), colour);
+        particle_spawn(P_SPARK, x, y, vx + EFFECT_PM(320), vy + EFFECT_PM(320), 12 + EFFECT_RND(16), colour);
 }
 
 static void blast_tile(int tx, int ty, int damage, int dx, int dy)
 {
     world_damage(tx, ty, damage, DMG_BLAST, dx * 64, dy * 64);
-    if (rnd(2) == 0)
+    if (EFFECT_RND(2) == 0)
         world_ignite(tx, ty);
 }
 
@@ -85,17 +87,17 @@ static void blast_effects(int x, int y, int radius, int damage, int force, int s
     gibs_push(x, y, radius * 2, force);
 
     for (i = 0; i < sparks; i++) {
-        a = rnd(256);
+        a = EFFECT_RND(256);
         sp = rnd(force);
-        particle_spawn(P_FIRE, x, y, COS(a) * sp / 256, SIN(a) * sp / 256, 8 + rnd(16), 0);
+        particle_spawn(P_FIRE, x, y, COS(a) * sp / 256, SIN(a) * sp / 256, 8 + EFFECT_RND(16), 0);
         if (i & 1) {
             sp = rnd(force * 3 / 2);
             particle_spawn(P_SPARK, x, y, COS(a + 90) * sp / 256, SIN(a + 90) * sp / 256,
-                           15 + rnd(20), rnd(2) ? C_YELLOW : C_WHITE);
+                           15 + EFFECT_RND(20), EFFECT_RND(2) ? C_YELLOW : C_WHITE);
         }
         if ((i & 3) == 0)
             particle_spawn(P_SMOKE, x + FIX(rnd_pm(radius / 2)), y + FIX(rnd_pm(radius / 2)),
-                           rnd_pm(96), -rnd(96), 40 + rnd(50), 0);
+                           EFFECT_PM(96), -EFFECT_RND(96), 40 + EFFECT_RND(50), 0);
     }
     fx_flash(x, y, radius / 2 + 2, 6);
     fx_shake = MAX(fx_shake, radius / 4);

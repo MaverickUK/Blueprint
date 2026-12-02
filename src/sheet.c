@@ -6,6 +6,7 @@
 #include "world.h"
 #include "prop.h"
 #include "sheet.h"
+#include "live.h"
 #include "screen.h"
 
 #define CHUNK_TX (SCREEN_W / TILE)      /* the sheet is redrawn a screenful at a time */
@@ -47,6 +48,7 @@ static void draw_scratch(int camx, int camy)
 
 void sheet_free(void)
 {
+    live_forget();
     free(sheet);
     sheet = 0;
 }
@@ -155,9 +157,14 @@ void sheet_refresh(int viewx, int viewy)
                     if (!marked[ty][tx])
                         continue;
                     marked[ty][tx] = 0;
-                    screen_change(tx * TILE - viewx, ty * TILE - viewy, TILE, TILE);
+                    if (!direct_mode) screen_change(tx * TILE - viewx, ty * TILE - viewy, TILE, TILE);
                     src = scratch + (ty * TILE - camy) * SCREEN_W + (tx * TILE - camx);
                     dst = sheet + (size_t)ty * TILE * sheet_w + tx * TILE;
+                    if(direct_mode){
+                        unsigned char tile[TILE*TILE];
+                        for(y=0;y<TILE;y++)memcpy(tile+y*TILE,src+y*SCREEN_W,TILE);
+                        live_tile_update(tx,ty,tile);
+                    }
                     for (y = 0; y < TILE; y++)
                         memcpy(dst + (size_t)y * sheet_w, src + y * SCREEN_W, TILE);
                 }
@@ -247,6 +254,7 @@ void sheet_restore(int x0, int y0, int x1, int y1, int camx, int camy)
                 continue;
             x = MAX(sx, 0);
             w = MIN(sx + TILE, SCREEN_W) - x;
+            if(direct_drawing){live_restore(x,MAX(sy,0),w,MIN(sy+TILE,SCREEN_H)-MAX(sy,0));continue;}
             screen_mark(x, MAX(sy, 0), w, MIN(sy + TILE, SCREEN_H) - MAX(sy, 0));
             for (y = MAX(sy, 0); y < MIN(sy + TILE, SCREEN_H); y++) {
                 src = sheet + (size_t)(y + camy) * sheet_w + (x + camx);
@@ -254,3 +262,5 @@ void sheet_restore(int x0, int y0, int x1, int y1, int camx, int camy)
             }
         }
 }
+
+const unsigned char *live_sheet(void){return sheet;}

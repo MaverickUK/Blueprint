@@ -3,6 +3,7 @@
 #include <string.h>
 #include "common.h"
 #include "gfx.h"
+#include "drawroute.h"
 #include "world.h"
 #include "body.h"
 #include "boss.h"

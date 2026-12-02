@@ -11,6 +11,7 @@
 #include <time.h>
 #include "common.h"
 #include "plat.h"
+#include "live.h"
 
 int plat_vsync = 1;
 int plat_full;
@@ -139,3 +140,8 @@ int plat_dump(const char *path, const unsigned char *fb)
     fclose(f);
     return 1;
 }
+
+/* The headless host renders its screenshots into the chunky framebuffer. */
+int live_available(void) { return 0; }
+void live_invalidate_pages(void) {}
+void live_damage_tile(int tx, int ty) { (void)tx; (void)ty; }

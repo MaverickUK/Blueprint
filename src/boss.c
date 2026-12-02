@@ -9,6 +9,7 @@
 #include <string.h>
 #include "common.h"
 #include "gfx.h"
+#include "drawroute.h"
 #include "world.h"
 #include "particle.h"
 #include "gib.h"
@@ -961,7 +962,7 @@ static void parts_list(void)
     char buf[12];
     int x = LIST_X, y = gfx_view_top + 3, wd = LIST_W, h = LIST_H, i, ry, c;
 
-    if (list_cache.valid && list_cache.y == y && list_cache.lost == w.lost
+    if (!direct_drawing && list_cache.valid && list_cache.y == y && list_cache.lost == w.lost
             && memcmp(list_cache.hp, w.hp, sizeof w.hp) == 0) {
         for (i = 0; i < h; i++)
             memcpy(gfx_fb + (y + i) * SCREEN_W + x, list_cache.img[i], wd);
@@ -988,6 +989,7 @@ static void parts_list(void)
             gfx_rect(x + 2, ry + 2, wd - 4, 1, C_LRED);
     }
     annotate_claim(x, y, wd, h);
+    if(direct_drawing){list_cache.valid=0;return;}
     for (i = 0; i < h; i++)                     /* kept, with what it shows */
         memcpy(list_cache.img[i], gfx_fb + (y + i) * SCREEN_W + x, wd);
     list_cache.y = y;

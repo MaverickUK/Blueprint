@@ -60,7 +60,7 @@ int isqrt(int n)
     return root;
 }
 
-static unsigned int rnd_state = 12345u;
+unsigned int rnd_state = 12345u;
 
 void rnd_seed(unsigned int seed)
 {
@@ -80,7 +80,7 @@ int rnd_pm(int n)
     return rnd(2 * n + 1) - n;
 }
 
-static unsigned int vrnd_state = 54321u;
+unsigned int vrnd_state = 54321u;
 
 int vrnd(int n)
 {
@@ -153,4 +153,10 @@ void prof_mark(int section)
     now = plat_clock();
     prof[section] += now - prof_last;
     prof_last = now;
+}
+
+void logic_rng_snapshot(unsigned *out)
+{
+    out[0]=rnd_state;
+    out[1]=vrnd_state;
 }

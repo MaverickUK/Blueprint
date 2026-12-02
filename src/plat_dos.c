@@ -33,6 +33,7 @@
 #include "common.h"
 #include "plat.h"
 #include "gfx.h"
+#include "live.h"
 #include "screen.h"
 
 #define VRAM        ((unsigned char *)0xA0000)
@@ -52,6 +53,7 @@
 
 static unsigned char planes[4][PLANE_STRIDE];  /* a line every `wide` bytes, like a page */
 static unsigned long pairs[0x1000]; /* see make_pairs */
+unsigned long paper_planes;          /* for planes.asm: see make_pairs */
 
 /* planes.asm: fb to the four planes, using pairs. Its registers, spelled out: */
 void to_planes(const unsigned char *fb, unsigned char *planes, const unsigned long *pairs, int n);
@@ -75,6 +77,8 @@ void compare_cells(const unsigned char *fb, const unsigned char *old, const unsi
  * shows is moved back to the middle within video memory (relocate), and it goes on from
  * there. With less memory, a line is 40 bytes, pages are 8 KB
  * apart and a moved camera sends everything. /NOSCROLL does that on any card. */
+extern int pair_pages, record_display;
+extern unsigned long display_sample[7];
 static int pages = 2;
 static int back_page = 1;
 static int scrolling;           /* 256 KB: hardware scrolling */
@@ -199,14 +203,79 @@ static void make_pairs(void)
     for (p0 = 0; p0 < 16; p0++)
         for (p1 = 0; p1 < 16; p1++) {
             v = 0;
-            for (plane = 0; plane < 4; plane++) {
-                if (p0 & (1 << plane))
+            for (plane = 0; plane < 4; plane++) {       /* a colour's bits are its pattern's */
+                if (plane_code[p0] & (1 << plane))
                     v |= 0x80UL << (plane * 8);
-                if (p1 & (1 << plane))
+                if (plane_code[p1] & (1 << plane))
                     v |= 0x40UL << (plane * 8);
             }
             pairs[p0 | p1 << 8] = v;
         }
+    paper_planes = 0;                           /* planes.asm: eight pixels of paper at once */
+    for (plane = 0; plane < 4; plane++)
+        if (plane_code[C_BLUE] & (1 << plane))
+            paper_planes |= 0xFFUL << (plane * 8);
+}
+
+/* The palette. The card shows a pixel's four plane bits, a number 0 to 15, through its 16
+ * palette registers (in the attribute controller): each holds the colour that number is
+ * shown as. The BIOS sets register n to colour n. We keep the colours and move them: the
+ * register for colour c's pattern (live.h's plane_code) gets what the BIOS put in register
+ * c. INT 10h AX=1000h sets a register (BL) to a value (BH) on any EGA or VGA.
+ *
+ * What the BIOS put there, for a 200-line mode like ours, is 0 to 7 and 10h to 17h (the
+ * second eight have the "intensity" bit of a CGA monitor's cable). A VGA lets them be read
+ * (AX=1007h), so there they're read, not assumed; and read again once they're set, as the
+ * bench and /CHECKSCREEN report: -1 if a register doesn't hold what it should, 1 if they
+ * all do, 0 on an EGA, whose registers can't be read. */
+static int palette_state;
+
+static int vga_present(void)
+{
+    union REGS r;
+
+    memset(&r, 0, sizeof r);
+    r.w.ax = 0x1A00;                            /* the display combination: only a VGA answers */
+    int386(0x10, &r, &r);
+    return r.h.al == 0x1A;
+}
+
+static int palette_register(int n)
+{
+    union REGS r;
+
+    memset(&r, 0, sizeof r);
+    r.w.ax = 0x1007;
+    r.h.bl = (unsigned char)n;
+    int386(0x10, &r, &r);
+    return r.h.bh;
+}
+
+static void set_palette(void)
+{
+    static const unsigned char usual[16] = {
+        0, 1, 2, 3, 4, 5, 6, 7, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17
+    };
+    unsigned char shown[16];
+    union REGS r;
+    int c, vga = vga_present();
+
+    for (c = 0; c < 16; c++)
+        shown[c] = vga ? (unsigned char)palette_register(c) : usual[c];
+    for (c = 0; c < 16; c++) {
+        memset(&r, 0, sizeof r);
+        r.w.ax = 0x1000;
+        r.h.bl = plane_code[c];
+        r.h.bh = shown[c];
+        int386(0x10, &r, &r);
+    }
+    palette_state = 0;
+    if (vga) {
+        palette_state = 1;
+        for (c = 0; c < 16; c++)
+            if (palette_register(plane_code[c]) != shown[c])
+                palette_state = -1;
+    }
 }
 
 static void set_mode(int mode)
@@ -519,6 +588,12 @@ void plat_present(const unsigned char *fb)
     unsigned origin;
     unsigned char *base;
 
+    if(live_ready){
+        live_ready=0;
+        live_present(plat_check_screen);
+        return;
+    }
+    if(direct_requested)live_invalidate_pages();
     /* gfx only ever writes colours 0..15, so the pairs can't run off the table */
     STEP("planes");
     find_runs(fb, &origin, &pan);
@@ -590,8 +665,15 @@ int plat_wheel(void)
 
 const char *plat_video(void)
 {
-    return scrolling ? "256 KB, hardware scrolling"
-         : pages == 3 ? "128 KB or more, three pages, no scrolling" : "64 KB, two pages";
+    static char text[80];
+
+    sprintf(text, "%s; palette %s",
+            scrolling ? "256 KB, hardware scrolling"
+            : pages == 3 ? "128 KB or more, three pages, no scrolling" : "64 KB, two pages",
+            palette_state > 0 ? "read back right" : palette_state < 0 ? "WRONG" : "set (an EGA: not readable)");
+    if (palette_state < 0)
+        plat_screen_failures++;                 /* the colours on the screen aren't the game's */
+    return text;
 }
 
 /* Reads a page back from video memory as the screen shows it, a byte a pixel, into out. */
@@ -615,6 +697,8 @@ static void read_page(const Page *pg, unsigned char *out)
     }
     outp(GC_INDEX, 4);
     outp(GC_INDEX + 1, 0);
+    for (x = 0; x < SCREEN_W * SCREEN_H; x++)   /* from the planes' patterns to colours */
+        out[x] = plane_colour[out[x]];
 }
 
 int plat_dump(const char *path, const unsigned char *fb)
@@ -748,13 +832,14 @@ int plat_init(void)
      * 3 is 256 KB, room to scroll. */
     pages = r.h.bl >= 1 ? 3 : 2;
     scrolling = r.h.bl == 3 && !plat_noscroll;
+    if (scrolling && pair_pages) pages = 2;
     wide = scrolling ? WIDE : LINE_BYTES;
     {
         int p;
 
         for (p = 0; p < pages; p++) {
-            page_info[p].base = scrolling ? p * (0x10000U / 3) : p * PAGE_STEP;
-            page_info[p].size = scrolling ? 0x10000U / 3 : PAGE_STEP;
+            page_info[p].base = scrolling ? p * (0x10000U / pages) : p * PAGE_STEP;
+            page_info[p].size = scrolling ? 0x10000U / pages : PAGE_STEP;
             page_info[p].origin = page_info[p].base;
             page_info[p].frame = -1;
         }
@@ -763,6 +848,7 @@ int plat_init(void)
     have_mouse = mouse_call(0, 0, 0, 0, 0, 0) == 0xFFFF;
     have_wheel = have_mouse && mouse_call(0x11, 0, 0, 0, 0, 0) == 0x574D;
     set_mode(0x0D);
+    set_palette();
     if (scrolling) {                        /* the Offset register: a line is twice it */
         outp(CRTC_INDEX, 0x13);
         outp(CRTC_INDEX + 1, WIDE / 2);
@@ -1025,3 +1111,189 @@ void plat_sound_start(int device)
 void plat_sound_tick(void)
 {
 }
+
+#include "live.h"
+/* Track damage separately for each hardware page, in that page's coordinates.
+ * A scrolling frame also compares newly exposed parts against the plane shadow. */
+PlaneWord live_mirror[65536];
+#define mirror live_mirror
+static RowDamage saved_damage[3][200];
+static unsigned char page_valid[3];
+/* The HUD's bar is on every page, on its top lines, though the canvas doesn't mark it as
+ * damage each frame (live.h). So: a page's damage always has those lines whole (what was
+ * there must go when the page scrolls); a page being scrolled has them compared whole (the
+ * bar goes where the level was); and a page whose camera hasn't moved has them compared
+ * unless it already shows this very bar (page_hud is the bar it shows). */
+static int page_hud[3];
+void live_damage_tile(int tx,int ty)
+{
+    int pg,y,lo,dy;
+    for(pg=0;pg<3;pg++)if(page_valid[pg]){
+        lo=tx-(page_info[pg].camx>>3);dy=8*ty-page_info[pg].camy;
+        if((unsigned)lo>=41)continue;
+        for(y=MAX(0,dy);y<MIN(200,dy+8);y++){
+            saved_damage[pg][y] |= DAMAGE_RANGE(lo,lo+1);
+        }
+    }
+}
+/* What to send, a list for each plane: a record is a byte's address in the plane, times
+ * 256, plus the byte. planes.asm's compare_words and compare_rows add to them (through
+ * live_tails) as they find plane words that differ from the page's mirror. */
+typedef unsigned PlaneWrite;
+static PlaneWrite changes[4][STRIDE*200];
+PlaneWrite *live_tails[4];
+#define tails live_tails
+extern void compare_words(const PlaneWord *src,PlaneWord *old,int n);
+#pragma aux compare_words "*" parm [esi] [edi] [ecx] modify [eax ebx ecx edx esi edi];
+extern void compare_rows(const RowDamage *old,PlaneWord *mirror_at_screen,int words_shown);
+#pragma aux compare_rows "*" parm [esi] [edi] [ecx] modify [eax ebx ecx edx esi edi];
+
+static void compare_range(unsigned address,int y,int lo,int hi)
+{
+    compare_words(canvas[y]+lo,mirror+address+lo,hi-lo);
+}
+/* An old page may have a different world origin. Translate both ends of each
+ * old 32-pixel block, conservatively including the next block after a shift. */
+static unsigned translated_damage(unsigned mask,int delta)
+{
+    int blocks, fraction;
+    if (delta<0) {
+        delta=-delta; blocks=delta/4; fraction=delta&3;
+        mask <<= blocks;
+        if (fraction) mask |= mask<<1;
+    } else {
+        blocks=delta/4; fraction=delta&3;
+        mask >>= blocks;
+        if (fraction) mask |= mask>>1;
+    }
+    return mask & 2047;
+}
+static void compare_damage(unsigned address,int y,unsigned mask,int begin,int end)
+{
+    const DamageRuns *list=&damage_runs[mask];
+    int i,lo,hi;
+    for (i=0; i<list->count; i++) {
+        lo=MAX(begin,list->runs[i].first);
+        hi=MIN(end,list->runs[i].end);
+        if (lo<hi) compare_range(address,y,lo,hi);
+    }
+}
+static void send_plane(PlaneWrite *p,int n);
+#pragma aux send_plane = \
+    "mov edx,ecx" "shr ecx,2" "jz send_tail" \
+    "send_bulk:" \
+    "mov eax,[esi]" "mov bl,al" "shr eax,8" "mov [eax+0a0000h],bl" \
+    "mov eax,[esi+4]" "mov bl,al" "shr eax,8" "mov [eax+0a0000h],bl" \
+    "mov eax,[esi+8]" "mov bl,al" "shr eax,8" "mov [eax+0a0000h],bl" \
+    "mov eax,[esi+12]" "mov bl,al" "shr eax,8" "mov [eax+0a0000h],bl" \
+    "add esi,16" "dec ecx" "jnz send_bulk" \
+    "send_tail:" "and edx,3" "jz send_done" "send_one:" \
+    "mov eax,[esi]" "mov bl,al" "shr eax,8" "mov [eax+0a0000h],bl" \
+    "add esi,4" "dec edx" "jnz send_one" "send_done:" \
+    parm [esi] [ecx] modify [esi ecx edx eax ebx];
+static void initial_line(const unsigned char *src,unsigned char *dst,int n);
+#pragma aux initial_line = \
+    "copy_loop:" "mov al,[esi]" "mov ah,[esi+4]" "mov [edi],ax" \
+    "add esi,8" "add edi,2" "dec ecx" "jnz copy_loop" \
+    parm [esi] [edi] [ecx] modify [eax esi edi ecx];
+int live_present(int verify)
+{
+    int y,b,plane,pan=gfx_camx&7,cols=40+(pan!=0);
+    int reset=!page_valid[back_page],dy,db,oldcols;
+    unsigned origin,address;long wanted;
+    unsigned long copy_start=0, flip_start=0, pan_start=0;
+    int pan_changed = pan != shown_pan;
+    Page *pg=&page_info[back_page];
+
+    RowDamage *old=saved_damage[back_page];
+    if(!scrolling)return 0;
+    for(plane=0;plane<4;plane++)tails[plane]=changes[plane];
+    dy=gfx_camy-pg->camy;db=(gfx_camx>>3)-(pg->camx>>3);
+    oldcols=40+((pg->camx&7)!=0);
+    wanted=(long)pg->origin+dy*STRIDE+db;
+    if(wanted<(long)pg->base || wanted+200*STRIDE>(long)(pg->base+pg->size))reset=1;
+    origin=reset?pg->base+(pg->size-200*STRIDE)/2:(unsigned)wanted;
+    if (!reset && !db && !dy && oldcols==cols) {
+        /* The usual case: the camera where it was, to the byte. If it's where it was to the
+         * pixel too (the same panning), the bar the page shows is in the same place. */
+        if (live_hud_lines && page_hud[back_page]==live_hud_serial && pg->camx==gfx_camx) {
+            static RowDamage without_bar[200];
+            memcpy(without_bar,old,sizeof without_bar);
+            memset(without_bar,0,live_hud_lines*sizeof without_bar[0]);
+            compare_rows(without_bar,mirror+origin,cols);
+        } else
+            compare_rows(old,mirror+origin,cols);
+    } else for(y=0,address=origin;y<200;y++,address+=STRIDE){
+        int old_y=y+dy,begin,end;
+        unsigned mask;
+        if(reset){memcpy(mirror+address,canvas[y],cols*4);continue;}
+        /* In the overlap the paper is world-aligned. Only old or new drawing,
+         * including tiles changed since this page was drawn, can differ. */
+        if((unsigned)old_y>=200 || db<=-cols || db>=oldcols){
+            for(b=0;b<cols;b++)mirror[address+b]=~canvas[y][b];
+            compare_range(address,y,0,cols);
+            continue;
+        }
+        begin=MAX(0,-db);end=MIN(cols,oldcols-db);
+        mask=live_dirty[y] | translated_damage(old[old_y],db);
+        if(y<live_hud_lines)mask=2047;          /* the bar, over what was the level */
+        for(b=0;b<begin;b++)mirror[address+b]=~canvas[y][b];
+        for(b=end;b<cols;b++)mirror[address+b]=~canvas[y][b];
+        if(begin)compare_range(address,y,0,begin);
+        if(mask)compare_damage(address,y,mask,begin,end);
+        if(end<cols)compare_range(address,y,end,cols);
+    }
+
+
+    prof_mark(PROF_CELLS);
+    prof_mark(PROF_CONVERT);
+    memcpy(old,live_dirty,sizeof live_dirty);
+    for(y=0;y<live_hud_lines;y++)old[y]=2047;
+    page_hud[back_page]=live_hud_serial;
+    pg->camx=gfx_camx;pg->camy=gfx_camy;pg->origin=origin;page_valid[back_page]=1;
+    if (record_display) {
+        display_sample[0]=0;
+        for (plane=0; plane<4; plane++)
+            display_sample[0] += reset ? cols*200 : tails[plane]-changes[plane];
+        display_sample[1]=reset | (pan_changed<<1) | (back_page<<2) | (pages<<4);
+    }
+    if(plat_vsync && plat_clock()-flip_clock[pages-2]<FRAME_CLOCKS)wait_retrace_start();
+    prof_mark(PROF_WAIT);
+    if (record_display) copy_start=plat_clock();
+    outp(SC_INDEX,2);
+    for(plane=0;plane<4;plane++){
+        outp(SC_INDEX+1,1<<plane);
+        if(!reset)send_plane(changes[plane],tails[plane]-changes[plane]);
+        else for(y=0,address=origin;y<200;y++,address+=STRIDE){
+            initial_line((unsigned char *)canvas[y]+plane,VRAM+address,20);
+            if(cols==41)VRAM[address+40]=(unsigned char)(canvas[y][40]>>(8*plane));
+        }
+    }
+    outp(SC_INDEX+1,15);
+    if (record_display) flip_start=plat_clock();
+    set_start(origin);
+    if (pan_changed) {
+        if (record_display) pan_start=plat_clock();
+        wait_retrace_start();
+        set_pan(pan);
+        shown_pan=pan;
+    }
+    flip_clock[1]=flip_clock[0];flip_clock[0]=plat_clock();
+    if (record_display) {
+        display_sample[2]=flip_start-copy_start;
+        display_sample[3]=pan_changed ? flip_clock[0]-pan_start : 0;
+    }
+    prof_mark(PROF_SEND);
+    pg->frame=-1;
+    if(verify){
+        static unsigned char from_card[SCREEN_W*SCREEN_H];
+        live_unpack(gfx_fb);read_page(pg,from_card);
+        if(memcmp(gfx_fb,from_card,sizeof from_card))plat_screen_failures++;
+    }
+    back_page=(back_page+1)%pages;return 1;
+}
+
+
+
+int live_available(void){return scrolling && !plat_full;}
+void live_invalidate_pages(void){memset(page_valid,0,sizeof page_valid);}

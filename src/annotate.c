@@ -3,6 +3,7 @@
 #include <string.h>
 #include "common.h"
 #include "gfx.h"
+#include "drawroute.h"
 #include "world.h"
 #include "gib.h"
 #include "body.h"
@@ -90,9 +91,9 @@ static int overlaps(int x, int y, int w)
 }
 
 /* Text on a patch of paper, kept on the screen and off the other labels. */
-static void label(int x, int y, const char *s, int c)
+static void label_width(int x, int y, const char *s, int c, int w)
 {
-    int w = gfx_text_width(s), tries;
+    int tries;
 
     x = CLAMP(x, 1, SCREEN_W - w - 1);
     y = CLAMP(y, gfx_view_top + 1, gfx_view_bottom - 7);
@@ -100,6 +101,11 @@ static void label(int x, int y, const char *s, int c)
         y -= 8;
     annotate_claim(x, y, w, 7);
     gfx_paper_label(x, y, s, w, c);
+}
+
+static void label(int x,int y,const char *s,int c)
+{
+    label_width(x,y,s,c,gfx_text_width(s));
 }
 
 static void arrowhead(int x, int y, int dir, int c)   /* dir: -1 points up, 1 down */
@@ -253,6 +259,7 @@ static void draw_aim(int camx, int camy)
 
 typedef struct {
     int tx, ty, len;                /* the first tile, and how many */
+    int text_width;
     int edge;                       /* EDGE_DOWN: an underside; EDGE_LEFT or EDGE_RIGHT: a face */
     int danger;                     /* a stressed tile in it: weight on it brings it down */
     int x0, y0, x1, y1;             /* the screen area it takes, with its label */
@@ -328,45 +335,56 @@ static int next_edge_bit(const unsigned *line, int pos, int end, unsigned invert
     return end;
 }
 
-static void find_dim_line(const unsigned *line, int lo, int end, int limit, int fixed, int edge)
-{
-    int start, stop, pos = lo;
+/* Geometry is independent of stress and camera position. A maximal run
+ * of at least two tiles needs three positions including its separator,
+ * except for the last one. Keep runs in the original traversal order. */
+typedef struct { unsigned char first, end; } EdgeRun;
+#define RUNS(n) (((n)+1)/3)
+static EdgeRun down_runs[MAX_MAP_H][RUNS(MAX_MAP_W)];
+static EdgeRun left_runs[MAX_MAP_W][RUNS(MAX_MAP_H)], right_runs[MAX_MAP_W][RUNS(MAX_MAP_H)];
+static unsigned char down_count[MAX_MAP_H],left_count[MAX_MAP_W],right_count[MAX_MAP_W];
 
-    /* A run crossing either screen edge cannot be dimensioned. */
-    if (lo > 0 && (line[(lo - 1) >> 5] & (1u << ((lo - 1) & 31))))
-        pos = next_edge_bit(line, lo, end, ~0u);
-    while (pos < end && dim_count < MAX_CANDIDATES) {
-        start = next_edge_bit(line, pos, end, 0);
-        if (start == end)
-            break;
-        stop = next_edge_bit(line, start + 1, end, ~0u);
-        if (stop == end && end < limit && (line[end >> 5] & (1u << (end & 31))))
-            break;
-        if (stop - start >= 2) {
-            if (edge == EDGE_DOWN)
-                add_dim(start, fixed, stop - start, edge);
-            else
-                add_dim(fixed, start, stop - start, edge);
+static void find_dim_line(const unsigned *line, int lo, int end, int limit, int fixed,
+                          int edge, EdgeRun *runs, unsigned char *count, unsigned char *dirty)
+{
+    int start, stop, i;
+    if (*dirty) {
+        *count=0;
+        start=next_edge_bit(line,0,limit,0);
+        while (start<limit) {
+            stop=next_edge_bit(line,start+1,limit,~0u);
+            if (stop-start>=2) {
+                runs[*count].first=(unsigned char)start;
+                runs[*count].end=(unsigned char)stop;
+                ++*count;
+            }
+            start=next_edge_bit(line,stop+1,limit,0);
         }
-        pos = stop + 1;
+        *dirty=0;
+    }
+    for (i=0;i<*count && dim_count<MAX_CANDIDATES;i++) {
+        start=runs[i].first; stop=runs[i].end;
+        if (stop>end) break;
+        if (start<lo) continue;
+        if (edge==EDGE_DOWN) add_dim(start,fixed,stop-start,edge);
+        else add_dim(fixed,start,stop-start,edge);
     }
 }
 
 static void find_dims(int tx0, int ty0, int tx1, int ty1)
 {
-    int tx, ty, xend = MIN(tx1 + 1, world_w), yend = MIN(ty1 + 1, world_h);
-
-    tx0 = MAX(0, tx0);
-    ty0 = MAX(0, ty0);
-    dim_count = 0;
-    if (tx0 >= xend || ty0 >= yend)
-        return;
-    for (ty = ty0; ty < yend; ty++)
-        find_dim_line(world_undersides[ty], tx0, xend, world_w, ty, EDGE_DOWN);
-    for (tx = tx0; tx < xend; tx++)
-        find_dim_line(world_left_faces[tx], ty0, yend, world_h, tx, EDGE_LEFT);
-    for (tx = tx0; tx < xend; tx++)
-        find_dim_line(world_right_faces[tx], ty0, yend, world_h, tx, EDGE_RIGHT);
+    int tx,ty,xend=MIN(tx1+1,world_w),yend=MIN(ty1+1,world_h);
+    tx0=MAX(0,tx0); ty0=MAX(0,ty0); dim_count=0;
+    if(tx0>=xend || ty0>=yend) return;
+    for(ty=ty0;ty<yend;ty++)
+        if(dim_down_dirty[ty] || down_count[ty])
+            find_dim_line(world_undersides[ty],tx0,xend,world_w,ty,EDGE_DOWN,down_runs[ty],down_count+ty,dim_down_dirty+ty);
+    for(tx=tx0;tx<xend;tx++)
+        if(dim_left_dirty[tx] || left_count[tx])
+            find_dim_line(world_left_faces[tx],ty0,yend,world_h,tx,EDGE_LEFT,left_runs[tx],left_count+tx,dim_left_dirty+tx);
+    for(tx=tx0;tx<xend;tx++)
+        if(dim_right_dirty[tx] || right_count[tx])
+            find_dim_line(world_right_faces[tx],ty0,yend,world_h,tx,EDGE_RIGHT,right_runs[tx],right_count+tx,dim_right_dirty+tx);
 }
 
 static void arrow_side(int x, int y, int dir, int c)   /* dir: -1 points left, 1 right */
@@ -381,28 +399,32 @@ static void arrow_side(int x, int y, int dir, int c)   /* dir: -1 points left, 1
  * edge, the dimension line between them with arrowheads, and its length on it. */
 static void draw_dim(const Dim *d, int camx, int camy, const char *text)
 {
-    int a, b, at, w = gfx_text_width(text), c = d->danger ? C_YELLOW : C_LCYAN;
+    int a, b, at, w = d->text_width, c = d->danger ? C_YELLOW : C_LCYAN;
 
     if (d->edge == EDGE_DOWN) {
         a = d->tx * TILE - camx;
         b = (d->tx + d->len) * TILE - camx - 1;
         at = (d->ty + 1) * TILE - camy + 4;     /* below the underside */
-        gfx_rect(a, at - 3, 1, 6, c);
-        gfx_rect(b, at - 3, 1, 6, c);
-        gfx_rect(a + 1, at, b - a - 1, 1, c);
-        arrow_side(a + 1, at, -1, c);
-        arrow_side(b - 1, at, 1, c);
-        label((a + b - w) / 2 + 1, at - 3, text, c);
+        if (!direct_drawing || !live_dimension(a,b,at,1,c)) {
+            gfx_rect(a, at - 3, 1, 6, c);
+            gfx_rect(b, at - 3, 1, 6, c);
+            gfx_rect(a + 1, at, b - a - 1, 1, c);
+            arrow_side(a + 1, at, -1, c);
+            arrow_side(b - 1, at, 1, c);
+        }
+        label_width((a + b - w) / 2 + 1, at - 3, text, c, w);
     } else {
         a = d->ty * TILE - camy;
         b = (d->ty + d->len) * TILE - camy - 1;
         at = d->edge == EDGE_LEFT ? d->tx * TILE - camx - 5 : (d->tx + 1) * TILE - camx + 4;
-        gfx_rect(at - 3, a, 6, 1, c);
-        gfx_rect(at - 3, b, 6, 1, c);
-        gfx_rect(at, a + 1, 1, b - a - 1, c);
-        arrowhead(at, a + 1, -1, c);
-        arrowhead(at, b - 1, 1, c);
-        label(at - w / 2, (a + b) / 2 - 3, text, c);
+        if (!direct_drawing || !live_dimension(a,b,at,0,c)) {
+            gfx_rect(at - 3, a, 6, 1, c);
+            gfx_rect(at - 3, b, 6, 1, c);
+            gfx_rect(at, a + 1, 1, b - a - 1, c);
+            arrowhead(at, a + 1, -1, c);
+            arrowhead(at, b - 1, 1, c);
+        }
+        label_width(at - w / 2, (a + b) / 2 - 3, text, c, w);
     }
 }
 
@@ -431,7 +453,7 @@ static void choose_dims(int tx0, int ty0, int tx1, int ty1)
         dims[best] = dims[--dim_count];
         d = &tmp;
         measure(d->text, d->len * TILE);
-        w = gfx_text_width(d->text);
+        d->text_width = w = gfx_text_width(d->text);
         if (d->edge == EDGE_DOWN) {
             d->x0 = d->tx * TILE;
             d->x1 = (d->tx + d->len) * TILE;

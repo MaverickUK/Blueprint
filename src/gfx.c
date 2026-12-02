@@ -362,3 +362,5 @@ int gfx_text_width(const char *s)
 {
     return (int)strlen(s) * 4;
 }
+
+unsigned live_glyph(char ch){return glyph(ch);}

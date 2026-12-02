@@ -2,6 +2,10 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.20.5] - 2026-12-02
+
+- Add the `/DIRECT` planar drawing path for 256 KB scrolling video, reduce changed-plane transfers, and accelerate particle physics, drawing and dimension annotations on 386-compatible CPUs.
+
 ## [0.20.4] - 2026-12-01
 
 - After a tile breaks, structural support updates the tiles that depended on it. This reduces frame times during explosions and preserves the order and timing of collapses.
@@ -213,7 +217,7 @@ The first step towards Keen-style hardware scrolling, on the `perf/keen-scrollin
 
 ### Measured
 
-- 86Box, 386DX-33 with an IBM EGA, still cameras: 6–7% faster at level 1's start and door, 2–11% slower in the other six scenes. Sending and converting are cheaper; marking and the books cost about 2 ms a frame. DOSBox-X: about 10% slower. Worth it as the ground for hardware scrolling; to be measured on a real 386.
+- 86Box, 386DX-33 with an IBM EGA, still cameras: 6â€“7% faster at level 1's start and door, 2â€“11% slower in the other six scenes. Sending and converting are cheaper; marking and the books cost about 2 ms a frame. DOSBox-X: about 10% slower. Worth it as the ground for hardware scrolling; to be measured on a real 386.
 
 ## [0.17.3] - 2026-11-29
 
@@ -283,7 +287,7 @@ An abandoned factory, drawing twice as fast or more with the camera still, and s
 
 ### Changed
 
-- Faster drawing: with the camera still, a 386DX-33 in DOSBox-X draws 28–31 frames a second in most levels, where it drew 9–14 (the walker 20, where it drew 9):
+- Faster drawing: with the camera still, a 386DX-33 in DOSBox-X draws 28â€“31 frames a second in most levels, where it drew 9â€“14 (the walker 20, where it drew 9):
   - **The sheet** (`src/sheet.c`): the level's unchanging layer (paper, back walls, labels, still drawings, tiles) is drawn once as the level starts, and each frame begins as a copy of what the camera sees. Tiles that change are redrawn into it.
   - **Only what changed goes to the EGA:** each page's last frame is kept, and only the strips of 80 pixels that differ from it are converted and copied. The frames are found different with `repe cmpsd` (`first_diff` in `src/planes.asm`). When the camera has moved, the frame is sent whole without comparing. `BLUEPRT /FULL` always sends it whole, to compare.
   - **The walker's pose** (and each part's centre) is worked out once and kept until it moves, instead of again for every pixel of the aim line. Its parts list is kept as pixels until a part is hit, and enemy tags are only written again when health changes.
@@ -311,7 +315,7 @@ Ducking, for you and the grunts; and gas that chokes.
   - **Tuning:** a new *crouch* speed column in `kinds[]`.
   - **Tours:** a D key, to duck.
 - Grunts take cover. Fighting you with a low wall just ahead, a grunt ducks behind it, comes up to shoot, then ducks again. Hit, it ducks at once. Its timings are new *cover down* and *cover up* columns in `kinds[]`. Brutes still charge.
-- Gas chokes. With your head in gas you lose health, faster the denser it is: about 15–20 from a holed canister you're standing by. It's the same for enemies.
+- Gas chokes. With your head in gas you lose health, faster the denser it is: about 15â€“20 from a holed canister you're standing by. It's the same for enemies.
 - Gas going up kills whoever is in it, the player too.
 
 ## [0.14.0] - 2026-11-29
@@ -340,7 +344,7 @@ Ducking, for you and the grunts; and gas that chokes.
 
 - Frames (`F`): structure you walk and shoot through. They carry load like aluminium, but bodies, bullets, gas and the aim line pass through, only a blast breaks them, and they're drawn as pillars: two lines. The jumbo and the yacht have one every 8 tiles between decks, as a fuselage's ring frames.
 - The level editor in docs/roadmap.md.
-- A logo: the wordmark in the game's own 3×5 font, on a drawing sheet with its title block (`docs/img/logo.svg`).
+- A logo: the wordmark in the game's own 3Ã—5 font, on a drawing sheet with its title block (`docs/img/logo.svg`).
 
 ### Changed
 
@@ -538,7 +542,7 @@ Ducking, for you and the grunts; and gas that chokes.
 
 ### Changed
 
-- Faster drawing: about 35% more frames a second on a 386 (14–17, from 11–12) and a 486DX-33 (27–34, from 22–25). The conversion to the EGA's planes works on pairs of pixels and is written in assembly (`src/planes.asm`); small rectangles, thick lines, tiles and text are drawn more directly.
+- Faster drawing: about 35% more frames a second on a 386 (14â€“17, from 11â€“12) and a 486DX-33 (27â€“34, from 22â€“25). The conversion to the EGA's planes works on pairs of pixels and is written in assembly (`src/planes.asm`); small rectangles, thick lines, tiles and text are drawn more directly.
 
 ### Added
 

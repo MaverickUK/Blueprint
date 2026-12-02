@@ -43,6 +43,14 @@ int  rnd_pm(int n);              /* -n .. n */
  * never changes what happens in the game. */
 int  vrnd(int n);
 int  vrnd_pm(int n);
+/* The same generator inline, for drawing that takes dozens of numbers a tile (flames):
+ * VRND_WORD() is one step, the 16 bits vrnd takes its remainder of. A remainder by a
+ * constant power of two is a mask; by 3 or 6, a multiply and a shift (exact for 16 bits:
+ * 43691 is 2^17 / 3 rounded up), where the divide vrnd does costs a 486 some 40 clocks. */
+extern unsigned int vrnd_state;
+#define VRND_WORD() ((vrnd_state = vrnd_state * 1103515245u + 12345u) >> 16)
+#define MOD3_16(x) ((x) - 3u * (((x) * 43691u) >> 17))
+#define MOD6_16(x) ((x) - 6u * (((x) * 43691u) >> 18))
 
 /* Unit vector (scaled by 256) from (dx, dy); returns the length in the same units as dx, dy. */
 int  normalise(int dx, int dy, int *ux, int *uy);
