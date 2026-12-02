@@ -272,21 +272,6 @@ static int dim_count;
 
 /* Is tile (tx, ty) part of an edge of this kind: structure (steel, stone, brick, wood,
  * concrete or aluminium: not bedrock, doors, glass or canisters), with air that side? */
-static unsigned char measured[M_COUNT];    /* 1 for the materials an edge is measured on */
-
-static int measured_made(void)
-{
-    measured[M_STEEL] = measured[M_STONE] = measured[M_BRICK] = 1;
-    measured[M_WOOD] = measured[M_CONCRETE] = measured[M_ALUMINIUM] = 1;
-    return 1;
-}
-
-/* A macro: it's asked of every tile on the screen, three times, each time the screen moves
- * onto other tiles. */
-#define on_edge(tx, ty, edge) \
-    ((unsigned)(tx) < (unsigned)world_w && (unsigned)(ty) < (unsigned)world_h \
-     && measured[world[ty][tx].mat] && (world[ty][tx].edges & (edge)))
-
 /* A length in pixels, in the level's units: "4.0 M". Pixels if the level has no ruler. */
 static void measure(char *buf, int px)
 {
@@ -318,52 +303,67 @@ static void add_dim(int tx, int ty, int len, int edge)
     dim_count++;
 }
 
+/* The first bit set in bits from i on, before end; or end. Skips 32 at a time where a
+ * word has none, as most do. */
+static int next_bit(const unsigned *bits, int i, int end)
+{
+    unsigned w;
+
+    while (i < end) {
+        w = bits[i >> 5] >> (i & 31);
+        if (w == 0) {
+            i = (i | 31) + 1;                   /* none left in this word */
+            continue;
+        }
+        while (!(w & 1)) {
+            w >>= 1;
+            i++;
+        }
+        return MIN(i, end);
+    }
+    return end;
+}
+
 /* Every edge wholly inside tiles tx0..tx1, ty0..ty1: runs along rows (undersides) and down
- * columns (faces). A run that carries on past the window isn't wholly seen: left out.
- * Each tile's measured edges (on_edge) are noted first, a tile round the window included,
- * so the three searches below each look a tile up once: done again every time the
- * structure changes, which in a fire or a collapse is every tick. */
-#define DIM_W (SCREEN_W / TILE + 4)
-#define DIM_H (SCREEN_H / TILE + 4)
+ * columns (faces). A run that carries on past the window isn't wholly seen: left out. The
+ * tiles with such edges are kept as bits by world.c (world.h's world_dims_down and the
+ * rest), so a row or a column with none is passed 32 tiles at a time: this is done again
+ * every time the structure changes, which in a fire or a collapse is every tick. */
 static void find_dims(int tx0, int ty0, int tx1, int ty1)
 {
-    static const int faces[2] = {EDGE_LEFT, EDGE_RIGHT};
-    static unsigned char edge[DIM_H][DIM_W];   /* (tx, ty) at [ty - ty0 + 1][tx - tx0 + 1] */
-    static int made;
     int tx, ty, start, f;
+    const unsigned *bits;
 
-#define EDGE_AT(x, y) edge[(y) - ty0 + 1][(x) - tx0 + 1]
-    if (!made)
-        made = measured_made();
+#define DOWN_AT(x, y) ((unsigned)(x) < (unsigned)world_w && WORLD_BIT(world_dims_down[y], x))
+#define FACE_AT(b, y) ((unsigned)(y) < (unsigned)world_h && WORLD_BIT(b, y))
     dim_count = 0;
-    if (tx1 - tx0 + 3 > DIM_W || ty1 - ty0 + 3 > DIM_H)
-        return;                                 /* never, for a screen's window */
-    for (ty = ty0 - 1; ty <= ty1 + 1; ty++)
-        for (tx = tx0 - 1; tx <= tx1 + 1; tx++)
-            EDGE_AT(tx, ty) = (unsigned char)(on_edge(tx, ty, EDGE_DOWN | EDGE_LEFT | EDGE_RIGHT)
-                                              ? world[ty][tx].edges : 0);
-    for (ty = ty0; ty <= ty1; ty++)
-        for (tx = tx0; tx <= tx1; tx++) {
-            if (!(EDGE_AT(tx, ty) & EDGE_DOWN) || (EDGE_AT(tx - 1, ty) & EDGE_DOWN))
+    for (ty = ty0; ty <= ty1; ty++) {
+        bits = world_dims_down[ty];
+        for (tx = next_bit(bits, tx0, tx1 + 1); tx <= tx1; tx = next_bit(bits, tx + 1, tx1 + 1)) {
+            if (DOWN_AT(tx - 1, ty))
                 continue;                       /* not the start of an underside */
             start = tx;
-            while (tx + 1 <= tx1 && (EDGE_AT(tx + 1, ty) & EDGE_DOWN))
+            while (tx + 1 <= tx1 && DOWN_AT(tx + 1, ty))
                 tx++;
-            if (!(EDGE_AT(tx + 1, ty) & EDGE_DOWN))
+            if (!DOWN_AT(tx + 1, ty))
                 add_dim(start, ty, tx - start + 1, EDGE_DOWN);
         }
+    }
     for (f = 0; f < 2; f++)
-        for (tx = tx0; tx <= tx1; tx++)
-            for (ty = ty0; ty <= ty1; ty++) {
-                if (!(EDGE_AT(tx, ty) & faces[f]) || (EDGE_AT(tx, ty - 1) & faces[f]))
+        for (tx = tx0; tx <= tx1; tx++) {
+            bits = f == 0 ? world_dims_left[tx] : world_dims_right[tx];
+            for (ty = next_bit(bits, ty0, ty1 + 1); ty <= ty1; ty = next_bit(bits, ty + 1, ty1 + 1)) {
+                if (FACE_AT(bits, ty - 1))
                     continue;
                 start = ty;
-                while (ty + 1 <= ty1 && (EDGE_AT(tx, ty + 1) & faces[f]))
+                while (ty + 1 <= ty1 && FACE_AT(bits, ty + 1))
                     ty++;
-                if (!(EDGE_AT(tx, ty + 1) & faces[f]))
-                    add_dim(tx, start, ty - start + 1, faces[f]);
+                if (!FACE_AT(bits, ty + 1))
+                    add_dim(tx, start, ty - start + 1, f == 0 ? EDGE_LEFT : EDGE_RIGHT);
             }
-#undef EDGE_AT
+        }
+#undef DOWN_AT
+#undef FACE_AT
 }
 
 static void arrow_side(int x, int y, int dir, int c)   /* dir: -1 points left, 1 right */

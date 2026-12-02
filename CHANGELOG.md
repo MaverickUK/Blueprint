@@ -2,6 +2,14 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.22.3] - 2026-12-02
+
+### Changed
+
+- **Which tiles are solid is a grid of bytes,** kept in step with the map (`world_solid_at`): one look, for the particles' assembly and every `world_solid` in the C, which is now inline.
+- **The dimensions' edges are kept as bits** along rows and down columns, set where a tile's edges change, so finding the dimensions after a break passes 32 tiles at a time where there are none.
+- `/CHECKCELLS` checks both against the map every frame. 1-6% less time a frame at 386 speed in DOSBox-X than 0.22.2; the climb's worst frame 45 ms to 37, gas burning's 77 to 72.
+
 ## [0.22.2] - 2026-12-02
 
 ### Changed

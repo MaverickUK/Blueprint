@@ -52,6 +52,7 @@ STATIC_CHECK(particle_size, sizeof(Particle) == 24);
 STATIC_CHECK(cell_layout, sizeof(Cell) == 7 && offsetof(Cell, mat) == 0
                           && offsetof(Cell, gas) == 3);
 STATIC_CHECK(map_width, MAX_MAP_W == 160);
+STATIC_CHECK(solid_grid, SOLID_ROW == 256 && MAX_MAP_H == 64);
 STATIC_CHECK(fixed_point, FIX_SHIFT == 8);
 
 void particles_clear(void)

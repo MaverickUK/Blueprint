@@ -23,7 +23,7 @@
         extrn   _world:byte             ; Cell world[MAX_MAP_H][MAX_MAP_W]
         extrn   _world_w:dword
         extrn   _world_h:dword
-        extrn   _world_solid_mat:byte   ; 1 for each material that's solid
+        extrn   _world_solid_at:byte    ; world.h: 1 for each tile that's solid, rows of 256
         extrn   _particle_gravity:dword ; for each kind: ptypes[] gravity, drag
         extrn   _particle_drag:dword
         extrn   _particle_lights:byte   ; 1 for each kind that lights gas it passes through
@@ -52,6 +52,8 @@ CELL_MAT        equ     0
 CELL_GAS        equ     3
 MAP_W           equ     160             ; MAX_MAP_W: a row of world[] is MAP_W cells
 TILE_SHIFT      equ     11              ; fixed point (8 bits) and 8-pixel tiles: >> 11
+SOLID_ROW       equ     256             ; world.h's world_solid_at: a row's bytes
+SOLID_ROWS      equ     64              ; ... and its rows (MAX_MAP_H); off the map is 1
 
 ; In the loop: esi the particle, edi the end; on the stack, the step's results until
 ; they're kept: [esp] its life, [esp+4] vx, [esp+8] vy, [esp+12] x, [esp+16] y.
@@ -116,13 +118,13 @@ next_particle:
         sar     ecx, TILE_SHIFT         ; its column
         mov     edx, [esi+P_Y]
         sar     edx, TILE_SHIFT         ; its row
-        cmp     ecx, _world_w           ; unsigned: a negative one is off the map too
+        cmp     ecx, SOLID_ROW          ; unsigned: a negative one is off the map too
         jae     short across_wall
-        cmp     edx, _world_h
+        cmp     edx, SOLID_ROWS
         jae     short across_wall
-        CELL_AT ecx, edx
-        movzx   eax, byte ptr [eax+CELL_MAT]
-        cmp     byte ptr _world_solid_mat[eax], 0
+        mov     eax, edx
+        shl     eax, 8
+        cmp     byte ptr _world_solid_at[eax+ecx], 0
         je      short across_open
 across_wall:
         ; a wall: a kind that bounces or settles is the C code's. One that stops dead
@@ -156,13 +158,13 @@ down:
         mov     edx, [esi+P_Y]
         add     edx, [esp+VY]
         sar     edx, TILE_SHIFT
-        cmp     ecx, _world_w
+        cmp     ecx, SOLID_ROW
         jae     short down_wall
-        cmp     edx, _world_h
+        cmp     edx, SOLID_ROWS
         jae     short down_wall
-        CELL_AT ecx, edx
-        movzx   eax, byte ptr [eax+CELL_MAT]
-        cmp     byte ptr _world_solid_mat[eax], 0
+        mov     eax, edx
+        shl     eax, 8
+        cmp     byte ptr _world_solid_at[eax+ecx], 0
         je      short down_open
 down_wall:
         cmp     byte ptr _particle_stops[ebx], 0

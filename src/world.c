@@ -191,9 +191,23 @@ static int material_of(char ch)
 }
 
 /* Which sides of tile (tx, ty) face air, and so are outlined. */
+unsigned world_dims_down[MAX_MAP_H][DIM_ROW_WORDS];
+unsigned world_dims_left[MAX_MAP_W][DIM_COLUMN_WORDS];
+unsigned world_dims_right[MAX_MAP_W][DIM_COLUMN_WORDS];
+static unsigned char measured[M_COUNT];    /* 1 for the materials an edge is measured on */
+
+/* Bit i of bits, set or cleared. */
+static void set_bit(unsigned *bits, int i, int on)
+{
+    if (on)
+        bits[i >> 5] |= 1u << (i & 31);
+    else
+        bits[i >> 5] &= ~(1u << (i & 31));
+}
+
 static void set_edges(int tx, int ty)
 {
-    int e = 0;
+    int e = 0, m;
 
     if (tx < 0 || ty < 0 || tx >= world_w || ty >= world_h)
         return;
@@ -202,6 +216,10 @@ static void set_edges(int tx, int ty)
     if (!world_solid(tx - 1, ty)) e |= EDGE_LEFT;
     if (!world_solid(tx + 1, ty)) e |= EDGE_RIGHT;
     world[ty][tx].edges = (unsigned char)e;
+    m = measured[world[ty][tx].mat];            /* and the dimensions' edges (world.h) */
+    set_bit(world_dims_down[ty], tx, m && (e & EDGE_DOWN));
+    set_bit(world_dims_left[tx], ty, m && (e & EDGE_LEFT));
+    set_bit(world_dims_right[tx], ty, m && (e & EDGE_RIGHT));
 }
 
 static void set_edges_around(int tx, int ty)
@@ -868,6 +886,7 @@ static void remove_tile(int tx, int ty)
     int bore = BEARS(c->mat), door = (materials[c->mat].flags & MF_DOOR) != 0;
 
     c->mat = M_EMPTY;
+    world_solid_at[ty][tx] = world_solid_mat[M_EMPTY];   /* kept in step (world.h) */
     c->hp = 0;
     c->creaking = 0;
     c->anchor = 0;
@@ -1155,6 +1174,15 @@ void world_reset(void)
         world_solid_mat[x] = (unsigned char)((materials[x].flags & MF_SOLID) != 0);
     }
     memcpy(world, original, sizeof world);
+    measured[M_STEEL] = measured[M_STONE] = measured[M_BRICK] = 1;
+    measured[M_WOOD] = measured[M_CONCRETE] = measured[M_ALUMINIUM] = 1;
+    memset(world_dims_down, 0, sizeof world_dims_down);
+    memset(world_dims_left, 0, sizeof world_dims_left);
+    memset(world_dims_right, 0, sizeof world_dims_right);
+    memset(world_solid_at, 1, sizeof world_solid_at);   /* off the map: solid */
+    for (y = 0; y < world_h; y++)
+        for (x = 0; x < world_w; x++)
+            world_solid_at[y][x] = world_solid_mat[world[y][x].mat];
     bearing_count = 0;
     belt_x0 = belt_y0 = 1;
     belt_x1 = belt_y1 = 0;
@@ -1189,11 +1217,30 @@ void world_reset(void)
 
 /* ---- Collision ---- */
 
-int world_solid(int tx, int ty)
+unsigned char world_solid_at[MAX_MAP_H][SOLID_ROW];
+STATIC_CHECK(solid_row, MAX_MAP_W <= SOLID_ROW && SOLID_ROW == 256 && MAX_MAP_H == 64);
+
+long world_check_kept(void)
 {
-    if (tx < 0 || ty < 0 || tx >= world_w || ty >= world_h)
-        return 1;
-    return world_solid_mat[world[ty][tx].mat];
+    int x, y, m, e;
+    long bad = 0;
+
+    for (y = 0; y < world_h; y++)               /* the dimensions' edges (world.h) */
+        for (x = 0; x < world_w; x++) {
+            m = measured[world[y][x].mat];
+            e = world[y][x].edges;
+            if ((int)WORLD_BIT(world_dims_down[y], x) != (m && (e & EDGE_DOWN))
+                    || (int)WORLD_BIT(world_dims_left[x], y) != (m && (e & EDGE_LEFT))
+                    || (int)WORLD_BIT(world_dims_right[x], y) != (m && (e & EDGE_RIGHT)))
+                bad++;
+        }
+
+    for (y = 0; y < MAX_MAP_H; y++)
+        for (x = 0; x < SOLID_ROW; x++)
+            if (world_solid_at[y][x] != (x < world_w && y < world_h
+                                         ? world_solid_mat[world[y][x].mat] : 1))
+                bad++;
+    return bad;
 }
 
 int world_box_free(int cx, int cy, int hw, int hh)

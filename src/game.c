@@ -542,7 +542,9 @@ void game_render(void)
         draw_bands();
     draw_hud();
     prof_mark(PROF_NOTES);
-    if (screen_check)
+    if (screen_check) {
         screen_check_failures += sheet_check_marked(cx, cy, screen_frames[screen_current].drawn);
+        screen_check_failures += world_check_kept();
+    }
     screen_end(sheet_covers(cx, cy));
 }

@@ -363,7 +363,7 @@ When a tile's look changes (it breaks, cracks or chars further, or a neighbour g
 
 Video memory has to stay as it was left. So nothing else may write to it while a level is shown: a tour's progress, printed with `printf`, is drawn by DOS straight into video memory, with black behind it, and it stays there. On DOS, send a tour's output to a file (`BLUEPRT /LEVEL=LEVEL2.TXT /TOUR=TOUR.TXT > TOUR.LOG`).
 
-`BLUEPRT /CHECKCELLS` checks the marking: after every frame, any line with a word that differs from the sheet where the screen shows it but isn't marked drawn on is counted. Something drawn without marking would leave a ghost on the screen; this finds it the frame it happens. Every scripted scene and tour should count 0. It also checks the sheet itself (above).
+`BLUEPRT /CHECKCELLS` checks the marking: after every frame, any line with a word that differs from the sheet where the screen shows it but isn't marked drawn on is counted. It also checks what world.c keeps in step with the map (which tiles are solid, and the dimensions' edges) against the map itself. Something drawn without marking would leave a ghost on the screen; this finds it the frame it happens. Every scripted scene and tour should count 0. It also checks the sheet itself (above).
 
 `BLUEPRT /CHECKSCREEN` (DOS) reads each page back from the EGA after it's sent, as the screen will show it (origin, panning and palette all), and counts the frames that don't match what was drawn. It also says how many frames were sent whole, and how many pages were moved. Every tour should count 0, with 3 sent whole (each page's first).
 
@@ -491,6 +491,8 @@ The averages hardly move in DOSBox (1–3%), which charges video memory like any
 | the climb up the office block | 29.7 | 21.6 | -27% | 62.4 | 46.2 |
 
 **0.22.1** (2 December 2026): marks in blocks of 32 pixels with a table of runs, particle marks without `bts`, smoke and fire stopped at a wall handled in the assembly, flames as patterns, and `rnd()` and `vrnd()` inline (defined once, in common.h). Level 1's start 16.1 ms (-37% against 0.20.1), gas burning 43.1 (-30%), the door 17.9 (-38%), the office 16.7 (-38%), the jumbo's cabin 15.4 (-43%), the rig's deck 18.5 (-38%), the walker 34.2 (-25%), the factory 20.9 (-28%), the jetpack climb 23.8 (-29%), the climb 19.8 (-33%).
+
+**0.22.3** (2 December 2026): which tiles are solid kept as a grid of bytes (`world_solid_at`, rows of 256), so asking is one look, for the particles' assembly and every `world_solid` in C; and the tiles with a measured edge kept as bits along rows and down columns (`world_dims_down` and the rest), so finding the dimensions after a change passes 32 tiles at a time where there are none. Both are kept by world.c where tiles change (`remove_tile`, `set_edges`, `world_reset`), and `/CHECKCELLS` checks both against the map every frame. In DOSBox-X at 386 speed: the start 15.9 ms, gas burning 40.1 (worst 71.7), the door 17.7, the walker 32.7 (worst 83.4), the climb 18.5 (worst 37.2).
 
 **On the real 386, 0.22.1** (2 December 2026), against 0.20.0-alpha.9 on the same machine, ms a frame:
 
