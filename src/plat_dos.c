@@ -825,6 +825,16 @@ static void dsp_write(int v)
     outp(sb_port + 0xC, v);
 }
 
+static int dsp_read(void)              /* -1 if nothing comes */
+{
+    int i;
+
+    for (i = 0; i < 20000; i++)
+        if (inp(sb_port + 0xE) & 0x80)
+            return inp(sb_port + 0xA);
+    return -1;
+}
+
 static int sb_vector(void)
 {
     return sb_irq < 8 ? 8 + sb_irq : 0x70 + sb_irq - 8;
@@ -875,15 +885,41 @@ int plat_blaster(void)
     }
     if (sb_port == 0 || sb_irq < 2 || sb_irq > 15 || sb_dma < 0 || sb_dma > 3 || sb_dma == 2)
         return 0;
-    sb_found = dsp_reset(sb_port);
+    if (!dsp_reset(sb_port))
+        return 0;
+    dsp_write(0xE1);                    /* the DSP's version: major, then minor */
+    sb_found = dsp_read() >= 2;         /* auto-init (0x1C) came with 2.0: not a 1.x */
+    dsp_read();
     return sb_found;
 }
+
+/* The mixer is called from the Blaster's interrupt on a stack of our own. The compiler
+ * takes SS to be the same as DS (both the flat data segment), and with -ox it uses EBP as
+ * an ordinary pointer register; an address made from EBP goes through SS. DOS/32A's own
+ * host runs interrupts on the program's stack, so that holds; but under a DPMI host such
+ * as HDPMI32i (which SBEMU and VSBHDA, the Sound Blaster emulators for newer PCs, need),
+ * an interrupt arrives on the host's own small stack, SS isn't DS, and the mixer would read
+ * and write the wrong memory. So: SS:ESP saved, SS = DS, ESP = the top of mix_stack, the
+ * mixer called (eax = buf, edx = n, as Watcom passes them), and the old SS:ESP back. */
+static unsigned long mix_stack[1024];  /* 4 KB; the mixer needs a few dozen bytes */
+static void call_mixer(unsigned char *buf, int n, void *top, void (*mixer)(unsigned char *, int));
+#pragma aux call_mixer = \
+    "mov ecx, ss"               \
+    "mov esi, esp"              \
+    "push ds"                   \
+    "pop ss"                    \
+    "mov esp, edi"              \
+    "push ecx"                  \
+    "push esi"                  \
+    "call ebx"                  \
+    "lss esp, [esp]"            \
+    parm [eax] [edx] [edi] [ebx] modify [eax ebx ecx edx esi edi];
 
 static void __interrupt __far sb_handler(void)
 {
     inp(sb_port + 0xE);                 /* the DSP's interrupt, acknowledged */
     if (plat_mixer != 0)                /* the half that just finished: the next to play */
-        plat_mixer(dma_buf + fill_half * SB_HALF, SB_HALF);
+        call_mixer(dma_buf + fill_half * SB_HALF, SB_HALF, mix_stack + 1024, plat_mixer);
     fill_half ^= 1;
     if (sb_irq >= 8)
         outp(0xA0, 0x20);

@@ -203,7 +203,9 @@ The game raises a sound where something happens, with `sound_play(id, x, y)` ([s
 - *Playing it:* the DMA controller feeds the card round and round ("auto-init"), at 11 kHz, and the card interrupts at the end of each half. Our handler mixes the next 256 samples into the half that has just finished.
 - *Mixing:* up to six voices are added together, each halved for distance, then clipped to 8 bits. When all six are busy, a new sound takes the voice of the least important one playing (the oldest, of equals), if it matters at least as much.
 - *The cost:* the mixing is the only cost, a few per cent of a 386.
-- *Which cards:* it needs a DSP of version 2 or later (a Sound Blaster 2.0, Pro or 16, or compatible).
+- *Which cards:* it needs a DSP of version 2 or later (a Sound Blaster 2.0, Pro or 16, or compatible): its version is asked when it's found, and a 1.x is left alone for the speaker.
+- *Its own stack:* the handler calls the mixer on a stack of its own (`call_mixer`). The compiler takes SS to be DS, and builds addresses from EBP, which go through SS. Under DOS/32A's own host an interrupt runs on the program's stack, so that holds. Under a DPMI host such as HDPMI32i, an interrupt comes in on the host's stack, and the mixer read the wrong memory and crashed. That's the host the Sound Blaster emulators for PCI and HDA sound cards need (SBEMU, VSBHDA).
+- *Under an emulator:* SBEMU and VSBHDA trap the Blaster's ports through HDPMI32i. DOS/32A looks for VCPI before DPMI, and can't be told otherwise. Under JEMM, which offers VCPI, it runs its own host and the emulator never sees it. So `JEMMEX NOVCPI` (or `JEMM386 NOVCPI`) has to come after the emulator is loaded and before the game ([Playing](playing.md#sound-on-a-newer-pc)).
 
 **Choosing.** The settings sheet, off the register, has a SOUND row (off, PC speaker, Sound Blaster). It starts on the Blaster if there is one, else the speaker, and plays a sound when you change it. The choice is kept in `BLUEPRT.CFG` (see Speed, Settings); if it was the Blaster and there's none now, it falls back.
 
