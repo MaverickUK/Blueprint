@@ -508,6 +508,25 @@ The averages hardly move in DOSBox (1–3%), which charges video memory like any
 
 The jumbo's cabin 31.5, the rig's deck 37.2, the factory 42.8. Most still scenes now draw 26-31 frames a second, against 17-20. The real 386 is twice DOSBox-X's 386DX-33 in every scene (it was 1.9 times), so what DOSBox-X measured carried over. Its profile of gas burning (`/PROFILE`) matches DOSBox-X's function for function, nearly to the percent (particle drawing 8.5% against 8.6%, comparing 8.4% against 8.8%, the particles' step 6.8% against 6.9%), so `tools/profile.sh` is a fair guide to the real machine. The worst frames are now of two kinds: the logic when something breaks (gas burning, 130 ms of a 214 ms frame; the office, 72 of 125: the structure's search for support, and the particles), and a level's first few frames, when every note and label is drawn and sent for the first time (about 30 ms of notes and 45 of comparing and sending), which a player sees once, as the level appears.
 
+**On the real 386, 0.22.2 and 0.22.3** (2 December 2026), against 0.22.1 and 0.20.0-alpha.9 on the same machine, ms a frame:
+
+| | alpha.9 | 0.22.1 | 0.22.2 | 0.22.3 | | worst frame: alpha.9 | 0.22.1 | 0.22.2 | 0.22.3 |
+|---|---|---|---|---|---|---|---|---|---|
+| level 1's start | 49.4 | 31.8 | 31.8 | 31.9 | -35% | 57.2 | 36.9 | 37.0 | 37.7 |
+| gas burning | 120.3 | 86.0 | 81.9 | 79.0 | -34% | 271.0 | 214.2 | 149.0 | 129.7 |
+| the door | 56.5 | 35.7 | 35.4 | 35.1 | -38% | 99.8 | 75.6 | 76.3 | 73.4 |
+| the office | 53.9 | 34.7 | 34.4 | 33.1 | -39% | 128.3 | 124.7 | 99.8 | 85.5 |
+| the jumbo's cabin | | 31.5 | 31.5 | 30.3 | | | 99.8 | 99.8 | 71.3 |
+| the rig's deck | | 37.2 | 37.3 | 36.1 | | | 99.9 | 99.8 | 85.5 |
+| the walker | 87.9 | 68.4 | 66.8 | 64.9 | -26% | 224.1 | 156.9 | 157.7 | 142.6 |
+| the factory | | 42.8 | 42.8 | 41.4 | | | 114.1 | 114.1 | 85.5 |
+| the jetpack climb, camera moving | 65.3 | 49.5 | 49.2 | 46.2 | -29% | 154.2 | 97.7 | 96.2 | 85.5 |
+| the climb up the office block | 59.1 | 42.4 | 42.1 | 38.9 | -34% | 122.1 | 93.3 | 93.5 | 76.2 |
+
+The repair of the structure (0.22.2) did what it was for: gas burning's worst frame fell from 214 ms to 149, its logic from 130 ms to 25, and the office's worst frame's logic from 72 ms to 5; the averages hardly moved, as breaks are occasional. The solidity grid and the dimensions' bits (0.22.3) did better here than in DOSBox-X: 3-8% off most averages (DOSBox-X: 1-6%) and 10-28% off several worst frames, since what they save is memory lookups and divides, which a real 386 pays for and DOSBox-X counts as one instruction each. Against alpha.9, most scenes take 61-66% of the time, the walker 74%, and gas burning's worst frame under half.
+
+Read the real 386's worst frames to about a tick (14.3 ms): many come out as whole multiples of one (71.3, 85.5, 99.8, 114.1), as if the benchmark's clock there sometimes only counts ticks, so a difference of one step may be nothing. The averages, over hundreds of frames, aren't affected. Run the benchmark from the game's own directory (`BLUEPRT /BENCH > BENCH.TXT`): DOS doesn't redirect what a batch file's commands print, so `BP223 /BENCH > BENCH.TXT` leaves an empty file. And write the disk cache out (`SMARTDRV /C`) before switching off, or a file written just before can be lost.
+
 DOSBox-X counts instructions, so it undersells most of this: there are no multiplies or divides left in the drawing and the hot logic (a 386 takes 9-38 clocks to multiply and 43 to divide, DOSBox one), no conversion, and a quarter to a half fewer writes to the card on the ISA bus. A real 386 should gain more.
 
 **Where the time goes, function by function.** `BLUEPRT /BENCH=n /PROFILE=PROF.BIN` (DOS) samples, a thousand times a second, the instruction the timer interrupted (Watcom hands an interrupt function the registers it interrupted); `tools/profile.py build/BLUEPRT.MAP PROF.BIN` turns the samples into functions, with the link map (linked with `option statics`, so static functions are in it). `tools/profile.sh n [386|486|486dx2]` does both in DOSBox-X. The frame timings of a profiled run are wrong (the timer runs fast); the shares aren't. On a real PC, copy PROF.BIN back and run profile.py on it.
