@@ -341,20 +341,34 @@ static void break_prop(int n, int ivx, int ivy)
             } else {
                 continue;                       /* circles go as chips */
             }
-            gib_spawn(FIX(p->x + (ax + bx) / 2), FIX(p->y + (ay + by) / 2),
-                      ivx / 3 + rnd_pm(300), ivy / 3 - rnd(400), angle_of(bx - ax, by - ay),
-                      rnd_pm(200), MAX(ABS(bx - ax), ABS(by - ay)) + 1, 1, k->ink,
-                      3 * TICK_HZ + rnd(TICK_HZ), 0);
+            {
+                int rvx = ivx / 3 + rnd_pm(300), rvy = ivy / 3 - rnd(400), rspin = rnd_pm(200),
+                    rlife = 3 * TICK_HZ + rnd(TICK_HZ);
+                gib_spawn(FIX(p->x + (ax + bx) / 2), FIX(p->y + (ay + by) / 2), rvx, rvy,
+                          angle_of(bx - ax, by - ay), rspin, MAX(ABS(bx - ax), ABS(by - ay)) + 1, 1, k->ink, rlife, 0);
+            }
             gibs++;
         }
     }
-    for (i = 0; i < 6; i++)
-        particle_spawn(P_DEBRIS, FIX(p->x0 + rnd(p->x1 - p->x0 + 1)), FIX(p->y0 + rnd(p->y1 - p->y0 + 1)),
-                       ivx / 6 + rnd_pm(256), -rnd(320), 90 + rnd(60), k->ink);
-    particle_spawn(P_SMOKE, FIX(p->x), FIX((p->y0 + p->y1) / 2), rnd_pm(64), -rnd(64), 40, 0);
+    for (i = 0; i < 6; i++) {
+        int rx = FIX(p->x0 + rnd(p->x1 - p->x0 + 1)), ry = FIX(p->y0 + rnd(p->y1 - p->y0 + 1)),
+            rvx = ivx / 6 + rnd_pm(256), rvy = -rnd(320), rlife = 90 + rnd(60);
+        particle_spawn(P_DEBRIS, rx, ry, rvx, rvy, rlife, k->ink);
+    }
+    {
+        int rvx = rnd_pm(64), rvy = -rnd(64);
+        particle_spawn(P_SMOKE, FIX(p->x), FIX((p->y0 + p->y1) / 2), rvx, rvy, 40, 0);
+    }
     p->alive = 0;
     mark_cells(n, 0);
     look_changed(p);
+}
+
+int prop_cell(int tx, int ty)
+{
+    if (tx < 0 || ty < 0 || tx >= world_w || ty >= world_h)
+        return 0;
+    return cell[ty][tx];
 }
 
 int prop_at(int px, int py)
@@ -378,8 +392,11 @@ void prop_damage(int n, int dmg, int ivx, int ivy)
     if (!p->alive)
         return;
     lose_hp(p, dmg);
-    particle_spawn(P_DEBRIS, FIX(p->x), FIX((p->y0 + p->y1) / 2), -ivx / 6 + rnd_pm(200),
-                   -rnd(300), 60 + rnd(40), prop_kinds[p->kind].ink);
+    {
+        int rvx = -ivx / 6 + rnd_pm(200), rvy = -rnd(300), rlife = 60 + rnd(40);
+        particle_spawn(P_DEBRIS, FIX(p->x), FIX((p->y0 + p->y1) / 2), rvx, rvy, rlife,
+                       prop_kinds[p->kind].ink);
+    }
     if (p->hp <= 0)
         break_prop(n, ivx, ivy);
 }
@@ -473,10 +490,12 @@ void props_update(void)
             p->burn = MAX(p->burn, 2 * TICK_HZ);
         if (p->burn > 0) {
             p->burn--;
-            if (rnd(2) == 0)
-                particle_spawn(P_FIRE, FIX(p->x0 + rnd(p->x1 - p->x0 + 1)),
-                               FIX(p->y0 + rnd(p->y1 - p->y0 + 1)), rnd_pm(48), -rnd(128),
-                               10 + rnd(10), 0);
+            if (rnd(2) == 0) {
+                int rx = FIX(p->x0 + rnd(p->x1 - p->x0 + 1)),
+                    ry = FIX(p->y0 + rnd(p->y1 - p->y0 + 1)), rvx = rnd_pm(48), rvy = -rnd(128),
+                    rlife = 10 + rnd(10);
+                particle_spawn(P_FIRE, rx, ry, rvx, rvy, rlife, 0);
+            }
             if (p->burn % 10 == 0) {
                 lose_hp(p, 1);
                 if (p->hp <= 0)
@@ -699,8 +718,11 @@ void props_draw(int camx, int camy, int which, int frame)
         case MOVE_FLARE:                        /* its flame, flickering, over the stack */
             for (k = 0; k < 5; k++) {
                 a = 3 + vrnd(8);
-                gfx_line(sx + vrnd_pm(3), sy - 65, sx + vrnd_pm(4), sy - 65 - a,
-                         vrnd(2) ? C_YELLOW : C_LRED);
+                {
+                    int rx0 = sx + vrnd_pm(3), rx1 = sx + vrnd_pm(4),
+                        rc = vrnd(2) ? C_YELLOW : C_LRED;
+                    gfx_line(rx0, sy - 65, rx1, sy - 65 - a, rc);
+                }
             }
             continue;
         case MOVE_PERCH:
@@ -720,8 +742,10 @@ void props_draw(int camx, int camy, int which, int frame)
             draw_shape(kd->shape, sx, sy, c);
         if (which == PROPS_MOVING)              /* a perched bird: behind the roof's edge */
             sheet_restore(p->x0, p->y0, p->x1, p->y1, camx, camy);
-        if (which == PROPS_FRONT && p->burn > 0)
-            gfx_pixel(p->x0 - camx + vrnd(p->x1 - p->x0 + 1), p->y0 - camy + vrnd(p->y1 - p->y0 + 1),
-                      (frame & 1) ? C_YELLOW : C_LRED);
+        if (which == PROPS_FRONT && p->burn > 0) {
+            int rx = p->x0 - camx + vrnd(p->x1 - p->x0 + 1),
+                ry = p->y0 - camy + vrnd(p->y1 - p->y0 + 1);
+            gfx_pixel(rx, ry, (frame & 1) ? C_YELLOW : C_LRED);
+        }
     }
 }

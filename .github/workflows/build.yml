@@ -88,7 +88,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           {
-            echo 'Unzip, and run `BLUEPRT` in the folder, in [DOSBox-X](https://dosbox-x.com) or on a real PC with a 386 or better and an EGA or VGA card.'
+            echo 'Unzip, and run `BLUEPRT` in the folder, in [DOSBox-X](https://dosbox-x.com) or on a real PC with a 386 or better and an EGA with 256 KB of video memory, or any VGA.'
             echo
             awk -v v="## [$VERSION]" 'index($0, v) == 1 {on = 1; next} /^## \[/ {on = 0} on' CHANGELOG.md
             echo

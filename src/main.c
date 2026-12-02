@@ -10,7 +10,8 @@
  *                                 writing every other frame to R.BIN: 35 a second, for a video
  *   BLUEPRT /BENCH                time the logic and the drawing on the busiest scenes
  *   BLUEPRT /BENCH /NOVSYNC       the same without waiting for the screen: the raw speed
- *   ... /NOSCROLL                 no hardware scrolling, even on a 256 KB EGA or a VGA
+ *   ... /PROFILE=F.BIN            sample where the time goes, into F.BIN (DOS: tools/profile.sh)
+ *   ... /CHECKREACH               after each repair of the structure, the whole search too: differences
  *   ... /CHECKCELLS               check every frame marked all it drew (screen.h), for the
  *                                 scenes and tours: says how many cells weren't
  *   ... /CHECKSCREEN              read each frame back from the EGA after sending it, and
@@ -150,7 +151,7 @@ static unsigned long play(int from_menu)
         else
             game_render();
         TRACE("present");
-        plat_present(gfx_fb);
+        plat_present(gfx_frame, gfx_pan);
     }
 }
 
@@ -168,11 +169,11 @@ static int run_demo(int n, int ticks, const char *dump)
         demo_input(n, &in);
         game_tick(&in);
         game_render();
-        plat_present(gfx_fb);
+        plat_present(gfx_frame, gfx_pan);
     }
     game_render();
-    plat_present(gfx_fb);
-    if (dump != 0 && !plat_dump(dump, gfx_fb))
+    plat_present(gfx_frame, gfx_pan);
+    if (dump != 0 && !plat_dump(dump))
         return 0;
     return 1;
 }
@@ -181,6 +182,7 @@ static int run_demo(int n, int ticks, const char *dump)
  * Once a second it prints where the player is and how many are left, to help write one. */
 static int run_tour(const char *path, const char *record)
 {
+    static unsigned char frame_bytes[SCREEN_W * SCREEN_H];
     Input in;
     FILE *out = 0;
     int t, i, left;
@@ -207,9 +209,11 @@ static int run_tour(const char *path, const char *record)
         }
         if (t % 2 == 0) {
             game_render();
-            plat_present(gfx_fb);
-            if (out != 0)
-                fwrite(gfx_fb, SCREEN_W * SCREEN_H, 1, out);
+            plat_present(gfx_frame, gfx_pan);
+            if (out != 0) {
+                gfx_unpack(gfx_frame, gfx_pan, frame_bytes);
+                fwrite(frame_bytes, SCREEN_W * SCREEN_H, 1, out);
+            }
         }
     }
     if (out != 0)
@@ -249,7 +253,7 @@ static void run_bench(int n, Bench *b)
         game_tick(&in);
         prof_mark(PROF_LOGIC);
         game_render();                          /* marks SHEET, WORLD, ACTORS, NOTES */
-        plat_present(gfx_fb);                   /* marks CELLS, CONVERT, WAIT, SEND */
+        plat_present(gfx_frame, gfx_pan);                   /* marks CELLS, CONVERT, WAIT, SEND */
         b->frames++;
         took = plat_clock() - before;
         if (t >= 3 && took > b->worst) {        /* the first three fill the three pages */
@@ -311,7 +315,7 @@ static void print_bench(const Bench *b)
 
 int main(int argc, char **argv)
 {
-    const char *level = 0, *dump = 0, *tour = 0, *record = 0, *v;
+    const char *level = 0, *dump = 0, *tour = 0, *record = 0, *profile = 0, *v;
     int i, demo = -1, ticks = 0, bench = 0, ok = 1, menu = 0, chosen = 0;
     unsigned long played = 0;
     Bench results[BENCH_SCENES];
@@ -340,14 +344,16 @@ int main(int argc, char **argv)
         }
         else if (arg_is(argv[i], "NOVSYNC", 0))
             plat_vsync = 0;
+        else if (arg_is(argv[i], "CHECKREACH", 0))
+            world_check_reach = 1;              /* the structure's repair against the whole search */
         else if (arg_is(argv[i], "CHECKCELLS", 0))
             screen_check = 1;
         else if (arg_is(argv[i], "CHECKSCREEN", 0))
             plat_check_screen = 1;              /* each page sent, read back and compared */
+        else if (arg_is(argv[i], "PROFILE", &v))
+            profile = v;                        /* where the time goes: tools/profile.sh */
         else if (arg_is(argv[i], "FULL", 0))
             plat_full = 1;                      /* the whole frame to the EGA, every frame */
-        else if (arg_is(argv[i], "NOSCROLL", 0))
-            plat_noscroll = 1;                  /* no hardware scrolling, to compare */
         else if (arg_is(argv[i], "MISSION", &v))
             mission_set(atoi(v));
         else if (arg_is(argv[i], "MENU", 0))
@@ -389,6 +395,8 @@ int main(int argc, char **argv)
         return 1;
     if (!plat_init())
         return 1;
+    if (profile != 0 && !plat_profile_start())
+        profile = 0;
     /* Sound: the Blaster if there is one, else the speaker; none for the scripted scenes,
      * or for a tour unless it's recording (when the host build records the Blaster). */
     sound_load("SOUNDS.DAT");
@@ -408,8 +416,8 @@ int main(int argc, char **argv)
         if (menu == 2)
             menu_open_settings();
         menu_render(0);
-        plat_present(gfx_fb);
-        if (dump != 0 && !plat_dump(dump, gfx_fb))
+        plat_present(gfx_frame, gfx_pan);
+        if (dump != 0 && !plat_dump(dump))
             ok = 0;
     } else if (tour != 0)
         ok = run_tour(tour, record);
@@ -420,6 +428,8 @@ int main(int argc, char **argv)
             run_bench(bench_demos[i], &results[i]);
     else
         played = play(level == 0);
+    if (profile != 0 && !plat_profile_write(profile))
+        ok = 0;
     plat_shutdown();
     if (played > 0)
         printf("Blueprint: played for %lu seconds; sound: %s; mouse wheel: %s.\n",
@@ -428,6 +438,11 @@ int main(int argc, char **argv)
         printf("Blueprint %s; video: %s\n", BLUEPRINT_VERSION, plat_video());
     for (i = 0; i < bench; i++)
         print_bench(&results[i]);
+    if (world_check_reach) {
+        printf("reaches the repair got wrong: %ld\n", world_reach_failures);
+        if (world_reach_failures > 0)
+            ok = 0;
+    }
     if (screen_check) {
         printf("cells drawn on but not marked, or the sheet wrong: %ld\n", screen_check_failures);
         if (screen_check_failures > 0)

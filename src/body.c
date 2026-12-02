@@ -41,12 +41,20 @@ Body *const player = &bodies[0];
 
 enum { AI_PATROL, AI_ATTACK };
 
+/* One past the highest slot a body has been spawned in since the level began: the hit
+ * tests (body_at, body_shield_at), asked many times a tick by every projectile and gib,
+ * look no further. It isn't lowered when a body goes (an empty slot is passed over), and a
+ * new body takes the lowest empty slot, so it stays near the most bodies there have been
+ * at once: often a handful, of MAX_BODIES. */
+static int bodies_top;
+
 void bodies_clear(void)
 {
     int i;
 
     for (i = 0; i < MAX_BODIES; i++)
         bodies[i].active = 0;
+    bodies_top = 0;
 }
 
 Body *body_spawn(int kind, int x, int y)
@@ -67,6 +75,7 @@ Body *body_spawn(int kind, int x, int y)
             return 0;
     }
     b->active = 1;
+    bodies_top = MAX(bodies_top, (int)(b - bodies) + 1);
     b->kind = kind;
     b->team = kind == KIND_PLAYER ? TEAM_PLAYER : TEAM_ENEMY;
     b->x = x;
@@ -102,7 +111,7 @@ Body *body_at(int x, int y, int not_team)
     int i, px = UNFIX(x), py = UNFIX(y), bx, by;
     Body *b;
 
-    for (i = 0; i < MAX_BODIES; i++) {
+    for (i = 0; i < bodies_top; i++) {
         b = &bodies[i];
         if (!b->active || b->team == not_team)
             continue;
@@ -142,7 +151,7 @@ Body *body_shield_at(int x, int y, int not_team)
     int i, cx, cy, dx, dy, deep, side;
     Body *b;
 
-    for (i = 0; i < MAX_BODIES; i++) {
+    for (i = 0; i < bodies_top; i++) {
         b = &bodies[i];
         if (!b->active || !b->shielding || b->team == not_team)
             continue;
@@ -181,9 +190,11 @@ void body_shield_hit(Body *b, int dmg, int ivx, int ivy)
     fx_sparks(FIX(cx), FIX(cy), -ivx / 3, -ivy / 3 - 64, 3, C_WHITE);
     if (b->shield == 0) {                       /* it breaks */
         b->shielding = 0;
-        for (i = 0; i < 10; i++)
-            particle_spawn(P_DEBRIS, FIX(cx), FIX(cy) + FIX(rnd_pm(8)),
-                           ivx / 4 + rnd_pm(256), -rnd(320), 80 + rnd(40), C_WHITE);
+        for (i = 0; i < 10; i++) {
+            int ry = FIX(cy) + FIX(rnd_pm(8)), rvx = ivx / 4 + rnd_pm(256), rvy = -rnd(320),
+                rlife = 80 + rnd(40);
+            particle_spawn(P_DEBRIS, FIX(cx), ry, rvx, rvy, rlife, C_WHITE);
+        }
     }
 }
 
@@ -236,13 +247,20 @@ static void throw_part(Body *b, int part, int vx, int vy, int bleed)
     int x = b->x + FIX(s.dx), y = b->y + FIX(s.dy);
     Gib *g;
 
-    g = gib_spawn(x, y, vx + rnd_pm(200), vy - rnd(300), s.angle, rnd_pm(160), s.len, s.thick,
-                  kinds[b->kind].ink, 5 * TICK_HZ + rnd(TICK_HZ), bleed);
+    {
+        int rvx = vx + rnd_pm(200), rvy = vy - rnd(300), rspin = rnd_pm(160),
+            rlife = 5 * TICK_HZ + rnd(TICK_HZ);
+        g = gib_spawn(x, y, rvx, rvy, s.angle, rspin, s.len, s.thick, kinds[b->kind].ink,
+                      rlife, bleed);
+    }
     label(g, b, part ? part : GIB_TORSO);
     if (part == PART_ARM_FRONT) {               /* the gun goes with the hand */
         const Weapon *w = &weapons[b->weapon];
-        g = gib_spawn(x + b->aim_x * 4, y + b->aim_y * 4, vx + rnd_pm(250), vy - rnd(350),
-                      s.angle, rnd_pm(200), w->gun_len, 2, C_YELLOW, 5 * TICK_HZ, 0);
+        {
+            int rvx = vx + rnd_pm(250), rvy = vy - rnd(350), rspin = rnd_pm(200);
+            g = gib_spawn(x + b->aim_x * 4, y + b->aim_y * 4, rvx, rvy, s.angle, rspin,
+                          w->gun_len, 2, C_YELLOW, 5 * TICK_HZ, 0);
+        }
         label(g, b, GIB_GUN);
     }
 }
@@ -272,9 +290,11 @@ static void kill(Body *b, int ivx, int ivy, int violent)
 
     fx_blood(b->x, b->y, ivx / 2, ivy / 2, 14);
     for (part = 1; part <= PART_LEG_FRONT; part <<= 1)
-        if (b->parts & part)
-            throw_part(b, part, b->vx + ivx / 2 + rnd_pm(burst),
-                       b->vy + ivy / 2 - burst / 2 - rnd(burst), TICK_HZ);
+        if (b->parts & part) {
+            int rvx = b->vx + ivx / 2 + rnd_pm(burst),
+                rvy = b->vy + ivy / 2 - burst / 2 - rnd(burst);
+            throw_part(b, part, rvx, rvy, TICK_HZ);
+        }
     throw_part(b, 0, b->vx + ivx / 2 + rnd_pm(burst / 2), b->vy + ivy / 2 - burst / 2, TICK_HZ);
     b->active = 0;
     b->hp = 0;
@@ -315,8 +335,10 @@ void body_hit(Body *b, int dmg, int hx, int hy, int ivx, int ivy, int kind)
     }
     if (can_lose && kind == DMG_BLAST) {
         for (part = 1; part <= PART_LEG_FRONT; part <<= 1)
-            if (rnd(100) < dmg * 2)
-                detach(b, part, ivx + rnd_pm(300), ivy - rnd(300));
+            if (rnd(100) < dmg * 2) {
+                int rivx = ivx + rnd_pm(300), rivy = ivy - rnd(300);
+                detach(b, part, rivx, rivy);
+            }
     }
     if (!(b->parts & PART_HEAD) || !(b->parts & PART_LEGS))
         b->hp = 0;
@@ -576,9 +598,14 @@ static void exhaust(Body *b)
     int x = b->x - b->facing * FIX(4), y = b->y + FIX(1);
 
     sound_play(SND_JETPACK, UNFIX(x), UNFIX(y));
-    particle_spawn(P_FIRE, x, y, rnd_pm(48), FIX(1) + rnd(160), 4 + rnd(5), 0);
-    if (rnd(3) == 0)
-        particle_spawn(P_SMOKE, x, y + FIX(2), rnd_pm(64), 64 + rnd(64), 20 + rnd(20), 0);
+    {
+        int rvx = rnd_pm(48), rvy = FIX(1) + rnd(160), rlife = 4 + rnd(5);
+        particle_spawn(P_FIRE, x, y, rvx, rvy, rlife, 0);
+    }
+    if (rnd(3) == 0) {
+        int rvx = rnd_pm(64), rvy = 64 + rnd(64), rlife = 20 + rnd(20);
+        particle_spawn(P_SMOKE, x, y + FIX(2), rvx, rvy, rlife, 0);
+    }
 }
 
 /* Is there room to stand up: the whole box free where it is? */
@@ -615,9 +642,11 @@ static void move(Body *b)
     if (b->on_ground && k->skid > 0 && b->want_move * b->vx < 0 && ABS(b->vx) > max / 2) {
         accel = k->skid;
         b->skid = 4;
-        if (rnd(2) == 0)
+        if (rnd(2) == 0) {
+            int rvy = -rnd(96), rlife = 10 + rnd(10);
             particle_spawn(P_SMOKE, b->x + FIX(b->want_move * 2), b->y + FIX(BODY_HH - 1),
-                           b->vx / 3, -rnd(96), 10 + rnd(10), C_LBLUE);
+                           b->vx / 3, rvy, rlife, C_LBLUE);
+        }
     } else if (b->skid > 0) {
         b->skid--;
     }
@@ -710,9 +739,11 @@ static void burn_and_bleed(Body *b)
         b->burn = MAX(b->burn, TICK_HZ * 3 / 2);
     if (b->burn > 0) {
         b->burn--;
-        if (rnd(2) == 0)
-            particle_spawn(P_FIRE, b->x + FIX(rnd_pm(BODY_HW)), b->y + FIX(rnd_pm(BODY_HH)),
-                           rnd_pm(64), -rnd(128), 8 + rnd(10), 0);
+        if (rnd(2) == 0) {
+            int rx = b->x + FIX(rnd_pm(BODY_HW)), ry = b->y + FIX(rnd_pm(BODY_HH)),
+                rvx = rnd_pm(64), rvy = -rnd(128), rlife = 8 + rnd(10);
+            particle_spawn(P_FIRE, rx, ry, rvx, rvy, rlife, 0);
+        }
         if (b->burn % 12 == 0) {
             body_hit(b, 3, b->x, b->y, 0, 0, DMG_FIRE);
             if (!b->active)
@@ -733,8 +764,10 @@ static void burn_and_bleed(Body *b)
     }
     if (b->bleed > 0) {
         b->bleed--;
-        if (rnd(3) == 0)
-            particle_spawn(P_BLOOD, b->x, b->y - FIX(4), rnd_pm(128), -rnd(128), 90, 0);
+        if (rnd(3) == 0) {
+            int rvx = rnd_pm(128), rvy = -rnd(128);
+            particle_spawn(P_BLOOD, b->x, b->y - FIX(4), rvx, rvy, 90, 0);
+        }
     }
     if (b->hurt > 0)
         b->hurt--;
@@ -860,9 +893,10 @@ static void draw_one(const Body *b, int sx, int sy, int frame)
 
     if (k->jet > 0) {                                   /* the jetpack, on the back */
         gfx_rect(sx - f * 4 - (f < 0 ? 1 : 0) + lean, top - 5, 2, 6, ink);
-        if (b->jet)
-            gfx_line(sx - f * 4 + lean, top + 1, sx - f * 4 + lean + vrnd_pm(1), top + 3 + vrnd(4),
-                     (frame & 2) ? C_YELLOW : C_LRED);
+        if (b->jet) {
+            int rx1 = sx - f * 4 + lean + vrnd_pm(1), ry1 = top + 3 + vrnd(4);
+            gfx_line(sx - f * 4 + lean, top + 1, rx1, ry1, (frame & 2) ? C_YELLOW : C_LRED);
+        }
     }
     if (b->parts & PART_ARM_BACK)
         gfx_line(sx + lean, top - 4, sx + lean - f * 2, top + 1, ink);
@@ -902,8 +936,10 @@ static void draw_one(const Body *b, int sx, int sy, int frame)
     }
     if (b->shielding)
         draw_shield(b, sx, sy, top);
-    if (b->burn > 0)
-        gfx_pixel(sx + vrnd_pm(3), sy + vrnd_pm(10), (frame & 1) ? C_YELLOW : C_LRED);
+    if (b->burn > 0) {
+        int rx = sx + vrnd_pm(3), ry = sy + vrnd_pm(10);
+        gfx_pixel(rx, ry, (frame & 1) ? C_YELLOW : C_LRED);
+    }
 }
 
 void bodies_draw(int camx, int camy, int frame)

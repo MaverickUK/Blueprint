@@ -8,7 +8,8 @@
  * each pixel's colour in each, 8 pixels to a byte; a frame is 8000 bytes a plane. There is
  * room for several frames, so we draw into one while the other is shown, then flip (move
  * the CRT controller's start address) during the vertical retrace, so nothing tears.
- * The game draws one byte a pixel (gfx_fb); plat_present turns that into planes.
+ * The game draws in the same format (gfx.h), so plat_present only has to find the bytes
+ * that changed, and write them.
  *
  * Keyboard: our own INT 9 handler keeps which keys are down, so you can hold several at
  * once (the BIOS only gives you one key at a time, with a repeat delay).
@@ -36,10 +37,7 @@
 #include "screen.h"
 
 #define VRAM        ((unsigned char *)0xA0000)
-#define PAGE_STEP   0x2000      /* without scrolling, frames are 8 KB apart in each plane */
-#define WIDE        42          /* with it, a line is this many bytes: 41 show, panned */
-#define LINE_BYTES  (SCREEN_W / 8)                   /* 40: a line of the screen, in a plane */
-#define PLANE_STRIDE 8400       /* planes[]: WIDE x SCREEN_H; planes.asm says the same */
+#define WIDE        42          /* a line of video memory, in bytes: 41 show, panned */
 
 #define SC_INDEX    0x3C4       /* sequencer: register 2 is the map mask (planes written) */
 #define GC_INDEX    0x3CE       /* graphics controller: register 4 picks the plane read */
@@ -50,43 +48,27 @@
 #define PIT_HZ      1193182L
 #define PIT_DIVISOR (PIT_HZ / TICK_HZ)                 /* 17045 */
 
-static unsigned char planes[4][PLANE_STRIDE];  /* a line every `wide` bytes, like a page */
-static unsigned long pairs[0x1000]; /* see make_pairs */
-
-/* planes.asm: fb to the four planes, using pairs. Its registers, spelled out: */
-void to_planes(const unsigned char *fb, unsigned char *planes, const unsigned long *pairs, int n);
-#pragma aux to_planes "*" parm [esi] [edi] [ebx] [ecx] modify [eax ecx edx esi edi]
-/* And for each screen cell, from its flag (0 no, 1 if it differs from old, 2 yes), whether
- * to send it, into out. */
-void compare_cells(const unsigned char *fb, const unsigned char *old, const unsigned char *flags,
-                   unsigned char *out);
-#pragma aux compare_cells "*" parm [esi] [edi] [ebx] [edx] modify [eax ebx ecx edx esi edi]
-
-/* Pages: three if the EGA has the memory (128 KB or more), else two. We draw into
- * back_page; the others are on the screen, or waiting to be.
+/* Pages: three, in 256 KB of video memory (64 KB a plane). We draw into back_page; the
+ * others are on the screen, or waiting to be.
  *
- * Hardware scrolling, with 256 KB (64 KB a plane; every VGA has it): each page is a third
- * of each plane, and lines are WIDE bytes long (the CRT controller's Offset register).
- * The screen shows 41 of them from the page's origin, shifted left 0-7 pixels by the pel
- * panning: the camera's x is the origin's byte times 8, plus the panning; its y moves the
- * origin a line at a time. When the camera moves, the origin moves with it, and what's
- * already in video memory stays where it is in the world: only what's new is sent (see
- * find_runs). As the origin wanders, it nears the end of its third; then what the page
- * shows is moved back to the middle within video memory (relocate), and it goes on from
- * there. With less memory, a line is 40 bytes, pages are 8 KB
- * apart and a moved camera sends everything. /NOSCROLL does that on any card. */
-static int pages = 2;
+ * Hardware scrolling: each page is a third of each plane, and lines are WIDE bytes long
+ * (the CRT controller's Offset register). The screen shows 41 of them from the page's
+ * origin, shifted left 0-7 pixels by the pel panning: the camera's x is the origin's byte
+ * times 8, plus the panning; its y moves the origin a line at a time. When the camera
+ * moves, the origin moves with it, and what's already in video memory stays where it is in
+ * the world: only what's new is sent (see find_writes). As the origin wanders, it nears the
+ * end of its third; then what the page shows is moved back to the middle within video
+ * memory (relocate), and it goes on from there. */
+#define PAGES 3
 static int back_page = 1;
-static int scrolling;           /* 256 KB: hardware scrolling */
-static int wide = LINE_BYTES;   /* bytes a line, in video memory */
 static int shown_pan;           /* the pel panning the screen has now */
 typedef struct {
     unsigned base, size;        /* its part of each plane */
     unsigned origin;            /* where the screen starts, when it's shown */
-    int camx, camy;             /* the camera of the frame it shows */
+    int camx, camy, pan;        /* the camera of the frame it shows, and its panning */
     int frame;                  /* which of screen_frames that is, or -1 */
 } Page;
-static Page page_info[3];
+static Page page_info[PAGES];
 static void read_page(const Page *pg, unsigned char *out);   /* /CHECKSCREEN and /DUMP */
 static unsigned long flip_clock[2]; /* plat_clock() at the last flip [0], and the one before [1] */
 
@@ -118,17 +100,37 @@ int plat_check_screen;
 long plat_screen_failures;
 long plat_sent_whole;
 long plat_pages_moved;
-int plat_noscroll;
 void (*plat_trace)(const char *step);
 #define STEP(s) do { if (plat_trace) plat_trace(s); } while (0)
 
 /* ---- Interrupt handlers ---- */
 
-static void __interrupt __far timer_handler(void)
+/* /PROFILE: where the time goes. Each timer interrupt (1,000 a second while profiling)
+ * counts the instruction it interrupted, in buckets of 16 bytes round plat_init: the
+ * address of a function, which tools/profile.py finds in the link map, so that the
+ * buckets can be turned into functions. Watcom hands an interrupt function the registers
+ * it interrupted, in an INTPACK, eip among them. */
+#define PROFILE_SHIFT   4
+#define PROFILE_RANGE   0x80000UL       /* 512 KB of code, half each side of plat_init */
+#define PROFILE_DIVISOR 1193            /* the PIT at 1,000 a second */
+static unsigned long *profile_counts;
+static unsigned long profile_misses;
+static unsigned pit_divisor = (unsigned)PIT_DIVISOR;
+
+static void __interrupt __far timer_handler(union INTPACK r)
 {
+    unsigned long at;
+
+    if (profile_counts != 0) {
+        at = r.x.eip - (unsigned long)plat_init + PROFILE_RANGE / 2;
+        if (at < PROFILE_RANGE)
+            profile_counts[at >> PROFILE_SHIFT]++;
+        else
+            profile_misses++;                   /* in DOS, the BIOS or the extender */
+    }
     ticks++;
     speaker_step();
-    chain_count += PIT_DIVISOR;
+    chain_count += pit_divisor;
     if (chain_count >= 0x10000L) {          /* the BIOS's own 18.2 Hz tick is due */
         chain_count -= 0x10000L;
         _chain_intr(old_timer);             /* it acknowledges the interrupt itself */
@@ -183,31 +185,38 @@ unsigned long plat_clock(void)
     return t * PIT_DIVISOR + (PIT_DIVISOR - count);
 }
 
-/* ---- Video ---- */
-
-/* pairs[]: two neighbouring pixels at once. Read as a 16-bit word, the frame buffer's two
- * bytes p0, p1 (each 0..15) make the number p0 + p1 * 256, at most 0x0F0F, so that's the
- * index. An entry holds the two pixels' colour bits as the first two pixels (bits 7 and 6)
- * of a byte in each plane, the four plane bytes packed into one long, plane 0 in the low
- * byte. The next pair along is the same entry shifted right by 2 (bits 5 and 4), and so
- * on: the shift never crosses from one plane's byte into the next. */
-static void make_pairs(void)
+int plat_profile_start(void)
 {
-    int p0, p1, plane;
-    unsigned long v;
-
-    for (p0 = 0; p0 < 16; p0++)
-        for (p1 = 0; p1 < 16; p1++) {
-            v = 0;
-            for (plane = 0; plane < 4; plane++) {
-                if (p0 & (1 << plane))
-                    v |= 0x80UL << (plane * 8);
-                if (p1 & (1 << plane))
-                    v |= 0x40UL << (plane * 8);
-            }
-            pairs[p0 | p1 << 8] = v;
-        }
+    profile_counts = (unsigned long *)calloc(PROFILE_RANGE >> PROFILE_SHIFT, sizeof *profile_counts);
+    if (profile_counts == 0)
+        return 0;
+    pit_divisor = PROFILE_DIVISOR;
+    set_pit(0x34, pit_divisor);
+    return 1;
 }
+
+int plat_profile_write(const char *path)
+{
+    unsigned long head[5];
+    FILE *f;
+
+    if (profile_counts == 0)
+        return 0;
+    f = fopen(path, "wb");
+    if (f == 0)
+        return 0;
+    head[0] = 0x52504250UL;                     /* "BPPR" */
+    head[1] = (unsigned long)plat_init;
+    head[2] = PROFILE_SHIFT;
+    head[3] = PROFILE_RANGE;
+    head[4] = profile_misses;
+    fwrite(head, sizeof head, 1, f);
+    fwrite(profile_counts, sizeof *profile_counts, PROFILE_RANGE >> PROFILE_SHIFT, f);
+    fclose(f);
+    return 1;
+}
+
+/* ---- Video ---- */
 
 static void set_mode(int mode)
 {
@@ -215,6 +224,46 @@ static void set_mode(int mode)
 
     r.w.ax = (unsigned short)mode;
     int386(0x10, &r, &r);
+}
+
+/* The palette: the card shows a pixel's four plane bits, a number 0 to 15, through its 16
+ * palette registers (in the attribute controller), each holding the colour that number is
+ * shown as. The BIOS sets register n to colour n; we keep its colours and move them, so
+ * that each colour's pattern (gfx.h's gfx_pattern) shows as that colour. In a 200-line
+ * mode the BIOS's colours are 0 to 7 and 10h to 17h (an intensity bit for a CGA-style
+ * monitor's cable); a VGA lets them be read (INT 10h AX=1007h), so there they're read, not
+ * assumed. INT 10h AX=1000h sets a register (BL) to a colour (BH) on an EGA or VGA. */
+static void set_palette(void)
+{
+    static const unsigned char usual[16] = {
+        0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+        0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17
+    };
+    unsigned char shown[16];
+    union REGS r;
+    int c, vga;
+
+    memset(&r, 0, sizeof r);
+    r.w.ax = 0x1A00;                            /* only a VGA answers this one */
+    int386(0x10, &r, &r);
+    vga = r.h.al == 0x1A;
+    for (c = 0; c < 16; c++) {
+        shown[c] = usual[c];
+        if (vga) {
+            memset(&r, 0, sizeof r);
+            r.w.ax = 0x1007;
+            r.h.bl = (unsigned char)c;
+            int386(0x10, &r, &r);
+            shown[c] = r.h.bh;
+        }
+    }
+    for (c = 0; c < 16; c++) {
+        memset(&r, 0, sizeof r);
+        r.w.ax = 0x1000;
+        r.h.bl = gfx_pattern[c];
+        r.h.bh = shown[c];
+        int386(0x10, &r, &r);
+    }
 }
 
 static void set_start(unsigned offset)
@@ -245,208 +294,201 @@ static void wait_retrace_start(void)
 }
 
 /* What to send to the back page. Each page remembers the frame it last showed (frame), and
- * that frame is still in its buffer (screen.h): a page is written every second or third
- * frame, and there are four buffers. Most of the screen can't differ from it.
+ * that frame is still in its buffer (screen.h): a page is written every third frame, and
+ * there are four buffers. Most of the screen can't differ from it.
  *
  * With the camera still, only cells drawn on in this frame or in that one, or whose sheet
- * has changed since (owed), can differ. They're compared with it, and only those that
- * differ are sent: the HUD and labels drawn again in the same place come out the same.
+ * has changed since (owed), can differ. Their words are compared with it, and only the
+ * plane bytes that differ are written: the HUD and labels drawn again in the same place
+ * come out the same, and a yellow spark on blue paper changes two planes, not four.
  *
- * With the camera moved (and scrolling), the page's origin moves with it, so what video
- * memory holds stays put in the world. A pixel on the screen can then differ from what
- * the page showed only if something was drawn there, in this frame or (where it is now)
- * in that one; or the sheet changed there; or it wasn't on the screen before: lines new at
- * the top or bottom, and the bytes at the left and right edges, which the panning showed
- * only part of. Those are sent, without comparing; the rest is right already.
- *
- * Cells are screen cells. With the panning at p, a screen cell's 8 pixels are in two
- * bytes of video memory (p of them in the second), so both are sent. */
-static unsigned char sending[CELLS];
-static unsigned char flags[CELLS];          /* for compare_cells: 0 no, 1 compare, 2 yes */
-static struct { short line, byte, count; } runs[SCREEN_H * (WIDE / 2 + 1)];
-static int run_count;
-static int moving;                          /* find_runs: relocate first, from move_from */
+ * With the camera moved, the page's origin moves with it, so what video memory holds stays
+ * put in the world. Frames are fixed to the world too (gfx.h), so word w of line y now is
+ * where word w + dbyte of line y + dy was: they're compared. It can only differ if
+ * something was drawn there, in this frame or (where it is now) in that one; or the sheet
+ * changed there; or it wasn't in the old frame at all: lines new at the top or bottom, and
+ * the words at the left and right edges, which the panning showed only part of (or none
+ * of: a frame's last word isn't always drawn). Those are written whole. */
+static unsigned writes[4][FRAME_SHOWN * SCREEN_H];  /* each plane's: (offset << 8) | its byte */
+unsigned *plat_write_end[4];                /* where each plane's list ends (planar.asm) */
+static int whole;                           /* or none of that: the frame is sent whole */
+static int moving;                          /* relocate first, from move_from to move_to */
 static unsigned move_from, move_to;
 
-/* Flags to compare the cells drawn on in the old frame, or owed to it, where they are now
- * that the camera has moved by (dx, dy). Old cell (cx, cy) is now at (cx * CELL - dx,
- * cy * CELL - dy): with dx = qx * CELL + rx (rx 0 to 7), the new cell n along takes the old
- * cells n + qx and, if rx isn't 0, n + qx + 1; and the same down. So the old marks are
- * ORed in shifted, a row at a time, past the rows with none: rather than a clipped
- * rectangle for each old cell, which was most of the cost of a moving frame's choice. */
-static void merge_moved(const ScreenFrame *old, int dx, int dy)
-{
-    static unsigned char was[CELLS], any[CELLS_Y];
-    int rx = dx & (CELL - 1), ry = dy & (CELL - 1), qx = (dx - rx) / CELL, qy = (dy - ry) / CELL;
-    int i, cy, cx, sy, j, k, s, a, b;
-    unsigned int *w = (unsigned int *)was, row;
-    const unsigned int *d = (const unsigned int *)old->drawn, *o = (const unsigned int *)old->owed;
-    const unsigned char *src;
-    unsigned char *dst;
+/* The words to look at, as runs along a line: each compared with the old frame's, where
+ * that part of the world was, or (old 0) written whatever it is. */
+typedef struct {
+    const Planes *now, *old;
+    unsigned at, count;                     /* its offset in video memory; how many words */
+} Run;
+static Run runs[SCREEN_H * 10];
+static int run_count;
 
-    for (cy = 0, i = 0; cy < CELLS_Y; cy++) {   /* a row is 40 cells: 10 words */
-        for (row = 0, k = 0; k < CELLS_X / 4; k++, i++)
-            row |= w[i] = d[i] | o[i];
-        any[cy] = (unsigned char)(row != 0);
-    }
-    for (cy = 0; cy < CELLS_Y; cy++)
-        for (k = 0; k <= (ry != 0); k++) {
-            sy = cy + qy + k;
-            if (sy < 0 || sy >= CELLS_Y || !any[sy])
-                continue;
-            src = was + sy * CELLS_X;
-            dst = flags + cy * CELLS_X;
-            for (j = 0; j <= (rx != 0); j++) {
-                s = qx + j;                     /* dst[cx] takes src[cx + s], where that's a cell */
-                a = MAX(0, -s);
-                b = MIN(CELLS_X, CELLS_X - s);
-                for (cx = a; cx < b; cx++)
-                    dst[cx] |= src[cx + s];
-            }
+/* planar.asm: the runs compared, and the plane bytes that differ listed; a list written. */
+void compare_runs(const Run *runs, int n);
+#pragma aux compare_runs "*" parm [esi] [ecx] modify [eax ebx ecx edx esi edi]
+/* The lines' words marked, compared, by groups of 8: see planar.asm. It changes the job. */
+typedef struct {
+    const Planes *now, *old;                /* the first line; the old frame's word for its 0 */
+    unsigned at;                            /* its offset in video memory */
+    const LineMarks *marks;                 /* its marks */
+    int lines, a, b;                        /* how many; the words compared: a to b - 1 */
+} Compare;
+void compare_marked(Compare *job);
+#pragma aux compare_marked "*" parm [ebx] modify [eax ebx ecx edx esi edi]
+void send_writes(const unsigned *list, int n);
+void send_plane(const Planes *frame, unsigned char *vram, int shift);
+#pragma aux send_plane "*" parm [esi] [edi] [ecx] modify [eax ebx ecx edx esi edi]
+#pragma aux send_writes "*" parm [esi] [ecx] modify [eax ecx edx esi]
+
+static void add_run(const Planes *now, const Planes *old, unsigned at, int count)
+{
+    Run *r;
+
+    if (count <= 0)
+        return;
+    if (run_count > 0) {
+        r = &runs[run_count - 1];
+        if (r->now + r->count == now && r->at + r->count == at
+                && (old == 0 ? r->old == 0 : r->old != 0 && r->old + r->count == old)) {
+            r->count += count;                  /* it goes on from the last */
+            return;
         }
-}
-
-static void add_run(int line, int byte, int count)
-{
-    runs[run_count].line = (short)line;
-    runs[run_count].byte = (short)byte;
-    runs[run_count].count = (short)count;
+    }
+    r = &runs[run_count];
+    r->now = now;
+    r->old = old;
+    r->at = at;
+    r->count = count;
     run_count++;
 }
 
-/* The runs from sending: along each row of cells, each run of cells sent (a byte more
- * when panned: a cell is then in two bytes), on each of its 8 lines; and the lines
- * new0..new1 - 1 whole. */
-static void runs_from_cells(int pan, int new0, int new1)
+/* Marks as they are after the camera moved by words: blocks now that hold any word that
+ * was in a marked block (word w now is w + by then). A shift of a block, and one more
+ * when by isn't a multiple of 4, since then each block now straddles two. */
+static LineMarks shift_marks(LineMarks m, int by)
 {
-    static short row_b0[CELLS_X], row_n[CELLS_X];   /* a cell row's runs: the same on its 8 lines */
-    int shown = pan ? LINE_BYTES + 1 : LINE_BYTES, cy, c0, c1, y, n, r, end;
-    const unsigned char *row;
+    int q = by >> 2;                            /* blocks, rounded down (by may be negative) */
+    unsigned moved = q >= 0 ? (unsigned)m >> q : (unsigned)m << -q;
 
-    for (cy = 0; cy < CELLS_Y; cy++) {
-        row = sending + cy * CELLS_X;
-        for (n = 0, c0 = 0; c0 < CELLS_X; c0 = c1) {
-            /* Most cells aren't sent: past them four at a time where they line up (a row
-             * is 40 cells, a multiple of 4). */
-            while (c0 < CELLS_X && !row[c0])
-                if ((c0 & 3) == 0 && *(const unsigned *)(row + c0) == 0)
-                    c0 += 4;
-                else
-                    c0++;
-            if (c0 == CELLS_X)
-                break;
-            for (c1 = c0; c1 < CELLS_X && row[c1]; c1++)
-                ;
-            end = MIN(c1 + (pan ? 1 : 0), shown);
-            if (n > 0 && row_b0[n - 1] + row_n[n - 1] >= c0)    /* widened into the next */
-                row_n[n - 1] = (short)(end - row_b0[n - 1]);
-            else {
-                row_b0[n] = (short)c0;
-                row_n[n++] = (short)(end - c0);
-            }
-        }
-        for (y = cy * CELL; y < cy * CELL + CELL; y++) {
-            if (y >= new0 && y < new1)
-                add_run(y, 0, shown);
-            else
-                for (r = 0; r < n; r++)
-                    add_run(y, row_b0[r], row_n[r]);
-        }
-    }
+    if (by & 3)
+        moved |= q + 1 >= 0 ? (unsigned)m >> (q + 1) : (unsigned)m << -(q + 1);
+    return (LineMarks)(moved & MARKS_ALL);
 }
 
-/* Decides where the back page's screen starts, and what of fb to send there. */
-static void find_runs(const unsigned char *fb, unsigned *origin, int *pan)
+/* Decides where the back page's screen starts, and what of the frame to write there. */
+static void find_writes(const Planes *frame, int pan, unsigned *origin)
 {
     Page *pg = &page_info[back_page];
-    int x = screen_frame_of(fb), k = pg->frame, camx, camy, dx, dy, dbyte, i, cx, cy;
+    static LineMarks look[SCREEN_H];
+    int x = screen_frame_of(frame), k = pg->frame, camx, camy, dx, dy, dbyte, i, y, oy, a, b;
+    int y0, y1;
     const ScreenFrame *now, *old;
-    const unsigned int *d, *e, *f;
-    unsigned int *g;
-    unsigned char col_in[CELLS_X], row_in[CELLS_Y];
+    Compare job;
     long o;
 
+    for (i = 0; i < 4; i++)
+        plat_write_end[i] = writes[i];
     run_count = 0;
     now = x >= 0 ? &screen_frames[x] : 0;
     old = k >= 0 ? &screen_frames[k] : 0;
-    camx = now != 0 ? now->camx : 0;
-    camy = now != 0 ? now->camy : 0;
-    *pan = scrolling ? camx & 7 : 0;
+    camx = now != 0 && now->valid ? now->camx : pan;    /* a screen that doesn't scroll: */
+    camy = now != 0 && now->valid ? now->camy : 0;      /* its panning, from the origin */
     dx = camx - pg->camx;
     dy = camy - pg->camy;
     dbyte = (camx >> 3) - (pg->camx >> 3);
-    o = (long)pg->origin + (long)dy * wide + dbyte;
+    o = (long)pg->origin + (long)dy * WIDE + dbyte;
     pg->frame = x;
     pg->camx = camx;
     pg->camy = camy;
+    pg->pan = pan;
     moving = 0;
+    whole = 0;
     if (plat_full || now == 0 || old == 0 || k == x || !now->valid || !old->valid
             || old->camx != camx - dx || old->camy != camy - dy
-            || ((dx != 0 || dy != 0) && !scrolling)
             || ABS(dbyte) > 4 || ABS(dy) > SCREEN_H / 2) {
-        /* Everything: from the middle of the page's part again, when scrolling. */
+        /* Everything: from the middle of the page's part again. */
         plat_sent_whole++;
-        *origin = pg->origin = scrolling ? pg->base + (pg->size - wide * SCREEN_H) / 2 : pg->base;
-        runs_from_cells(*pan, 0, SCREEN_H);
+        *origin = pg->origin = pg->base + (pg->size - WIDE * SCREEN_H) / 2;
+        whole = 1;
         return;
     }
-    if (o < (long)pg->base || o + (long)wide * SCREEN_H > (long)pg->base + pg->size) {
+    if (o < (long)pg->base || o + (long)WIDE * SCREEN_H > (long)pg->base + pg->size) {
         /* Wandered to the end of its part: move what the page shows so that the new origin
          * is in the middle, and go on from there as usual. */
         moving = 1;
         plat_pages_moved++;
         move_from = pg->origin;
-        o = pg->base + (pg->size - wide * SCREEN_H) / 2;
-        move_to = (unsigned)(o - (long)dy * wide - dbyte);
+        o = pg->base + (pg->size - WIDE * SCREEN_H) / 2;
+        move_to = (unsigned)(o - (long)dy * WIDE - dbyte);
     }
     *origin = pg->origin = (unsigned)o;
-    if (dx == 0 && dy == 0) {                   /* still: compare the cells that may differ */
-        d = (const unsigned int *)now->drawn;   /* four cells at a time */
-        e = (const unsigned int *)old->drawn;
-        f = (const unsigned int *)old->owed;
-        g = (unsigned int *)flags;
-        for (i = 0; i < CELLS / 4; i++)
-            g[i] = d[i] | e[i] | f[i];
-        compare_cells(fb, old->fb, flags, sending);
-        runs_from_cells(*pan, 0, 0);
-        return;
+    /* Moved sideways: the edge words (0 to -dbyte on the left, 39 - dbyte to 40 on the
+     * right) are written whole; between them, words a to b - 1, the old frame has them. */
+    a = 0;
+    b = FRAME_SHOWN;
+    if (dx != 0) {
+        a = MAX(0, -dbyte) + 1;
+        b = MIN(FRAME_SHOWN - 1, FRAME_SHOWN - 2 - dbyte);
     }
-    /* Moved: what's drawn now; what was drawn then, and owed, where it is now. Each is
-     * compared with the old frame where that part of the world was then (dx, dy on): a
-     * label or a tag on something that hasn't moved is the same, and isn't sent; the HUD,
-     * which stays on the screen as the world moves under it, isn't. Then the edges, if it
-     * moved sideways, and the new lines, if it moved up or down. A byte b of the page was
-     * wholly on the screen before if it's now b + dbyte of 1 to 39 there: so on the left,
-     * bytes 0 to -dbyte are sent, and on the right, 40 - dbyte to 40. */
-    memcpy(flags, now->drawn, CELLS);
-    merge_moved(old, dx, dy);
-    /* A cell can only be compared if where it was is wholly on the old screen; else it's
-     * sent. */
-    for (cx = 0; cx < CELLS_X; cx++)
-        col_in[cx] = (unsigned char)(cx * CELL + dx >= 0 && cx * CELL + dx <= SCREEN_W - CELL);
-    for (cy = 0; cy < CELLS_Y; cy++)
-        row_in[cy] = (unsigned char)(cy * CELL + dy >= 0 && cy * CELL + dy <= SCREEN_H - CELL);
-    for (cy = 0, i = 0; cy < CELLS_Y; cy++)
-        for (cx = 0; cx < CELLS_X; cx++, i++)
-            if (flags[i] && !(row_in[cy] && col_in[cx]))
-                flags[i] = 2;
-    compare_cells(fb, old->fb + dy * SCREEN_W + dx, flags, sending);
-    /* The edge bytes, as the cells that cover them: cell c is in bytes c and c + 1. */
-    if (dx != 0)
-        for (cy = 0; cy < CELLS_Y; cy++) {
-            for (cx = 0; cx <= MAX(0, -dbyte); cx++)
-                sending[cy * CELLS_X + cx] = 1;
-            for (cx = MIN(CELLS_X - 1, LINE_BYTES - dbyte - 1); cx < CELLS_X; cx++)
-                sending[cy * CELLS_X + cx] = 1;
+    /* What may differ on each line: what's drawn now; what was drawn then, and owed,
+     * where it is now. The lines new to the screen (oy off the old one) are written. */
+    y0 = MAX(0, -dy);
+    y1 = MIN(SCREEN_H, SCREEN_H - dy);
+    if (dx == 0 && dy == 0) {                   /* still: the commonest, and the simplest */
+        for (y = 0; y < SCREEN_H; y++)
+            look[y] = (LineMarks)(now->drawn[y] | old->drawn[y] | old->owed[y]);
+        for (y = 0; y < MAX(now->band_lines, old->band_lines); y++)
+            if (y < now->band_lines && old->band_lines == now->band_lines
+                    && old->band == now->band && old->band_pan == now->band_pan)
+                look[y] = 0;                    /* the same band already (see below) */
+            else
+                look[y] = MARKS_ALL;
+        y = SCREEN_H;                           /* the loop below has nothing to do */
+    } else
+        y = 0;
+    for (; y < SCREEN_H; y++) {
+        oy = y + dy;
+        if (y < y0 || y >= y1) {
+            add_run(frame + y * FRAME_WORDS, 0, *origin + y * WIDE, FRAME_SHOWN);
+            continue;
         }
-    runs_from_cells(*pan, dy > 0 ? SCREEN_H - dy : 0, dy > 0 ? SCREEN_H : -dy);
+        look[y] = (LineMarks)(old->drawn[oy] | old->owed[oy]);
+        if (dbyte != 0)
+            look[y] = shift_marks(look[y], dbyte);
+        look[y] |= now->drawn[y];
+        /* The bands (screen.h) aren't marked, so a word there isn't the sheet's, though
+         * not marked: the band now, and where this line was the old frame's band, are
+         * compared whole; unless the band's the same picture, in the same place. */
+        if (y < now->band_lines && dx == 0 && dy == 0 && old->band_lines == now->band_lines
+                && old->band == now->band && old->band_pan == now->band_pan)
+            look[y] = 0;                        /* the same picture already */
+        else if (y < now->band_lines || oy < old->band_lines)
+            look[y] = MARKS_ALL;
+        if (a > 0) {                            /* the edges */
+            add_run(frame + y * FRAME_WORDS, 0, *origin + y * WIDE, a);
+            add_run(frame + y * FRAME_WORDS + b, 0, *origin + y * WIDE + b, FRAME_SHOWN - b);
+        }
+    }
+    prof_mark(PROF_CELLS);
+    compare_runs(runs, run_count);
+    if (y0 < y1) {
+        job.now = frame + y0 * FRAME_WORDS;
+        job.old = old->frame + (y0 + dy) * FRAME_WORDS + dbyte;
+        job.at = *origin + y0 * WIDE;
+        job.marks = look + y0;
+        job.lines = y1 - y0;
+        job.a = a;
+        job.b = b;
+        compare_marked(&job);
+    }
 }
 
 /* Moves n bytes of video memory, in all four planes at once, from one place to another
  * (they may overlap). In write mode 1 the EGA writes its latches, which reading a byte
  * loaded with that byte of each plane: so each byte is a read and a write, where sending
- * it from planes[] is four writes, and converting it first. A byte at a time, or a 16- or
- * 32-bit read on the ISA bus would leave only its last byte in the latches. */
+ * it from the frame is four writes. A byte at a time: a 16- or 32-bit read on the ISA bus
+ * would leave only its last byte in the latches. */
 static void relocate(unsigned to, unsigned from, unsigned n)
 {
     volatile unsigned char *d, *s;
@@ -470,60 +512,62 @@ static void relocate(unsigned to, unsigned from, unsigned n)
     outp(GC_INDEX + 1, 0);
 }
 
-void plat_present(const unsigned char *fb)
+/* The whole frame to the back page at origin: each plane's byte of each word. */
+static void send_whole(const Planes *frame, unsigned origin)
 {
-    int plane, i, pan;
-    unsigned origin;
-    unsigned char *base;
+    int plane;
 
-    /* gfx only ever writes colours 0..15, so the pairs can't run off the table */
-    STEP("planes");
-    find_runs(fb, &origin, &pan);
-    prof_mark(PROF_CELLS);
-    /* A byte of the page is 8 pixels; with the panning at pan, byte b of a line starts at
-     * the screen's pixel 8b - pan (the padding round fb covers the first and last). */
-    for (i = 0; i < run_count; i++)
-        to_planes(fb + runs[i].line * SCREEN_W + runs[i].byte * 8 - pan,
-                  &planes[0][runs[i].line * wide + runs[i].byte], pairs, runs[i].count * 8);
+    for (plane = 0; plane < 4; plane++) {
+        outp(SC_INDEX + 1, 1 << plane);
+        send_plane(frame, VRAM + origin, plane * 8);     /* planar.asm */
+    }
+}
+STATIC_CHECK(send_plane_sizes, FRAME_SHOWN == 41 && FRAME_WORDS == 64 && WIDE == 42
+                               && SCREEN_H == 200);
+
+void plat_present(const Planes *frame, int pan)
+{
+    int plane;
+    unsigned origin;
+
+    STEP("compare");
+    find_writes(frame, pan, &origin);
     prof_mark(PROF_CONVERT);
     STEP("clock");
 
     /* The page we're about to write may still be on the screen: a flip takes effect only
      * at a vertical retrace. If it might be, wait for one, or you'd see the frame being
-     * drawn.
-     *
-     * With two pages, this page was shown until the last flip took effect. With three, it
-     * was shown until the flip before that did, a whole frame earlier: so a frame that
-     * takes a little longer than a retrace never waits. (With two, the check comes before
-     * the copy to video memory, so a frame just over a retrace looked shorter than one,
-     * waited for a retrace it had already had, and ran at half the rate.) */
-    if (plat_vsync && plat_clock() - flip_clock[pages - 2] < FRAME_CLOCKS)
+     * drawn. With three pages, this page was shown until the flip before last took effect,
+     * a whole frame earlier: so a frame that takes a little longer than a retrace never
+     * waits. */
+    if (plat_vsync && plat_clock() - flip_clock[1] < FRAME_CLOCKS)
         wait_retrace_start();
     prof_mark(PROF_WAIT);
     STEP("copy");
     if (moving)
-        relocate(move_to, move_from, wide * SCREEN_H);
-    base = VRAM + origin;
-    for (plane = 0; plane < 4; plane++) {
-        outp(SC_INDEX, 2);
-        outp(SC_INDEX + 1, 1 << plane);
-        for (i = 0; i < run_count; i++)
-            memcpy(base + runs[i].line * wide + runs[i].byte,
-                   &planes[plane][runs[i].line * wide + runs[i].byte], runs[i].count);
-    }
+        relocate(move_to, move_from, WIDE * SCREEN_H);
+    outp(SC_INDEX, 2);
+    if (whole)
+        send_whole(frame, origin);
+    else
+        for (plane = 0; plane < 4; plane++) {
+            outp(SC_INDEX + 1, 1 << plane);
+            send_writes(writes[plane], (int)(plat_write_end[plane] - writes[plane]));
+        }
     outp(SC_INDEX + 1, 0x0F);               /* back to writing all planes, the default */
 
+    if (plat_check_screen) {                /* /CHECKSCREEN: is the page what was drawn? */
+        static unsigned char back[SCREEN_W * SCREEN_H], drawn[SCREEN_W * SCREEN_H];
+
+        read_page(&page_info[back_page], back);
+        gfx_unpack(frame, pan, drawn);
+        if (memcmp(back, drawn, sizeof back) != 0)
+            plat_screen_failures++;
+    }
     /* The flip. The start address is taken at the start of a vertical retrace, but the
      * panning straight away: so when the panning changes, the start address is written
      * first, and the panning once the retrace that takes it has begun. Otherwise the
      * picture would jump sideways for a moment. */
-    if (plat_check_screen) {                /* /CHECKSCREEN: is the page what was drawn? */
-        static unsigned char back[SCREEN_W * SCREEN_H];
-
-        read_page(&page_info[back_page], back);
-        if (memcmp(back, fb, sizeof back) != 0)
-            plat_screen_failures++;
-    }
     STEP("flip");
     set_start(origin);
     if (pan != shown_pan) {
@@ -535,11 +579,9 @@ void plat_present(const unsigned char *fb)
     flip_clock[0] = plat_clock();
     prof_mark(PROF_SEND);
     STEP("done");
-    back_page = (back_page + 1) % pages;
+    back_page = (back_page + 1) % PAGES;
 }
 
-/* Reads back the page on the screen, plane by plane, so a dump shows what the EGA shows:
- * the screen's 320 x 200 from its origin, shifted by the panning. */
 int plat_wheel(void)
 {
     return have_wheel;
@@ -547,24 +589,24 @@ int plat_wheel(void)
 
 const char *plat_video(void)
 {
-    return scrolling ? "256 KB, hardware scrolling"
-         : pages == 3 ? "128 KB or more, three pages, no scrolling" : "64 KB, two pages";
+    return "256 KB, hardware scrolling";
 }
 
-/* Reads a page back from video memory as the screen shows it, a byte a pixel, into out. */
+/* Reads a page back from video memory as the screen shows it, a byte a pixel, into out:
+ * the screen's 320 x 200 from its origin, shifted by the panning. */
 static void read_page(const Page *pg, unsigned char *out)
 {
     const unsigned char *line;
-    int plane, x, y, px, pan = scrolling ? pg->camx & 7 : 0;
+    int plane, x, y, px;
 
     memset(out, 0, SCREEN_W * SCREEN_H);
     for (plane = 0; plane < 4; plane++) {
         outp(GC_INDEX, 4);
         outp(GC_INDEX + 1, plane);
         for (y = 0; y < SCREEN_H; y++) {
-            line = VRAM + pg->origin + y * wide;
+            line = VRAM + pg->origin + y * WIDE;
             for (x = 0; x < SCREEN_W; x++) {
-                px = x + pan;
+                px = x + pg->pan;
                 if (line[px >> 3] & (0x80 >> (px & 7)))
                     out[y * SCREEN_W + x] |= (unsigned char)(1 << plane);
             }
@@ -572,15 +614,16 @@ static void read_page(const Page *pg, unsigned char *out)
     }
     outp(GC_INDEX, 4);
     outp(GC_INDEX + 1, 0);
+    for (x = 0; x < SCREEN_W * SCREEN_H; x++)   /* from the planes' patterns to colours */
+        out[x] = gfx_colour_of[out[x]];
 }
 
-int plat_dump(const char *path, const unsigned char *fb)
+int plat_dump(const char *path)
 {
     static unsigned char out[SCREEN_W * SCREEN_H];
     FILE *f;
 
-    (void)fb;
-    read_page(&page_info[(back_page + pages - 1) % pages], out);
+    read_page(&page_info[(back_page + PAGES - 1) % PAGES], out);
     f = fopen(path, "wb");
     if (f == 0)
         return 0;
@@ -701,29 +744,27 @@ int plat_init(void)
         printf("Blueprint needs an EGA or VGA.\n");
         return 0;
     }
-    /* 0 is 64 KB (16 KB a plane: two pages of 8 KB); 1 or more is 128 KB or more: three;
-     * 3 is 256 KB, room to scroll. */
-    pages = r.h.bl >= 1 ? 3 : 2;
-    scrolling = r.h.bl == 3 && !plat_noscroll;
-    wide = scrolling ? WIDE : LINE_BYTES;
+    /* 3 is 256 KB: room for three pages, and to scroll. (0 is 64 KB, 1 128 KB, 2 192 KB.) */
+    if (r.h.bl != 3) {
+        printf("Blueprint needs an EGA with 256 KB of video memory (or a VGA).\n");
+        return 0;
+    }
     {
         int p;
 
-        for (p = 0; p < pages; p++) {
-            page_info[p].base = scrolling ? p * (0x10000U / 3) : p * PAGE_STEP;
-            page_info[p].size = scrolling ? 0x10000U / 3 : PAGE_STEP;
+        for (p = 0; p < PAGES; p++) {
+            page_info[p].base = p * (0x10000U / PAGES);
+            page_info[p].size = 0x10000U / PAGES;
             page_info[p].origin = page_info[p].base;
             page_info[p].frame = -1;
         }
     }
-    make_pairs();
     have_mouse = mouse_call(0, 0, 0, 0, 0, 0) == 0xFFFF;
     have_wheel = have_mouse && mouse_call(0x11, 0, 0, 0, 0, 0) == 0x574D;
     set_mode(0x0D);
-    if (scrolling) {                        /* the Offset register: a line is twice it */
-        outp(CRTC_INDEX, 0x13);
-        outp(CRTC_INDEX + 1, WIDE / 2);
-    }
+    set_palette();
+    outp(CRTC_INDEX, 0x13);                 /* the Offset register: a line is twice it */
+    outp(CRTC_INDEX + 1, WIDE / 2);
     if (have_mouse) {
         mouse_call(7, 0, 639, 0, 0, 0);     /* the range it reports in */
         mouse_call(8, 0, 199, 0, 0, 0);

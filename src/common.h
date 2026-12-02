@@ -34,15 +34,48 @@ int isqrt(int n);
  * written every frame. */
 char *int_text(char *buf, int n);
 
-/* A small fast generator (an LCG): deterministic, so a scripted demo plays the same each time. */
+/* A check made as it compiles: the build stops at it, unless cond is true. For what code
+ * outside C (the .asm files) assumes: a struct's layout, a constant. */
+#define STATIC_CHECK(name, cond) typedef char static_check_##name[(cond) ? 1 : -1]
+
+/* A small fast generator (an LCG): deterministic, so a scripted demo plays the same each time.
+ *
+ * Never call it (or vrnd) twice in one expression, such as two arguments of one call: C
+ * leaves the order they're evaluated in to the compiler, and Watcom goes right to left
+ * where gcc and clang go left to right, so the two builds would hand the same numbers to
+ * different arguments and drift apart. Draw them into locals first, in the order written:
+ *     int rvx = rnd_pm(64), rvy = -rnd(64);
+ *     particle_spawn(P_SMOKE, x, y, rvx, rvy, 30, 0);
+ * (Each initialiser is complete before the next begins.) */
 void rnd_seed(unsigned int seed);
-int  rnd(int n);                 /* 0 .. n-1 */
-int  rnd_pm(int n);              /* -n .. n */
+/* rnd(n): 0 .. n-1; rnd_pm(n): -n .. n. Defined here, inline: they're called hundreds of
+ * times a tick (fire, gas, particles), and a call costs more than they do. */
+extern unsigned int rnd_state, vrnd_state;
+static __inline int rnd(int n)
+{
+    rnd_state = rnd_state * 1103515245u + 12345u;
+    if (n <= 0)
+        return 0;
+    return (int)((rnd_state >> 16) % (unsigned int)n);
+}
+static __inline int rnd_pm(int n)
+{
+    return rnd(2 * n + 1) - n;
+}
 
 /* A second generator, for drawing only (flicker, shake): so how many frames get drawn
  * never changes what happens in the game. */
-int  vrnd(int n);
-int  vrnd_pm(int n);
+static __inline int vrnd(int n)
+{
+    vrnd_state = vrnd_state * 1103515245u + 12345u;
+    if (n <= 0)
+        return 0;
+    return (int)((vrnd_state >> 16) % (unsigned int)n);
+}
+static __inline int vrnd_pm(int n)
+{
+    return vrnd(2 * n + 1) - n;
+}
 
 /* Unit vector (scaled by 256) from (dx, dy); returns the length in the same units as dx, dy. */
 int  normalise(int dx, int dy, int *ux, int *uy);

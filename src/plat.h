@@ -1,11 +1,13 @@
 /* plat.h: the only door to the hardware.
  *
- * Everything else in Blueprint is plain C that draws into a 320x200 byte-per-pixel buffer
+ * Everything else in Blueprint is plain C that draws into a frame of plane words (gfx.h)
  * and reads an Input. plat_dos.c does this for DOS (EGA, keyboard and timer interrupts,
  * the INT 33h mouse); plat_host.c does it on a modern machine for scripted screenshots.
  */
 #ifndef PLAT_H
 #define PLAT_H
+
+#include "gfx.h"
 
 typedef struct {
     int left, right, jump, fire;   /* held: 1 or 0 */
@@ -36,7 +38,7 @@ enum {
     PROF_ACTORS,                /* gibs, bodies, projectiles, particles, flashes, pickups */
     PROF_NOTES,                 /* annotations, notes, title block, HUD */
     PROF_CELLS,                 /* plat_present: which cells to send (screen.h) */
-    PROF_CONVERT,               /* ... turning them into the EGA's four planes */
+    PROF_CONVERT,               /* ... comparing them, for the plane bytes that differ */
     PROF_WAIT,                  /* ... waiting for a retrace, if the page might still show */
     PROF_SEND,                  /* ... copying them to video memory, and the flip */
     PROF_COUNT
@@ -46,10 +48,9 @@ extern int prof_on;
 void prof_start(void);
 void prof_mark(int section);
 void plat_input(Input *in);
-void plat_present(const unsigned char *fb);    /* show a finished frame */
+void plat_present(const Planes *frame, int pan);   /* show a finished frame (gfx.h) */
 extern int plat_vsync;                         /* 1: plat_present waits for the frame to be on the screen */
 extern int plat_full;                          /* 1: send the whole frame to the screen, every time */
-extern int plat_noscroll;                      /* 1: no hardware scrolling, even with the memory */
 extern int plat_check_screen;                  /* /CHECKSCREEN: read each page sent back, and */
 extern long plat_screen_failures;              /* count the frames it doesn't match (DOS only) */
 extern long plat_sent_whole;                   /* frames sent to the screen whole, and pages */
@@ -57,7 +58,11 @@ extern long plat_pages_moved;                  /* moved within video memory (DOS
 const char *plat_video(void);                  /* how frames get to the screen, in words */
 extern void (*plat_trace)(const char *step);    /* /TRACE: called at each step, if set */
 int  plat_cpu(void);                           /* 3: a 386; 4: a 486 or better */
-int  plat_dump(const char *path, const unsigned char *fb);  /* the shown frame to a file */
+/* /PROFILE (DOS only): sample where the time goes, a thousand times a second (the frame
+ * timings are then wrong), into a file for tools/profile.py. 0 if it can't. */
+int  plat_profile_start(void);
+int  plat_profile_write(const char *path);
+int  plat_dump(const char *path);              /* the frame on the screen, a byte a pixel */
 
 /* Sound (sound.h decides what plays; this is the hardware).
  *  - The PC speaker plays a script, a timer divisor a tick (0: silent), stepped by the

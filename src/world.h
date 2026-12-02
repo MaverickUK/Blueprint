@@ -58,6 +58,10 @@ typedef struct {
 
 extern Cell world[MAX_MAP_H][MAX_MAP_W];
 extern int world_w, world_h;        /* the level's size in tiles */
+/* /CHECKREACH: after each repair of the structure's reaches, the whole search too, and the
+ * tiles where they differ counted (world.c). */
+extern int world_check_reach;
+extern long world_reach_failures;
 
 /* What kind of damage: armour counts against bullets and blasts; fire hurts only what burns. */
 enum { DMG_BULLET, DMG_BLAST, DMG_FIRE };
@@ -123,15 +127,34 @@ int  world_load(const char *path);
 int  world_peek(const char *path, LevelInfo *li);  /* 0 if it can't; keeps a copy for world_reset */
 void world_reset(void);             /* back to the level as loaded */
 
-int  world_solid(int tx, int ty);                   /* outside the map counts as solid */
+/* Which tiles are solid, a byte each, 1 for solid: kept in step with world[] (world_reset
+ * makes it, remove_tile clears a tile: the only two places a tile's material changes), so
+ * that asking is one look, not the tile, its material and a table. Rows are 256 wide (a
+ * shift), and everything off the map is 1: off the map counts as solid. /CHECKCELLS checks
+ * it against world[] every frame (world_check_kept). particles.asm reads it too. */
+#define SOLID_ROW 256
+extern unsigned char world_solid_at[MAX_MAP_H][SOLID_ROW];
+extern unsigned char world_solid_mat[M_COUNT];      /* 1 for each material that's solid */
+static __inline int world_solid(int tx, int ty)
+{
+    return (unsigned)tx >= SOLID_ROW || (unsigned)ty >= MAX_MAP_H ? 1 : world_solid_at[ty][tx];
+}
 #define world_solid_px(px, py) world_solid((px) >> 3, (py) >> 3)
-/* The same as world_solid_px, inline, for loops that ask it hundreds of times a tick (the
- * particles): 1 for each material that's solid, made by world_reset. Its arguments are
- * used more than once, so they must have no side effects. */
-extern unsigned char world_solid_mat[M_COUNT];
-#define WORLD_SOLID_PX(px, py) \
-    ((unsigned)((px) >> 3) >= (unsigned)world_w || (unsigned)((py) >> 3) >= (unsigned)world_h \
-     ? 1 : world_solid_mat[world[(py) >> 3][(px) >> 3].mat])
+#define WORLD_SOLID_PX(px, py) world_solid_px(px, py)     /* (the same, now) */
+long world_check_kept(void);        /* /CHECKCELLS: tiles world_solid_at or the dims bits have wrong */
+
+/* The dimensions' edges (annotate.c): the tiles of a measured material (steel, stone,
+ * brick, wood, concrete, aluminium: not bedrock, doors, glass or canisters) with air below
+ * them, along each row (bit x of world_dims_down[y]); and with air to their left, or right,
+ * down each column (bit y of world_dims_left[x], world_dims_right[x]). Kept by set_edges,
+ * the one place a tile's edges change, so finding the dimensions needn't look at every
+ * tile on the screen. /CHECKCELLS checks them against world[] (in world_check_kept). */
+#define DIM_ROW_WORDS ((MAX_MAP_W + 31) / 32)
+#define DIM_COLUMN_WORDS ((MAX_MAP_H + 31) / 32)
+extern unsigned world_dims_down[MAX_MAP_H][DIM_ROW_WORDS];
+extern unsigned world_dims_left[MAX_MAP_W][DIM_COLUMN_WORDS];
+extern unsigned world_dims_right[MAX_MAP_W][DIM_COLUMN_WORDS];
+#define WORLD_BIT(bits, i) (((bits)[(i) >> 5] >> ((i) & 31)) & 1)
 int  world_box_free(int cx, int cy, int hw, int hh);   /* pixels: centre and half sizes */
 
 /* Moves a box (centre in fixed point, half sizes in pixels) by its velocity, stopping

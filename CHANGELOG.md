@@ -2,6 +2,92 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.22.5] - 2026-12-02
+
+**Much faster on a 386.** On the owner's real 386, every benchmark scene takes 26-39% less time a frame than 0.20, and gas burning's worst frame less than half (271 ms to 130); most quiet scenes now draw 26-33 frames a second, where they drew 17-20.
+
+With thanks to **Vetz** on VOGONS (retrogcom on GitHub), whose [pull request](https://github.com/MaverickUK/Blueprint/pull/1), measured on his 486DLC, showed what was possible and where to look. The ideas were his; they were written again here for Blueprint's own ways: one renderer, the gameplay numbers kept in their tables, and everything checked against the C.
+
+This release is 0.22.0 to 0.22.4 below, together:
+
+- **Frames are drawn in the EGA's own format,** its four planes, 8 pixels to a word, fixed to the world: nothing is converted on the way to the screen, and only the plane bytes that changed are written to the card. One renderer for everything, which the host build draws through too, so its screenshots test it. The palette is rearranged so the commonest changes touch the fewest planes, and the HUD isn't sent again while it's the same.
+- **Assembly** for sending frames and for the particles' commonest step and drawing, with gravity, drag and each kind's look still in particle.c's tables, and the structs the assembly assumes checked as the C compiles.
+- **After a break, the structure is repaired, not searched again:** only what depended on the broken tiles is worked out again (`/CHECKREACH` checks it against the whole search). This is where gas burning's and the office's worst frames went.
+- **Cheaper, finding exactly the same:** the dimensions (their edges kept as bits), which tiles are solid (a grid kept with the map), the aim line, the hit tests, labels, gas, flames, hatching, circles, thick lines, the title block.
+- **Needs an EGA with 256 KB** (or any VGA).
+- **Fixed:** the DOS build and the host build now play and draw exactly the same (`make dosshots` matches `make shots` again): C leaves the order of a call's arguments open, and Watcom and clang handed the same random numbers to different arguments.
+- **Added:** `/PROFILE` and `tools/profile.sh`, which say where the time goes function by function, on DOSBox-X or a real PC.
+
+### Changed (since 0.22.4)
+
+- **The particles' drag tables and the gas blasts' kept damage are gone again:** on the real 386 they made no difference (every scene within ±1.6%), so they were code for nothing. The damage-over-armour table and the damage stage by comparisons stay.
+
+## [0.22.4] - 2026-12-02
+
+The 0.22 releases are much faster on a 386: on the owner's real 386, 26-39% less time a frame than 0.20, and gas burning's worst frame under half (271 ms to 130). With thanks to **Vetz** on VOGONS (retrogcom on GitHub), whose [pull request](https://github.com/MaverickUK/Blueprint/pull/1), measured on his 486DLC, showed what was possible and where: drawing in the EGA's planes, sending only the plane bytes that change, assembly for the particles, a repair of the structure instead of a search, and the tables and caches here. They were written again for Blueprint's own ways (one renderer, the gameplay numbers in their tables, everything checked against the C), but the ideas, and the push, were his.
+
+### Changed
+
+- **Each kind of particle's drag is a table** (built from `ptypes[]` with C's own divide; the rare faster particle is still multiplied): no `imul`s in the particles' commonest step.
+- **A gas blast's damage to the tiles round it is kept** for its radius and damage: a blast centred on a tile does the same to each tile every time, so the square roots and divides are done once.
+- **Damage over armour is a table** (`armoured[]`, from `materials[]`), not a divide for every tile a blast or a bullet reaches.
+- **A tile's damage stage** is two comparisons, not a divide.
+
+All four give the same results exactly; they save clocks a real 386 pays and DOSBox-X doesn't count, so they show nothing there.
+
+## [0.22.3] - 2026-12-02
+
+### Changed
+
+- **Which tiles are solid is a grid of bytes,** kept in step with the map (`world_solid_at`): one look, for the particles' assembly and every `world_solid` in the C, which is now inline.
+- **The dimensions' edges are kept as bits** along rows and down columns, set where a tile's edges change, so finding the dimensions after a break passes 32 tiles at a time where there are none.
+- `/CHECKCELLS` checks both against the map every frame. 1-6% less time a frame at 386 speed in DOSBox-X than 0.22.2; the climb's worst frame 45 ms to 37, gas burning's 77 to 72.
+
+## [0.22.2] - 2026-12-02
+
+### Changed
+
+- **The structure is repaired, not searched again, after a break.** Only the tiles whose way to support went through what changed are worked out again, from the tiles round them; the rest stand as they were. The same reaches as the whole search, exactly: `/CHECKREACH` runs both after every break and counts where they differ, and every tour and scene counts 0. Over the tours a repair is 1 to 154 tiles, against thousands. Gas burning's worst frame 103 ms to 77 at 386 speed in DOSBox-X (its logic 130 ms on the real 386, before), the office's 58 to 50.
+
+### Added
+
+- **`/CHECKREACH`.**
+- **The real 386's results for 0.22.1** in design.md: 22-37% less time a frame than 0.20.0-alpha.9, and twice DOSBox-X's 386DX-33 in every scene.
+
+## [0.22.1] - 2026-12-02
+
+Faster again: 25-43% less time a frame than 0.20.1 in every benchmark scene at 386 speed in DOSBox-X (0.22.0: 18-36%).
+
+### Changed
+
+- **Marks in blocks of 32 pixels** (11 bits a line), not single words, with each mask's runs of words in a table made once: putting back and comparing find their words without looking for bits one by one.
+- **Particles' marks without `bts`,** slow on a 386: a bit from a table, ORed in.
+- **Smoke and fire stopped at a wall** are handled in particles.asm, not handed to the C every tick; fire tries the wall, and lights gas, through the same C functions as the C, at the same point.
+- **Flames** are drawn as two patterns, a word a row, with their random numbers drawn in the same order.
+- **`rnd()` and `vrnd()` are inline,** defined once in common.h: no call for each of the hundreds a tick.
+
+## [0.22.0] - 2026-12-02
+
+Faster, by drawing in the EGA's own format: 18-36% less time a frame in every benchmark scene at 386 speed in DOSBox-X, which counts instructions and so undersells it (no multiplies or divides left in the drawing, no conversion, fewer writes to the card). From the ideas in [pull request 1](https://github.com/MaverickUK/Blueprint/pull/1) by Vetz (retrogcom on GitHub, Vetz on VOGONS), written again to keep one renderer and the gameplay numbers in their tables. (0.21.0 is the levels at other scales, on its own branch.)
+
+### Changed
+
+- **Needs an EGA with 256 KB** (or any VGA). The 64 KB and 128 KB ways of sending frames are gone, and `/NOSCROLL` with them.
+- **Frames are drawn in the EGA's four planes,** 8 pixels to a 32-bit word, fixed to the world, so nothing is converted on the way to the screen and the level's sheet copies in whole words. One renderer for the register, the settings and the levels; the host build draws through it too, and unpacks frames only for screenshots. `gfx_fb` is gone: `gfx_frame` and `gfx_pan`.
+- **What changed is kept by the word and the line,** not 8 x 8 cells, and only the plane bytes that differ are written, a plane at a time.
+- **The palette is rearranged** so the paper is pattern 0 and the commonest colours one or two planes each: a spark on the paper changes two planes, not four. The colours on the screen are the same.
+- **The HUD is a band:** not put back from the sheet, drawn again or compared, while it's the same picture.
+- **Assembly:** `planar.asm` (putting back, comparing, sending; it replaces `planes.asm`) and `particles.asm` (the particles' commonest step and drawing). Gravity, drag and each kind's look still come from particle.c's tables; the structs the assembly assumes are checked as the C compiles.
+- **Cheaper, finding the same:** the structure's search after a break, the dimensions' edges, the aim line (a tile at a time), the hit tests (only as far as there have been bodies), the gas drift (tables for its divides), labels (in one pass, from ready glyph masks), hatching, circles, thick lines, the balloons' discs, the title block (kept as a picture), tiles (packed once).
+
+### Fixed
+
+- **`make dosshots` matches `make shots`,** in every scene, and the tours play the same in DOS as on the host. C leaves the order of a call's arguments open, and Watcom and clang handed the same random numbers to different arguments; now no expression draws two (57 statements changed, the host's game unchanged).
+
+### Added
+
+- **`/PROFILE=F.BIN`** (DOS) and `tools/profile.sh n`: where a benchmark scene's time goes, function by function.
+
 ## [0.20.1] - 2026-12-01
 
 ### Fixed

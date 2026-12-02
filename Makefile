@@ -32,7 +32,7 @@ export INCLUDE := $(WATCOM)/h
 CFLAGS = -bt=dos -mf -3r -ox -s -w4 -zq
 
 SRC = main.c common.c gfx.c world.c particle.c gib.c fx.c body.c weapon.c prop.c annotate.c boss.c pickup.c mission.c sound.c machine.c sheet.c screen.c settings.c game.c demo.c menu.c tour.c plat_dos.c
-OBJ = $(patsubst %.c,build/%.obj,$(SRC)) build/planes.obj
+OBJ = $(patsubst %.c,build/%.obj,$(SRC)) build/planar.obj build/particles.obj
 HDR = $(wildcard src/*.h)
 
 all: build/BLUEPRT.EXE $(patsubst levels/%,build/%,$(wildcard levels/*.TXT)) build/SOUNDS.DAT
@@ -41,7 +41,7 @@ all: build/BLUEPRT.EXE $(patsubst levels/%,build/%,$(wildcard levels/*.TXT)) bui
 # stub, so BLUEPRT.EXE runs by itself. (With system dos4g the stub looks for DOS4GW.EXE,
 # and stops with "Can't run DOS/4G(W)" on a machine without it.)
 build/BLUEPRT.EXE: $(OBJ)
-	$(OWBIN)/wlink option quiet option stack=32k option map=build/BLUEPRT.MAP system dos32a option stub=$(WATCOM)/binw/dos32a.exe name $@ file { $(OBJ) }
+	$(OWBIN)/wlink option quiet option stack=32k option map=build/BLUEPRT.MAP option statics system dos32a option stub=$(WATCOM)/binw/dos32a.exe name $@ file { $(OBJ) }
 
 build/%.obj: src/%.c $(HDR) | build
 	$(OWBIN)/wcc386 $(CFLAGS) -fo=$@ $<

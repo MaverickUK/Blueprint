@@ -60,39 +60,12 @@ int isqrt(int n)
     return root;
 }
 
-static unsigned int rnd_state = 12345u;
+unsigned int rnd_state = 12345u;           /* rnd() and vrnd() are in common.h */
+unsigned int vrnd_state = 54321u;
 
 void rnd_seed(unsigned int seed)
 {
     rnd_state = seed;
-}
-
-int rnd(int n)
-{
-    rnd_state = rnd_state * 1103515245u + 12345u;
-    if (n <= 0)
-        return 0;
-    return (int)((rnd_state >> 16) % (unsigned int)n);
-}
-
-int rnd_pm(int n)
-{
-    return rnd(2 * n + 1) - n;
-}
-
-static unsigned int vrnd_state = 54321u;
-
-int vrnd(int n)
-{
-    vrnd_state = vrnd_state * 1103515245u + 12345u;
-    if (n <= 0)
-        return 0;
-    return (int)((vrnd_state >> 16) % (unsigned int)n);
-}
-
-int vrnd_pm(int n)
-{
-    return vrnd(2 * n + 1) - n;
 }
 
 int normalise(int dx, int dy, int *ux, int *uy)

@@ -113,9 +113,10 @@ static int update_one(Gib *g)
 
     if (g->bleed > 0) {
         g->bleed--;
-        if (rnd(3) == 0)
-            particle_spawn(P_BLOOD, g->x, g->y, g->vx / 2 + rnd_pm(64), g->vy / 2 - rnd(96),
-                           90 + rnd(60), 0);
+        if (rnd(3) == 0) {
+            int rvx = g->vx / 2 + rnd_pm(64), rvy = g->vy / 2 - rnd(96), rlife = 90 + rnd(60);
+            particle_spawn(P_BLOOD, g->x, g->y, rvx, rvy, rlife, 0);
+        }
     }
     if (g->resting) {                           /* still: wake if the floor goes */
         if ((g->life & 7) == 0) {

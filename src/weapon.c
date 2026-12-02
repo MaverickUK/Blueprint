@@ -99,14 +99,17 @@ void weapon_fire(Body *b)
         fx_sparks(mx, my, b->aim_x * 3, b->aim_y * 3, 2, C_YELLOW);
     }
     if (w->proj == PROJ_ROCKET) {               /* back blast */
-        for (i = 0; i < 6; i++)
-            particle_spawn(P_SMOKE, b->x - b->aim_x * 6, SHOULDER_Y(b) - b->aim_y * 6,
-                           -b->aim_x * 3 + rnd_pm(128), -b->aim_y * 3 + rnd_pm(128),
-                           30 + rnd(30), 0);
+        for (i = 0; i < 6; i++) {
+            int rvx = -b->aim_x * 3 + rnd_pm(128), rvy = -b->aim_y * 3 + rnd_pm(128),
+                rlife = 30 + rnd(30);
+            particle_spawn(P_SMOKE, b->x - b->aim_x * 6, SHOULDER_Y(b) - b->aim_y * 6, rvx,
+                           rvy, rlife, 0);
+        }
     }
-    if (w->shells)
-        particle_spawn(P_SHELL, b->x, SHOULDER_Y(b), -b->facing * (128 + rnd(128)),
-                       -FIX(1) - rnd(256), 70 + rnd(40), 0);
+    if (w->shells) {
+        int rvx = -b->facing * (128 + rnd(128)), rvy = -FIX(1) - rnd(256), rlife = 70 + rnd(40);
+        particle_spawn(P_SHELL, b->x, SHOULDER_Y(b), rvx, rvy, rlife, 0);
+    }
 }
 
 /* A projectile reaching a solid tile; (sx, sy) is the step it was taking. */
@@ -136,7 +139,10 @@ static void hit_tile(Proj *p, int tx, int ty, int sx, int sy)
     case PROJ_FLAME:
         if (rnd(2) == 0)
             world_ignite(tx, ty);
-        particle_spawn(P_FIRE, p->x - sx, p->y - sy, rnd_pm(64), -rnd(96), 12 + rnd(10), 0);
+        {
+            int rvx = rnd_pm(64), rvy = -rnd(96), rlife = 12 + rnd(10);
+            particle_spawn(P_FIRE, p->x - sx, p->y - sy, rvx, rvy, rlife, 0);
+        }
         break;
     }
 }
@@ -227,8 +233,10 @@ static int update_grenade(Proj *p)
     } else {
         p->y = ny;
     }
-    if (rnd(3) == 0)
-        particle_spawn(P_SMOKE, p->x, p->y, rnd_pm(32), -rnd(48), 12 + rnd(12), 0);
+    if (rnd(3) == 0) {
+        int rvx = rnd_pm(32), rvy = -rnd(48), rlife = 12 + rnd(12);
+        particle_spawn(P_SMOKE, p->x, p->y, rvx, rvy, rlife, 0);
+    }
     b = body_at(p->x, p->y, p->team);
     if (b == 0)
         b = body_shield_at(p->x, p->y, p->team);    /* goes off against a shield too */
@@ -253,9 +261,14 @@ static int update_one(Proj *p)
             p->vx += p->vx / 20;
             p->vy += p->vy / 20;
         }
-        particle_spawn(P_SMOKE, p->x, p->y, rnd_pm(48), rnd_pm(48), 20 + rnd(25), 0);
-        if (rnd(2) == 0)
-            particle_spawn(P_FIRE, p->x - p->vx, p->y - p->vy, rnd_pm(64), rnd_pm(64), 6, 0);
+        {
+            int rvx = rnd_pm(48), rvy = rnd_pm(48), rlife = 20 + rnd(25);
+            particle_spawn(P_SMOKE, p->x, p->y, rvx, rvy, rlife, 0);
+        }
+        if (rnd(2) == 0) {
+            int rvx = rnd_pm(64), rvy = rnd_pm(64);
+            particle_spawn(P_FIRE, p->x - p->vx, p->y - p->vy, rvx, rvy, 6, 0);
+        }
     } else if (p->kind == PROJ_FLAME) {
         p->vx = p->vx * 242 / 256;
         p->vy = p->vy * 242 / 256 - 5;          /* slows, and rises: it's hot */

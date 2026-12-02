@@ -99,8 +99,7 @@ static void label(int x, int y, const char *s, int c)
     for (tries = 0; tries < 4 && overlaps(x, y, w) && y > gfx_view_top + 8; tries++)
         y -= 8;
     annotate_claim(x, y, w, 7);
-    gfx_rect(x - 1, y - 1, w + 1, 7, C_BLUE);
-    gfx_text(x, y, s, c);
+    gfx_label(x, y, s, c);
 }
 
 static void arrowhead(int x, int y, int dir, int c)   /* dir: -1 points up, 1 down */
@@ -121,6 +120,7 @@ static void draw_aim(int camx, int camy)
     const Weapon *w = &weapons[player->weapon];
     int reach = 5 + w->gun_len, mx, my, d, px = 0, py = 0, hit = 0, tx, ty, ex, ey, sp, len;
     int weak, i, nearby_count = 0, prop = 0, boss = -1, has_boss, bx0, by0, bx1, by1, ax, ay;
+    int tile_x = -1, tile_y = -1, tile_solid = 0, tile_prop = 0;
     const Body *b, *nearby[MAX_NEARBY];
     const Material *m;
     char buf[32];
@@ -187,7 +187,14 @@ static void draw_aim(int camx, int camy)
         for (d = 0, ax = ay = 0; d < AIM_REACH && !hit; d += 2, ax += 2 * player->aim_x, ay += 2 * player->aim_y) {
             px = mx + ax / 256;
             py = my + ay / 256;
-            if (world_solid_px(px, py)) {
+            if ((px >> 3) != tile_x || (py >> 3) != tile_y) {
+                /* A new tile (one in four steps or so): is it solid, has it furniture? */
+                tile_x = px >> 3;
+                tile_y = py >> 3;
+                tile_solid = WORLD_SOLID_PX(px, py);
+                tile_prop = prop_cell(tile_x, tile_y);
+            }
+            if (tile_solid) {
                 hit = 1;
                 break;
             }
@@ -198,10 +205,10 @@ static void draw_aim(int camx, int camy)
                     break;
                 }
             }
-            if (!hit && (prop = prop_at(px, py)) != 0)
+            if (!hit && tile_prop && (prop = prop_at(px, py)) != 0)
                 hit = 3;                        /* furniture */
             if (!hit && has_boss && px >= bx0 && px <= bx1 && py >= by0 && py <= by1
-                    && (boss = boss_part_at(px, py)) >= 0)
+                    && (boss = boss_part_in_box(px, py)) >= 0)
                 hit = 4;                        /* the boss */
         }
         gfx_dashed_line(mx - camx, my - camy, px - camx, py - camy, C_YELLOW, 2, 2);
@@ -265,19 +272,6 @@ static int dim_count;
 
 /* Is tile (tx, ty) part of an edge of this kind: structure (steel, stone, brick, wood,
  * concrete or aluminium: not bedrock, doors, glass or canisters), with air that side? */
-static int on_edge(int tx, int ty, int edge)
-{
-    const Cell *c;
-
-    if (tx < 0 || ty < 0 || tx >= world_w || ty >= world_h)
-        return 0;
-    c = &world[ty][tx];
-    return (c->mat == M_STEEL || c->mat == M_STONE || c->mat == M_BRICK || c->mat == M_WOOD
-            || c->mat == M_CONCRETE
-            || c->mat == M_ALUMINIUM)
-        && (c->edges & edge);
-}
-
 /* A length in pixels, in the level's units: "4.0 M". Pixels if the level has no ruler. */
 static void measure(char *buf, int px)
 {
@@ -309,37 +303,67 @@ static void add_dim(int tx, int ty, int len, int edge)
     dim_count++;
 }
 
+/* The first bit set in bits from i on, before end; or end. Skips 32 at a time where a
+ * word has none, as most do. */
+static int next_bit(const unsigned *bits, int i, int end)
+{
+    unsigned w;
+
+    while (i < end) {
+        w = bits[i >> 5] >> (i & 31);
+        if (w == 0) {
+            i = (i | 31) + 1;                   /* none left in this word */
+            continue;
+        }
+        while (!(w & 1)) {
+            w >>= 1;
+            i++;
+        }
+        return MIN(i, end);
+    }
+    return end;
+}
+
 /* Every edge wholly inside tiles tx0..tx1, ty0..ty1: runs along rows (undersides) and down
- * columns (faces). A run that carries on past the window isn't wholly seen: left out. */
+ * columns (faces). A run that carries on past the window isn't wholly seen: left out. The
+ * tiles with such edges are kept as bits by world.c (world.h's world_dims_down and the
+ * rest), so a row or a column with none is passed 32 tiles at a time: this is done again
+ * every time the structure changes, which in a fire or a collapse is every tick. */
 static void find_dims(int tx0, int ty0, int tx1, int ty1)
 {
-    static const int faces[2] = {EDGE_LEFT, EDGE_RIGHT};
     int tx, ty, start, f;
+    const unsigned *bits;
 
+#define DOWN_AT(x, y) ((unsigned)(x) < (unsigned)world_w && WORLD_BIT(world_dims_down[y], x))
+#define FACE_AT(b, y) ((unsigned)(y) < (unsigned)world_h && WORLD_BIT(b, y))
     dim_count = 0;
-    for (ty = ty0; ty <= ty1; ty++)
-        for (tx = tx0; tx <= tx1; tx++) {
-            if (!on_edge(tx, ty, EDGE_DOWN) || on_edge(tx - 1, ty, EDGE_DOWN))
+    for (ty = ty0; ty <= ty1; ty++) {
+        bits = world_dims_down[ty];
+        for (tx = next_bit(bits, tx0, tx1 + 1); tx <= tx1; tx = next_bit(bits, tx + 1, tx1 + 1)) {
+            if (DOWN_AT(tx - 1, ty))
                 continue;                       /* not the start of an underside */
-            if (tx == tx0 && on_edge(tx0 - 1, ty, EDGE_DOWN))
-                continue;
             start = tx;
-            while (tx + 1 <= tx1 && on_edge(tx + 1, ty, EDGE_DOWN))
+            while (tx + 1 <= tx1 && DOWN_AT(tx + 1, ty))
                 tx++;
-            if (!on_edge(tx + 1, ty, EDGE_DOWN))
+            if (!DOWN_AT(tx + 1, ty))
                 add_dim(start, ty, tx - start + 1, EDGE_DOWN);
         }
+    }
     for (f = 0; f < 2; f++)
-        for (tx = tx0; tx <= tx1; tx++)
-            for (ty = ty0; ty <= ty1; ty++) {
-                if (!on_edge(tx, ty, faces[f]) || on_edge(tx, ty - 1, faces[f]))
+        for (tx = tx0; tx <= tx1; tx++) {
+            bits = f == 0 ? world_dims_left[tx] : world_dims_right[tx];
+            for (ty = next_bit(bits, ty0, ty1 + 1); ty <= ty1; ty = next_bit(bits, ty + 1, ty1 + 1)) {
+                if (FACE_AT(bits, ty - 1))
                     continue;
                 start = ty;
-                while (ty + 1 <= ty1 && on_edge(tx, ty + 1, faces[f]))
+                while (ty + 1 <= ty1 && FACE_AT(bits, ty + 1))
                     ty++;
-                if (!on_edge(tx, ty + 1, faces[f]))
-                    add_dim(tx, start, ty - start + 1, faces[f]);
+                if (!FACE_AT(bits, ty + 1))
+                    add_dim(tx, start, ty - start + 1, f == 0 ? EDGE_LEFT : EDGE_RIGHT);
             }
+        }
+#undef DOWN_AT
+#undef FACE_AT
 }
 
 static void arrow_side(int x, int y, int dir, int c)   /* dir: -1 points left, 1 right */
