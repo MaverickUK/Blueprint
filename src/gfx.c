@@ -310,6 +310,39 @@ int gfx_text(int x, int y, const char *s, int c)
     return x - x0;
 }
 
+/* A label has an opaque blue backing. Each 3-bit glyph row and its spacer
+ * make four known pixels, so one fixed-size copy draws the ink and paper. */
+void gfx_paper_label(int x, int y, const char *s, int w, int c)
+{
+    static unsigned char pixels[16][8][4], ready[16];
+    unsigned char *p;
+    unsigned bits;
+    int mask, i, row;
+
+    if (x < 1 || y < 1 || x + w > SCREEN_W || y + 5 >= SCREEN_H) {
+        gfx_rect(x - 1, y - 1, w + 1, 7, C_BLUE);
+        gfx_text(x, y, s, c);
+        return;
+    }
+    if (!ready[c]) {
+        for (mask = 0; mask < 8; mask++)
+            for (i = 0; i < 4; i++)
+                pixels[c][mask][i] = (unsigned char)((mask & (1 << i)) ? c : C_BLUE);
+        ready[c] = 1;
+    }
+    screen_mark(x - 1, y - 1, w + 1, 7);
+    p = gfx_fb + y * SCREEN_W + x;
+    memset(p - SCREEN_W - 1, C_BLUE, w + 1);
+    memset(p + 5 * SCREEN_W - 1, C_BLUE, w + 1);
+    for (row = 0; row < 5; row++)
+        p[row * SCREEN_W - 1] = C_BLUE;
+    for (; *s; s++, p += 4) {
+        bits = glyph(*s);
+        for (row = 0; row < 5; row++, bits >>= 3)
+            memcpy(p + row * SCREEN_W, pixels[c][bits & 7], 4);
+    }
+}
+
 int gfx_text_big(int x, int y, const char *s, int c)
 {
     int x0 = x, row, col;
@@ -329,3 +362,5 @@ int gfx_text_width(const char *s)
 {
     return (int)strlen(s) * 4;
 }
+
+unsigned live_glyph(char ch){return glyph(ch);}

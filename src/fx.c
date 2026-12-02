@@ -1,6 +1,8 @@
+#include "effect_rng.h"
 /* fx.c: explosions and the bits of show that go with them. */
 #include "common.h"
 #include "gfx.h"
+#include "drawroute.h"
 #include "world.h"
 #include "particle.h"
 #include "gib.h"
@@ -38,8 +40,8 @@ void fx_blood(int x, int y, int vx, int vy, int count)
     int i;
 
     for (i = 0; i < count; i++)
-        particle_spawn(P_BLOOD, x, y, vx + rnd_pm(300), vy + rnd_pm(300) - 128,
-                       2 * TICK_HZ + rnd(2 * TICK_HZ), C_LRED);
+        particle_spawn(P_BLOOD, x, y, vx + EFFECT_PM(300), vy + EFFECT_PM(300) - 128,
+                       2 * TICK_HZ + EFFECT_RND(2 * TICK_HZ), C_LRED);
 }
 
 void fx_sparks(int x, int y, int vx, int vy, int count, int colour)
@@ -47,14 +49,19 @@ void fx_sparks(int x, int y, int vx, int vy, int count, int colour)
     int i;
 
     for (i = 0; i < count; i++)
-        particle_spawn(P_SPARK, x, y, vx + rnd_pm(320), vy + rnd_pm(320), 12 + rnd(16), colour);
+        particle_spawn(P_SPARK, x, y, vx + EFFECT_PM(320), vy + EFFECT_PM(320), 12 + EFFECT_RND(16), colour);
 }
 
-void fx_explode(int x, int y, int radius, int damage, int force, int sparks)
+static void blast_tile(int tx, int ty, int damage, int dx, int dy)
 {
-    int px = UNFIX(x), py = UNFIX(y), tx, ty, dx, dy, d, dmg, i, a, sp;
+    world_damage(tx, ty, damage, DMG_BLAST, dx * 64, dy * 64);
+    if (EFFECT_RND(2) == 0)
+        world_ignite(tx, ty);
+}
 
-    sound_play(SND_EXPLOSION, px, py);
+static void blast_tiles(int px, int py, int radius, int damage)
+{
+    int tx, ty, dx, dy, d, dmg;
 
     /* Tiles: full damage at the centre, none at the edge. Wood and gas catch fire. */
     for (ty = (py - radius) >> 3; ty <= (py + radius) >> 3; ty++) {
@@ -65,31 +72,63 @@ void fx_explode(int x, int y, int radius, int damage, int force, int sparks)
             if (d >= radius)
                 continue;
             dmg = damage * (radius - d) / radius;
-            world_damage(tx, ty, dmg, DMG_BLAST, dx * 64, dy * 64);
-            if (rnd(2) == 0)
-                world_ignite(tx, ty);
+            blast_tile(tx, ty, dmg, dx, dy);
         }
     }
+}
+
+static void blast_effects(int x, int y, int radius, int damage, int force, int sparks)
+{
+    int i, a, sp;
+
     bodies_blast(x, y, radius, damage, force);
     boss_blast(x, y, radius, damage);
     props_blast(x, y, radius, damage);
     gibs_push(x, y, radius * 2, force);
 
     for (i = 0; i < sparks; i++) {
-        a = rnd(256);
+        a = EFFECT_RND(256);
         sp = rnd(force);
-        particle_spawn(P_FIRE, x, y, COS(a) * sp / 256, SIN(a) * sp / 256, 8 + rnd(16), 0);
+        particle_spawn(P_FIRE, x, y, COS(a) * sp / 256, SIN(a) * sp / 256, 8 + EFFECT_RND(16), 0);
         if (i & 1) {
             sp = rnd(force * 3 / 2);
             particle_spawn(P_SPARK, x, y, COS(a + 90) * sp / 256, SIN(a + 90) * sp / 256,
-                           15 + rnd(20), rnd(2) ? C_YELLOW : C_WHITE);
+                           15 + EFFECT_RND(20), EFFECT_RND(2) ? C_YELLOW : C_WHITE);
         }
         if ((i & 3) == 0)
             particle_spawn(P_SMOKE, x + FIX(rnd_pm(radius / 2)), y + FIX(rnd_pm(radius / 2)),
-                           rnd_pm(96), -rnd(96), 40 + rnd(50), 0);
+                           EFFECT_PM(96), -EFFECT_RND(96), 40 + EFFECT_RND(50), 0);
     }
     fx_flash(x, y, radius / 2 + 2, 6);
     fx_shake = MAX(fx_shake, radius / 4);
+}
+
+void fx_explode(int x, int y, int radius, int damage, int force, int sparks)
+{
+    int px = UNFIX(x), py = UNFIX(y);
+
+    sound_play(SND_EXPLOSION, px, py);
+    blast_tiles(px, py, radius, damage);
+    blast_effects(x, y, radius, damage, force, sparks);
+}
+
+void fx_gas_explode(int tx, int ty)
+{
+    /* At radius 14 the nine tile centres in range are 0, 8, or floor(sqrt(128))
+     * pixels away. Apply 30 * (14 - distance) / 14 in the usual row order. */
+    static const unsigned char damage[3][3] = {
+        { 6, 12,  6},
+        {12, 30, 12},
+        { 6, 12,  6}
+    };
+    int px = tx * TILE + TILE / 2, py = ty * TILE + TILE / 2;
+    int dx, dy;
+
+    sound_play(SND_EXPLOSION, px, py);
+    for (dy = -1; dy <= 1; dy++)
+        for (dx = -1; dx <= 1; dx++)
+            blast_tile(tx + dx, ty + dy, damage[dy + 1][dx + 1], dx * TILE, dy * TILE);
+    blast_effects(FIX(px), FIX(py), 14, 30, FIX(3), 6);
 }
 
 void fx_update(void)

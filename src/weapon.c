@@ -1,6 +1,7 @@
 /* weapon.c: the weapon profiles, firing, and projectiles in flight. */
 #include "common.h"
 #include "gfx.h"
+#include "drawroute.h"
 #include "world.h"
 #include "particle.h"
 #include "fx.h"

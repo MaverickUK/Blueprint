@@ -43,6 +43,7 @@
 #include "settings.h"
 #include "version.h"
 #include "screen.h"
+#include "live.h"
 #include "particle.h"
 #include "gib.h"
 
@@ -208,6 +209,7 @@ static int run_tour(const char *path, const char *record)
         if (t % 2 == 0) {
             game_render();
             plat_present(gfx_fb);
+            if(out && direct_mode)live_unpack(gfx_fb);
             if (out != 0)
                 fwrite(gfx_fb, SCREEN_W * SCREEN_H, 1, out);
         }
@@ -229,27 +231,99 @@ typedef struct {
     int worst_tick, worst_particles, worst_gibs;    /* ... when, and what was about */
 } Bench;
 
-static void run_bench(int n, Bench *b)
+/* Hardware benchmark instrumentation. Dump the interval between consecutive
+     * frame starts after timing has stopped, including the final frame's tail. */
+
+    static unsigned long frame_start[1025];
+    static const char *pitfile;
+static const char *phasefile, *statefile, *displayfile;
+int pair_pages, record_display;
+unsigned long display_sample[7];
+static unsigned long display_rows[1024][7];
+extern int trace_logic;
+extern unsigned long particle_clocks,world_clocks;
+extern void logic_rng_snapshot(unsigned *);
+extern unsigned long logic_particle_snapshot(void);
+static unsigned long samples[1024][4], snapshots[1024][6];
+unsigned long logic_crc(const void *data,unsigned n)
+{
+    static unsigned long table[256];
+    static int ready;
+    const unsigned char *p=data;
+    unsigned long v=~0UL;
+    unsigned i,j;
+    if(!ready){
+        for(i=0;i<256;i++){
+            unsigned long k=i;
+            for(j=0;j<8;j++)k=(k>>1)^((0UL-(k&1))&0xedb88320UL);
+            table[i]=k;
+        }
+        ready=1;
+    }
+    while(n--)v=(v>>8)^table[(v^*p++)&255];
+    return ~v;
+}
+static int save_rows(const char *name,const void *data,unsigned size,unsigned count)
+{
+    FILE *f=fopen(name,"ab");
+    int ok;
+    if(!f)return 0;
+    ok=fwrite(data,size,count,f)==count;
+    return !fclose(f) && ok;
+}
+
+    static int trace_failed;
+
+    static void run_bench(int n, Bench *b)
 {
     Input in;
     int t, i, length = demo_start(n);
     unsigned long start, before, took, was[PROF_COUNT];
 
-    memset(b, 0, sizeof *b);
+    FILE *check=0;
+    if(direct_requested)live_prepare();
+    if(direct_requested && plat_check_screen){check=fopen("DIRECT.RAW","wb");if(!check){trace_failed=1;return;}}
+    if (length + 140 > 1024) { trace_failed = 1; return; }
+        memset(b, 0, sizeof *b);
     b->name = demo_name(n);
     memset(prof, 0, sizeof prof);
     plat_sent_whole = plat_pages_moved = 0;
+    trace_logic=phasefile!=0;
+    record_display=displayfile!=0;
     prof_on = 1;
     start = plat_clock();
     for (t = 0; t < length + 140; t++) {
         memcpy(was, prof, sizeof was);
         before = plat_clock();
+        frame_start[t] = before;
         prof_start();
         demo_input(n, &in);
         game_tick(&in);
         prof_mark(PROF_LOGIC);
         game_render();                          /* marks SHEET, WORLD, ACTORS, NOTES */
-        plat_present(gfx_fb);                   /* marks CELLS, CONVERT, WAIT, SEND */
+        plat_present(gfx_fb);
+        if(check && fwrite(gfx_fb,64000,1,check)!=1){trace_failed=1;break;}
+        if(trace_logic){
+            samples[t][0]=prof[PROF_LOGIC]-was[PROF_LOGIC];
+            samples[t][1]=particle_clocks;
+            samples[t][2]=world_clocks;
+            samples[t][3]=particle_count();
+        }
+        if(record_display){
+            display_sample[4]=prof[PROF_CELLS]-was[PROF_CELLS];
+            display_sample[5]=prof[PROF_WAIT]-was[PROF_WAIT];
+            display_sample[6]=particle_count();
+            memcpy(display_rows[t],display_sample,sizeof display_sample);
+        }
+        if(statefile){
+            unsigned rng[2];
+            logic_rng_snapshot(rng);
+            snapshots[t][0]=rng[0];snapshots[t][1]=rng[1];
+            snapshots[t][2]=particle_count();
+            snapshots[t][3]=logic_particle_snapshot();
+            snapshots[t][4]=logic_crc(world,sizeof world);
+            snapshots[t][5]=logic_crc(gfx_fb,SCREEN_W*SCREEN_H);
+        }
         b->frames++;
         took = plat_clock() - before;
         if (t >= 3 && took > b->worst) {        /* the first three fill the three pages */
@@ -262,8 +336,31 @@ static void run_bench(int n, Bench *b)
         }
     }
     b->total = plat_clock() - start;
+    record_display=0;
+    if(displayfile && !save_rows(displayfile,display_rows,sizeof display_rows[0],b->frames))trace_failed=1;
+    trace_logic=0;
     prof_on = 0;
-    for (i = 0; i < PROF_COUNT; i++)
+    if(phasefile && !save_rows(phasefile,samples,sizeof samples[0],b->frames))trace_failed=1;
+    if(statefile && !save_rows(statefile,snapshots,sizeof snapshots[0],b->frames))trace_failed=1;
+    if(check && fclose(check))trace_failed=1;
+        if (pitfile) {
+            unsigned long hdr[2];
+            FILE *out;
+            hdr[0] = n;
+            hdr[1] = b->frames;
+            frame_start[b->frames] = start + b->total;
+            for (i = 0; i < b->frames; i++)
+                frame_start[i] = frame_start[i + 1] - frame_start[i];
+            out = fopen(pitfile, "ab");
+            if (!out) trace_failed = 1;
+            else {
+                if (fwrite(hdr, sizeof hdr, 1, out) != 1 ||
+                    fwrite(frame_start, sizeof frame_start[0], b->frames, out) != b->frames)
+                    trace_failed = 1;
+                if (fclose(out)) trace_failed = 1;
+            }
+        }
+        for (i = 0; i < PROF_COUNT; i++)
         b->part[i] = prof[i];
     b->whole = plat_sent_whole;
     b->moved = plat_pages_moved;
@@ -320,7 +417,12 @@ int main(int argc, char **argv)
     static int bench_demos[BENCH_SCENES] = {0, 6, 7, 20, 27, 31, 32, 33, 15, 36};
 
     for (i = 1; i < argc; i++) {
-        if (arg_is(argv[i], "LEVEL", &v))
+        if(arg_is(argv[i],"DIRECT",0))direct_requested=1;
+        else if(arg_is(argv[i],"DISPLAY",&v))displayfile=v;
+        else if(arg_is(argv[i],"PAGEPAIR",0))pair_pages=1;
+        else if(arg_is(argv[i],"PHASE",&v))phasefile=v;
+        else if(arg_is(argv[i],"STATE",&v))statefile=v;
+        else if (arg_is(argv[i], "LEVEL", &v))
             level = v;
         else if (arg_is(argv[i], "DEMO", &v))
             demo = atoi(v);
@@ -338,6 +440,8 @@ int main(int argc, char **argv)
             bench = 1;                          /* just the one scene */
             bench_demos[0] = atoi(v);
         }
+        else if (arg_is(argv[i], "PITFILE", &v))
+            pitfile = v;
         else if (arg_is(argv[i], "NOVSYNC", 0))
             plat_vsync = 0;
         else if (arg_is(argv[i], "CHECKCELLS", 0))
@@ -373,6 +477,7 @@ int main(int argc, char **argv)
                    "  BLUEPRT /LEVEL=FILE.TXT      play that level\n"
                    "  BLUEPRT ... /MISSION=n       as mission n: 1 clear, 2 clock, 3 reach, 4 retrieve\n"
                    "  BLUEPRT /DEMO=n /DUMP=F.BIN  play scripted scene n (0-%d), write the screen\n"
+                   "  BLUEPRT /DIRECT              play with the experimental planar renderer\n"
                    "  BLUEPRT /BENCH [/NOVSYNC]    time the busiest scenes\n"
                    "  ... /DETAIL=FULL|ESSENTIAL|OFF /LETTERBOX /HALF   settings, for any of these\n",
                    DEMO_COUNT - 1);
@@ -439,5 +544,5 @@ int main(int argc, char **argv)
         if (plat_screen_failures > 0)
             ok = 0;
     }
-    return ok ? 0 : 1;
+    return ok && !trace_failed ? 0 : 1;
 }

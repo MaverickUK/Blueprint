@@ -13,6 +13,8 @@ A side-scrolling platform shooter for DOS, about physics. Recoil throws you abou
 
 Download the latest [release](https://github.com/MaverickUK/Blueprint/releases), unzip it, and run `BLUEPRT` in [DOSBox-X](https://dosbox-x.com) or on a real PC with a 386 or better and an EGA or VGA card. Choose a level and a mission, then: A and D to walk, W to jump (again in the air for the jetpack), S to duck and use the mouse to aim and fire ([Full controls](docs/playing.md))
 
+Run `BLUEPRT /DIRECT` to try the 16-colour planar renderer on a 256 KB card with hardware scrolling.
+
 ## Build
 
 With [Open Watcom v2](https://github.com/open-watcom/open-watcom-v2) and GNU make:

@@ -1,8 +1,12 @@
+int trace_logic;
+unsigned long particle_clocks,world_clocks;
+static unsigned long sample_clock;
 /* game.c: runs a level: the player's controls, everything's tick, the camera and the HUD. */
 #include <stdio.h>
 #include <string.h>
 #include "common.h"
 #include "gfx.h"
+#include "drawroute.h"
 #include "world.h"
 #include "particle.h"
 #include "gib.h"
@@ -89,6 +93,7 @@ int game_init(const char *level)
     return 1;
 }
 
+static void forget_hud(void);
 void game_restart(void)
 {
     sound_silence();
@@ -103,6 +108,7 @@ void game_restart(void)
     next_wanted = 0;
     world_reset();
     spawn_everyone();
+    forget_hud();
     sheet_build();                              /* after the props: they're drawn into it */
     centre_camera();
     game_ticks = 0;
@@ -232,10 +238,18 @@ void game_tick(const Input *in)
     boss_update();
     machines_update();
     projs_update();
-    particles_update();
+    if (trace_logic) {
+        sample_clock = plat_clock();
+        particles_update();
+        particle_clocks = plat_clock() - sample_clock;
+    } else particles_update();
     gibs_update();
     props_update();
-    world_update();
+    if (trace_logic) {
+        sample_clock = plat_clock();
+        world_update();
+        world_clocks = plat_clock() - sample_clock;
+    } else world_update();
     fx_update();
     annotate_update();
     pickups_update();
@@ -340,6 +354,7 @@ static struct {
     HudShows shows;
     unsigned char img[HUD_H][SCREEN_W];
 } hud_cache;
+static void forget_hud(void){hud_cache.valid=0;}
 
 /* The bar along the top: health, the weapons, the jetpack's fuel, the shield. */
 static void draw_hud_bar(void)
@@ -392,10 +407,12 @@ static void draw_hud_bar(void)
 
 static void draw_hud(void)
 {
+    static int previous_native;
     char buf[64];
     int i, hp = player->active ? player->hp : 0, critical = hp <= player->maxhp / 4;
     HudShows shows;
 
+    if(previous_native!=direct_drawing){hud_cache.valid=0;previous_native=direct_drawing;}
     memset(&shows, 0, sizeof shows);                /* so memcmp sees no stray padding */
     shows.hp = hp;
     shows.hp_bar = hp > 0 && (!critical || (game_ticks & 8));
@@ -408,12 +425,14 @@ static void draw_hud(void)
     for (i = 0; i < WEAPON_COUNT; i++)
         shows.ammo[i] = player_ammo[i];
     if (hud_cache.valid && memcmp(&shows, &hud_cache.shows, sizeof shows) == 0) {
-        for (i = 0; i < HUD_H; i++)
+        if(direct_drawing)live_hud(0);
+        else for (i = 0; i < HUD_H; i++)
             memcpy(gfx_fb + i * SCREEN_W, hud_cache.img[i], SCREEN_W);
-        screen_mark(0, 0, SCREEN_W, HUD_H);     /* drawn without gfx: so marked by hand */
+        if(!direct_drawing)screen_mark(0, 0, SCREEN_W, HUD_H);     /* drawn without gfx: so marked by hand */
     } else {
         draw_hud_bar();
-        for (i = 0; i < HUD_H; i++)
+        if(direct_drawing)live_hud(1);
+        else for (i = 0; i < HUD_H; i++)
             memcpy(hud_cache.img[i], gfx_fb + i * SCREEN_W, SCREEN_W);
         hud_cache.shows = shows;
         hud_cache.valid = 1;
@@ -479,8 +498,18 @@ void game_render(void)
     /* The frame begins as the one its buffer last held, with what was drawn over the sheet
      * then taken away: only those cells, and where tiles have changed since, are put back
      * (screen.h). When the camera has moved, everything has: the sheet is copied whole. */
+    {
+        int use=direct_requested && !screen_check && sheet_covers(cx,cy) && live_prepare();
+        if(use!=direct_mode){
+            screen_invalidate();live_invalidate_pages();hud_cache.valid=0;
+        }
+        direct_mode=use;
+        live_ready=use;
+    }
+    direct_drawing=0;
     sheet_refresh(cx, cy);                      /* tiles that have changed, drawn again */
-    if (screen_begin(cx, cy) && sheet_covers(cx, cy))
+    if(direct_mode){live_begin();direct_drawing=1;}
+    else if (screen_begin(cx, cy) && sheet_covers(cx, cy))
         sheet_draw_cells(cx, cy, screen_restore);
     else
         sheet_draw(cx, cy);                     /* the paper, the background, the tiles */
@@ -502,7 +531,8 @@ void game_render(void)
         mission_draw_end();                     /* over: the sheet, and nothing else */
         draw_hud();
         prof_mark(PROF_NOTES);
-        screen_end(sheet_covers(cx, cy));
+        if(!direct_drawing)screen_end(sheet_covers(cx, cy));
+    direct_drawing=0;
         return;
     }
     annotate_draw(cx, cy);
@@ -515,5 +545,6 @@ void game_render(void)
     prof_mark(PROF_NOTES);
     if (screen_check)
         screen_check_failures += sheet_check_cells(cx, cy, screen_frames[screen_current].drawn);
-    screen_end(sheet_covers(cx, cy));
+    if(!direct_drawing)screen_end(sheet_covers(cx, cy));
+    direct_drawing=0;
 }

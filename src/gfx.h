@@ -43,6 +43,7 @@ void gfx_thick_line(int x0, int y0, int x1, int y1, int thick, int c);
 void gfx_disc(int cx, int cy, int r, int c);
 void gfx_tile(int x, int y, const unsigned char *src);  /* an 8x8 block of colours */
 int  gfx_text(int x, int y, const char *s, int c);      /* 3x5 font, 4 px a char; returns width */
+void gfx_paper_label(int x, int y, const char *s, int w, int c); /* w = gfx_text_width(s) */
 int  gfx_text_width(const char *s);
 int  gfx_text_big(int x, int y, const char *s, int c);  /* twice the size: 8 px a char */
 

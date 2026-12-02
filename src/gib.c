@@ -1,6 +1,7 @@
 /* gib.c: tumbling pieces and falling blocks. See gib.h. */
 #include "common.h"
 #include "gfx.h"
+#include "drawroute.h"
 #include "world.h"
 #include "particle.h"
 #include "body.h"
