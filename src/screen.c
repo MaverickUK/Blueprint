@@ -24,28 +24,31 @@ static LineMarks nowhere[SCREEN_H];
 static struct { short x, y, w, h; } changes[MAX_CHANGES];
 static int change_count;
 
-/* (Each shift's count is kept to 0..31 with & 31, even where its branch isn't taken.) */
-#define F(a) ((a) < 32 ? ~0u << ((a) & 31) : 0u)                /* words a on: the low half */
-#define G(a) ((a) < 32 ? ~0u : ~0u << (((a) - 32) & 31))        /* ... the high half */
-#define T(b) ((b) >= 31 ? ~0u : (2u << ((b) & 31)) - 1)         /* words to b: the low half */
-#define U(b) ((b) < 32 ? 0u : (b) >= 63 ? ~0u : (2u << (((b) - 32) & 31)) - 1)   /* ... high */
-#define ROW8(M, n) M(n), M(n + 1), M(n + 2), M(n + 3), M(n + 4), M(n + 5), M(n + 6), M(n + 7)
-#define ROW64(M) ROW8(M, 0), ROW8(M, 8), ROW8(M, 16), ROW8(M, 24), ROW8(M, 32), ROW8(M, 40), \
-                 ROW8(M, 48), ROW8(M, 56)
-const unsigned screen_from[2][64] = {{ROW64(F)}, {ROW64(G)}};
-const unsigned screen_to[2][64] = {{ROW64(T)}, {ROW64(U)}};
-#undef F
-#undef G
-#undef T
-#undef U
-#undef ROW8
-#undef ROW64
+unsigned char screen_runs[1 << MARK_BLOCKS][16];
+/* What planar.asm and particles.asm take a line's marks to be. */
+STATIC_CHECK(line_marks, sizeof(LineMarks) == 2 && MARK_BLOCKS == 11);
+
+/* screen_runs, made when the first frame begins. */
+static void make_runs(void)
+{
+    int m, k, n, end;
+
+    for (m = 0; m < (1 << MARK_BLOCKS); m++)
+        for (n = 0, k = 0; k < MARK_BLOCKS; k++) {
+            if (!(m & (1 << k)) || (k > 0 && (m & (1 << (k - 1)))))
+                continue;                       /* not the start of a run */
+            for (end = k; end < MARK_BLOCKS && (m & (1 << end)); end++)
+                ;
+            screen_runs[m][n++] = (unsigned char)(k * 4);
+            screen_runs[m][n++] = (unsigned char)MIN(end * 4, FRAME_SHOWN);
+        }
+}
 
 /* Marks the words under the rectangle in marks[], clipped to the screen, of a frame
  * panned pan pixels. */
 static void mark_rect(LineMarks *marks, int x, int y, int w, int h, int pan)
 {
-    unsigned low, high;
+    LineMarks bits;
 
     if (x < 0) { w += x; x = 0; }
     if (y < 0) { h += y; y = 0; }
@@ -53,12 +56,9 @@ static void mark_rect(LineMarks *marks, int x, int y, int w, int h, int pan)
     if (y + h > SCREEN_H) h = SCREEN_H - y;
     if (w <= 0 || h <= 0)
         return;
-    low = screen_from[0][(x + pan) >> 3] & screen_to[0][(x + w - 1 + pan) >> 3];
-    high = screen_from[1][(x + pan) >> 3] & screen_to[1][(x + w - 1 + pan) >> 3];
-    for (marks += y; h-- > 0; marks++) {
-        (*marks)[0] |= low;
-        (*marks)[1] |= high;
-    }
+    bits = MARK_WORDS((x + pan) >> 3, (x + w - 1 + pan) >> 3);
+    for (marks += y; h-- > 0; marks++)
+        *marks |= bits;
 }
 
 void screen_mark(int x, int y, int w, int h)
@@ -96,17 +96,17 @@ int screen_begin(int camx, int camy)
     f->frame = screen_buffers[screen_current];
     gfx_frame = f->frame;
     gfx_pan = camx & 7;
+    if (screen_runs[1][1] == 0)
+        make_runs();
     same = f->valid && f->camx == camx && f->camy == camy;
     if (same)                                   /* what it showed over the sheet, and where */
-        for (y = 0; y < SCREEN_H; y++) {        /* the sheet has changed since */
-            screen_restore[y][0] = f->drawn[y][0] | f->owed[y][0] | changed[y][0];
-            screen_restore[y][1] = f->drawn[y][1] | f->owed[y][1] | changed[y][1];
-        }
+        for (y = 0; y < SCREEN_H; y++)          /* the sheet has changed since */
+            screen_restore[y] = (LineMarks)(f->drawn[y] | f->owed[y] | changed[y]);
     /* Its band, kept: not put back, as the band will cover it. */
     f->band_kept = same && f->band_lines > 0;
     if (f->band_kept)
         for (y = 0; y < f->band_lines; y++)
-            screen_restore[y][0] = screen_restore[y][1] = 0;
+            screen_restore[y] = 0;
     f->band_said = 0;
     memset(f->drawn, 0, sizeof f->drawn);
     memset(f->owed, 0, sizeof f->owed);
@@ -125,7 +125,7 @@ int screen_band(int lines, unsigned serial)
                   && f->band_lines == lines;
 
     for (y = 0; y < lines && have; y++)         /* and nothing drawn over it yet */
-        have = (f->drawn[y][0] | f->drawn[y][1]) == 0;
+        have = f->drawn[y] == 0;
     f->band = serial;
     f->band_lines = lines;
     f->band_pan = gfx_pan;
@@ -142,7 +142,7 @@ void screen_end(int valid)
     if (!f->band_said)
         f->band_lines = 0;                      /* no band this frame */
     for (y = 0; y < f->band_lines; y++)         /* the band: not marked (screen_band) */
-        f->drawn[y][0] = f->drawn[y][1] = 0;
+        f->drawn[y] = 0;
     if (!any_changed)
         return;
     for (j = 0; j < SCREEN_FRAMES; j++) {       /* the others haven't had this frame's changes */
@@ -150,10 +150,8 @@ void screen_end(int valid)
         if (j == screen_current || !g->valid)
             continue;
         if (g->camx == f->camx && g->camy == f->camy) {
-            for (y = 0; y < SCREEN_H; y++) {
-                g->owed[y][0] |= changed[y][0];
-                g->owed[y][1] |= changed[y][1];
-            }
+            for (y = 0; y < SCREEN_H; y++)
+                g->owed[y] |= changed[y];
         } else if (change_count > MAX_CHANGES) {
             g->valid = 0;                       /* too many to say where */
         } else {                                /* where they were on its screen */

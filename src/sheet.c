@@ -226,21 +226,17 @@ void sheet_draw_marked(int camx, int camy, const LineMarks *marks)
     job.shown = words_shown(camx);
     restore_marked(&job);
 #else
-    int y, k, i, half, shown = words_shown(camx);
-    unsigned bits;
+    int y, i, w, shown = words_shown(camx);
+    const unsigned char *run;
     const Planes *src = SHEET_AT(camx >> 3, camy);
     Planes *dst = gfx_frame;
 
-    /* By groups of 8 words, any of them marked: words not marked are the sheet's already,
-     * so copying them too does no harm, and copying 8 costs less than finding which. */
+    /* The marked blocks' runs of words (screen.h): words not drawn on are the sheet's
+     * already, so copying a whole block does no harm. */
     for (y = 0; y < SCREEN_H; y++, src += sheet_words, dst += FRAME_WORDS)
-        for (half = 0; half < 2; half++)
-            for (bits = marks[y][half], k = half * 32; bits != 0; bits >>= 8, k += 8) {
-                if ((bits & 0xFF) == 0)
-                    continue;
-                for (i = k; i < MIN(k + 8, shown); i++)
-                    dst[i] = src[i];
-            }
+        for (run = screen_runs[marks[y]]; run[1] != 0; run += 2)
+            for (i = run[0], w = MIN(run[1], shown); i < w; i++)
+                dst[i] = src[i];
 #endif
 }
 
@@ -263,7 +259,7 @@ int sheet_check_marked(int camx, int camy, const LineMarks *drawn)
                 shows &= (0xFFu >> pan) * 0x01010101u;
             if (w == last)
                 shows &= ((0xFF00u >> (((pan + SCREEN_W - 1) & 7) + 1)) & 0xFF) * 0x01010101u;
-            if (!(drawn[y][w >> 5] & (1u << (w & 31))) && ((src[w] ^ dst[w]) & shows) != 0) {
+            if (!(drawn[y] & (1u << (w >> 2))) && ((src[w] ^ dst[w]) & shows) != 0) {
                 bad++;
                 break;
             }

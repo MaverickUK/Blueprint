@@ -1,12 +1,13 @@
 /* screen.h: the frames being drawn, and which parts of the screen each one changed, so
  * only those are drawn again and sent to the EGA.
  *
- * What changed is kept by the word (8 pixels across) and the line: each of a frame's 200
- * lines has a mask of 41 bits, one for each of its words that can be on the screen
- * (gfx.h): bit w of marks[y][w >> 5]. So a dimension line drawn across the screen marks
- * its one line, not 8, and a label the 5 lines of its letters. Every drawing call in gfx.c
- * marks what it draws on (screen_marks), so nothing that draws has to remember to: the
- * marking can't be forgotten. /CHECKCELLS checks it (below).
+ * What changed is kept by the line, in blocks of 32 pixels: each of a frame's 200 lines has
+ * a mask of 11 bits, one for each 4 of its words (gfx.h), of which 41 can be on the screen.
+ * So a dimension line drawn across the screen marks its one line, and a label the 7 lines
+ * of its patch. Every drawing call in gfx.c marks what it draws on (screen_marks), so
+ * nothing that draws has to remember to: the marking can't be forgotten. /CHECKCELLS
+ * checks it (below). A word not drawn on but in a marked block is the sheet's, as every
+ * word not drawn on is: so putting back or comparing a whole block is always right.
  *
  * Frames are drawn into four buffers in turn. The DOS build shows a frame on one of three
  * pages, so the buffer a page last showed is never the one being drawn: it's still there
@@ -30,10 +31,15 @@
 
 #define SCREEN_FRAMES 4
 
-/* A line's marks: words 0 to 31 in [0], 32 to 40 in [1]. */
-typedef unsigned LineMarks[2];
-#define MARKS_LOW  0xFFFFFFFFu              /* every word: [0] */
-#define MARKS_HIGH ((1u << (FRAME_SHOWN - 32)) - 1)     /* [1]: words 32 to 40 */
+/* A line's marks: bit k for words 4k to 4k + 3. */
+typedef unsigned short LineMarks;
+#define MARK_BLOCKS 11
+#define MARKS_ALL ((LineMarks)((1u << MARK_BLOCKS) - 1))
+/* The bits for words a to b (0 <= a <= b <= 43). */
+#define MARK_WORDS(a, b) ((LineMarks)((2u << ((b) >> 2)) - (1u << ((a) >> 2))))
+/* For each mask, its runs of words, as (first, end) pairs of bytes, clipped to the 41 that
+ * can be on the screen, ended by a pair of zeros: 16 bytes a mask (planar.asm reads it). */
+extern unsigned char screen_runs[1 << MARK_BLOCKS][16];
 
 typedef struct {
     Planes *frame;
@@ -54,14 +60,10 @@ extern int screen_current;                  /* the frame being drawn: gfx_frame 
  * array) while the sheet is being drawn, which isn't part of the frame. */
 extern LineMarks *screen_marks;
 /* Screen pixel (x, y), known to be on the screen, drawn on. */
-#define SCREEN_MARK(x, y) \
-    (screen_marks[y][((x) + gfx_pan) >> 8] |= 1u << ((((x) + gfx_pan) >> 3) & 31))
+#define SCREEN_MARK(x, y) (screen_marks[y] |= (LineMarks)(1u << (((x) + gfx_pan) >> 5)))
 
 void screen_mark(int x, int y, int w, int h);     /* a rectangle drawn on (clipped) */
-/* Words a to b of a line (0 <= a <= b <= 63) as a line's two marks: from[a] & to[b] in
- * each half. Tables: shifts by a number not known till it runs cost, and this is for every
- * rectangle drawn. */
-extern const unsigned screen_from[2][64], screen_to[2][64];
+
 void screen_change(int x, int y, int w, int h);   /* its sheet changed, this frame (clipped) */
 void screen_marking(int on);                      /* 0: marks go nowhere */
 

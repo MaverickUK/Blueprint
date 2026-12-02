@@ -2,6 +2,18 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.22.1] - 2026-12-02
+
+Faster again: 25-43% less time a frame than 0.20.1 in every benchmark scene at 386 speed in DOSBox-X (0.22.0: 18-36%).
+
+### Changed
+
+- **Marks in blocks of 32 pixels** (11 bits a line), not single words, with each mask's runs of words in a table made once: putting back and comparing find their words without looking for bits one by one.
+- **Particles' marks without `bts`,** slow on a 386: a bit from a table, ORed in.
+- **Smoke and fire stopped at a wall** are handled in particles.asm, not handed to the C every tick; fire tries the wall, and lights gas, through the same C functions as the C, at the same point.
+- **Flames** are drawn as two patterns, a word a row, with their random numbers drawn in the same order.
+- **`rnd()` and `vrnd()` are inline,** defined once in common.h: no call for each of the hundreds a tick.
+
 ## [0.22.0] - 2026-12-02
 
 Faster, by drawing in the EGA's own format: 18-36% less time a frame in every benchmark scene at 386 speed in DOSBox-X, which counts instructions and so undersells it (no multiplies or divides left in the drawing, no conversion, fewer writes to the card). From the ideas in [pull request 1](https://github.com/MaverickUK/Blueprint/pull/1) by retrogcom, written again to keep one renderer and the gameplay numbers in their tables. (0.21.0 is the levels at other scales, on its own branch.)

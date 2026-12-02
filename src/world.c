@@ -1490,18 +1490,45 @@ static void draw_gas(int tx, int ty, int sx, int sy, int gas, int frame)
 
 static void draw_flames(int sx, int sy)
 {
-    int k, x, h;
+    /* Glowing points in the tile, and tongues of flame up from it: drawn as two 16-row
+     * patterns, the 8 rows above the tile and its own, one for each colour (a later pixel
+     * taking over from an earlier one, as drawing them in turn would), then a word a row
+     * (gfx_ink_tile). The random numbers are drawn in the same order as ever. */
+    unsigned char red[16], yellow[16], bit;
+    int k, x, h, r;
 
-    for (k = 0; k < 6; k++) {
-        int rx = sx + vrnd(8), ry = sy + vrnd(8), rc = vrnd(2) ? C_YELLOW : C_LRED;
-        gfx_pixel(rx, ry, rc);
+    memset(red, 0, sizeof red);
+    memset(yellow, 0, sizeof yellow);
+    for (k = 0; k < 6; k++) {                   /* points in the tile: rows 8 to 15 */
+        int rx = vrnd(8), ry = vrnd(8), ryellow = vrnd(2);
+
+        bit = (unsigned char)(0x80 >> rx);
+        r = 8 + ry;
+        if (ryellow) {
+            yellow[r] |= bit;
+            red[r] &= (unsigned char)~bit;
+        } else {
+            red[r] |= bit;
+            yellow[r] &= (unsigned char)~bit;
+        }
     }
-    for (k = 0; k < 3; k++) {
-        x = sx + vrnd(8);
+    for (k = 0; k < 3; k++) {                   /* tongues: red h high, yellow its lower half */
+        x = vrnd(8);
         h = 2 + vrnd(6);
-        gfx_rect(x, sy - h, 1, h, C_LRED);
-        gfx_rect(x, sy - h / 2, 1, h / 2, C_YELLOW);
+        bit = (unsigned char)(0x80 >> x);
+        for (r = 8 - h; r < 8; r++) {
+            red[r] |= bit;
+            yellow[r] &= (unsigned char)~bit;
+        }
+        for (r = 8 - h / 2; r < 8; r++) {
+            yellow[r] |= bit;
+            red[r] &= (unsigned char)~bit;
+        }
     }
+    gfx_ink_tile(sx, sy - 8, red, C_LRED);
+    gfx_ink_tile(sx, sy - 8, yellow, C_YELLOW);
+    gfx_ink_tile(sx, sy, red + 8, C_LRED);
+    gfx_ink_tile(sx, sy, yellow + 8, C_YELLOW);
 }
 
 /* A creaking tile: shaking, outlined in red dashes. */

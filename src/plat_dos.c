@@ -363,20 +363,17 @@ static void add_run(const Planes *now, const Planes *old, unsigned at, int count
     run_count++;
 }
 
-/* Marks as they are after the camera moved by words: out's word w is in's w + by. */
-static void shift_marks(const LineMarks in, int by, LineMarks out)
+/* Marks as they are after the camera moved by words: blocks now that hold any word that
+ * was in a marked block (word w now is w + by then). A shift of a block, and one more
+ * when by isn't a multiple of 4, since then each block now straddles two. */
+static LineMarks shift_marks(LineMarks m, int by)
 {
-    unsigned low = in[0], high = in[1];
+    int q = by >> 2;                            /* blocks, rounded down (by may be negative) */
+    unsigned moved = q >= 0 ? (unsigned)m >> q : (unsigned)m << -q;
 
-    if (by > 0) {
-        low = low >> by | high << (32 - by);
-        high >>= by;
-    } else if (by < 0) {
-        high = high << -by | low >> (32 + by);
-        low <<= -by;
-    }
-    out[0] = low;
-    out[1] = high & MARKS_HIGH;
+    if (by & 3)
+        moved |= q + 1 >= 0 ? (unsigned)m >> (q + 1) : (unsigned)m << -(q + 1);
+    return (LineMarks)(moved & MARKS_ALL);
 }
 
 /* Decides where the back page's screen starts, and what of the frame to write there. */
@@ -439,18 +436,14 @@ static void find_writes(const Planes *frame, int pan, unsigned *origin)
     y0 = MAX(0, -dy);
     y1 = MIN(SCREEN_H, SCREEN_H - dy);
     if (dx == 0 && dy == 0) {                   /* still: the commonest, and the simplest */
-        for (y = 0; y < SCREEN_H; y++) {
-            look[y][0] = now->drawn[y][0] | old->drawn[y][0] | old->owed[y][0];
-            look[y][1] = now->drawn[y][1] | old->drawn[y][1] | old->owed[y][1];
-        }
+        for (y = 0; y < SCREEN_H; y++)
+            look[y] = (LineMarks)(now->drawn[y] | old->drawn[y] | old->owed[y]);
         for (y = 0; y < MAX(now->band_lines, old->band_lines); y++)
             if (y < now->band_lines && old->band_lines == now->band_lines
                     && old->band == now->band && old->band_pan == now->band_pan)
-                look[y][0] = look[y][1] = 0;    /* the same band already (see below) */
-            else {
-                look[y][0] = MARKS_LOW;
-                look[y][1] = MARKS_HIGH;
-            }
+                look[y] = 0;                    /* the same band already (see below) */
+            else
+                look[y] = MARKS_ALL;
         y = SCREEN_H;                           /* the loop below has nothing to do */
     } else
         y = 0;
@@ -460,22 +453,18 @@ static void find_writes(const Planes *frame, int pan, unsigned *origin)
             add_run(frame + y * FRAME_WORDS, 0, *origin + y * WIDE, FRAME_SHOWN);
             continue;
         }
-        look[y][0] = old->drawn[oy][0] | old->owed[oy][0];
-        look[y][1] = old->drawn[oy][1] | old->owed[oy][1];
+        look[y] = (LineMarks)(old->drawn[oy] | old->owed[oy]);
         if (dbyte != 0)
-            shift_marks(look[y], dbyte, look[y]);
-        look[y][0] |= now->drawn[y][0];
-        look[y][1] |= now->drawn[y][1];
+            look[y] = shift_marks(look[y], dbyte);
+        look[y] |= now->drawn[y];
         /* The bands (screen.h) aren't marked, so a word there isn't the sheet's, though
          * not marked: the band now, and where this line was the old frame's band, are
          * compared whole; unless the band's the same picture, in the same place. */
         if (y < now->band_lines && dx == 0 && dy == 0 && old->band_lines == now->band_lines
                 && old->band == now->band && old->band_pan == now->band_pan)
-            look[y][0] = look[y][1] = 0;        /* the same picture already */
-        else if (y < now->band_lines || oy < old->band_lines) {
-            look[y][0] = MARKS_LOW;
-            look[y][1] = MARKS_HIGH;
-        }
+            look[y] = 0;                        /* the same picture already */
+        else if (y < now->band_lines || oy < old->band_lines)
+            look[y] = MARKS_ALL;
         if (a > 0) {                            /* the edges */
             add_run(frame + y * FRAME_WORDS, 0, *origin + y * WIDE, a);
             add_run(frame + y * FRAME_WORDS + b, 0, *origin + y * WIDE + b, FRAME_SHOWN - b);

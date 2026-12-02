@@ -15,6 +15,7 @@
 
         .data
         extrn   _plat_write_end:dword  ; unsigned *plat_write_end[4]: each plane's list's end
+        extrn   _screen_runs:byte      ; screen.h: each mask's runs of words, 16 bytes a mask
 
         .code
 
@@ -161,11 +162,11 @@ runs_done:
         ret
 compare_runs endp
 
-; compare_marked(job in ebx): lines of the frame compared with the old one, by groups of 8
-; words with any of them marked (a word not marked is the same in both, so comparing it
-; does no harm, and comparing 8 costs less than finding which). The job (plat_dos.c's
-; Compare), which it changes as it goes:
-;   +0  the frame's first line          +12 that line's marks (screen.h's LineMarks)
+; compare_marked(job in ebx): lines of the frame compared with the old one, the runs of
+; words in each line's marked blocks (screen.h's screen_runs: a word not drawn on is the
+; same in both, so comparing it does no harm). The job (plat_dos.c's Compare), which it
+; changes as it goes:
+;   +0  the frame's first line          +12 that line's marks (screen.h's LineMarks, 2 bytes)
 ;   +4  the old frame's word for its    +16 how many lines (at least 1)
 ;       word 0 (the same part of the    +20 a: words from a
 ;       world)                          +24 b: to b - 1 (outside them: not compared)
@@ -187,81 +188,56 @@ compare_marked proc near
         mov     ebp, ebx
 next_line:
         mov     ebx, [ebp+JOB_MARKS]
-        mov     eax, [ebx]              ; words 0 to 31
-        xor     edx, edx
-        call    groups
-        mov     ebx, [ebp+JOB_MARKS]
-        mov     eax, [ebx+4]            ; words 32 to 40
-        mov     edx, 32
-        call    groups
+        movzx   ebx, word ptr [ebx]
+        test    ebx, ebx
+        jz      line_done
+        shl     ebx, 4
+        add     ebx, offset _screen_runs        ; its runs
+next_run_pair:
+        movzx   edx, byte ptr [ebx+1]           ; end
+        test    edx, edx
+        jz      line_done                       ; a pair of zeros: no more
+        movzx   ecx, byte ptr [ebx]             ; first
+        cmp     ecx, [ebp+JOB_A]                ; not before a ...
+        jge     short run_from
+        mov     ecx, [ebp+JOB_A]
+run_from:
+        cmp     edx, [ebp+JOB_B]                ; ... nor from b
+        jle     short run_to
+        mov     edx, [ebp+JOB_B]
+run_to:
+        sub     edx, ecx                        ; how many
+        jle     short run_skip
+        push    ebx
+        mov     esi, [ebp+JOB_NOW]
+        lea     esi, [esi+ecx*4]
+        mov     edi, [ebp+JOB_OLD]
+        lea     edi, [edi+ecx*4]
+        add     ecx, [ebp+JOB_AT]               ; the first's offset in video memory
+        xchg    ecx, edx                        ; ecx how many, edx the offset
+        call    scan
+        pop     ebx
+run_skip:
+        add     ebx, 2
+        jmp     next_run_pair
+line_done:
         add     dword ptr [ebp+JOB_NOW], LINE_BYTES
         add     dword ptr [ebp+JOB_OLD], LINE_BYTES
         add     dword ptr [ebp+JOB_AT], VRAM_LINE
-        add     dword ptr [ebp+JOB_MARKS], 8
+        add     dword ptr [ebp+JOB_MARKS], 2
         dec     dword ptr [ebp+JOB_LINES]
-        jnz     short next_line
+        jnz     next_line
         pop     ebp
         ret
 compare_marked endp
 
-; groups: a half line's marks in eax, its first word in edx; the job in ebp. Groups of 8
-; words next to each other, any of each marked, are compared as one run.
-groups  proc near
-        test    eax, eax
-        jz      short groups_done
-one_group:
-        test    al, al
-        jnz     short run_start
-        shr     eax, 8
-        add     edx, 8
-        test    eax, eax
-        jnz     short one_group
-        ret
-run_start:
-        mov     ecx, edx                ; the run's first word
-run_more:
-        shr     eax, 8                  ; and on while the next group has any
-        add     edx, 8
-        test    al, al
-        jnz     short run_more
-        push    eax
-        push    edx                     ; the word after the run
-        cmp     ecx, [ebp+JOB_A]        ; the run: words ecx to edx - 1, not before a ...
-        jge     short group_from
-        mov     ecx, [ebp+JOB_A]
-group_from:
-        mov     esi, edx
-        cmp     esi, [ebp+JOB_B]        ; ... nor from b
-        jle     short group_to
-        mov     esi, [ebp+JOB_B]
-group_to:
-        sub     esi, ecx                ; how many
-        jle     short group_none
-        mov     edx, [ebp+JOB_AT]
-        add     edx, ecx                ; the first's offset in video memory
-        mov     edi, [ebp+JOB_OLD]
-        lea     edi, [edi+ecx*4]
-        mov     eax, [ebp+JOB_NOW]
-        lea     eax, [eax+ecx*4]
-        mov     ecx, esi
-        mov     esi, eax
-        call    scan
-group_none:
-        pop     edx
-        pop     eax
-        test    eax, eax
-        jnz     short one_group
-groups_done:
-        ret
-groups  endp
-
-; restore_marked(job in ebx): words of the frame put back from the sheet, by groups of 8
-; with any of them marked (a word not marked is the sheet's already: copying it too does no
-; harm, and copying 8 costs less than finding which). The job (sheet.c's Restore), which
-; it changes as it goes:
+; restore_marked(job in ebx): the words of the frame in each line's marked blocks put back
+; from the sheet, a run at a time (screen.h's screen_runs: a word not drawn on is the
+; sheet's already, so copying it too does no harm). The job (sheet.c's Restore), which it
+; changes as it goes:
 ;   +0  the frame's first line          +12 how many lines (at least 1)
 ;   +4  the sheet's word for its word 0 +16 the sheet's line, in bytes
-;   +8  that line's marks               +20 the words it may copy: 0 to this - 1
+;   +8  that line's marks (2 bytes)     +20 the words it may copy: 0 to this - 1
 ; Changes eax, ebx, ecx, edx, esi, edi.
 R_FRAME         equ     0
 R_SHEET         equ     4
@@ -276,67 +252,40 @@ restore_marked proc near
         mov     ebp, ebx
 restore_line:
         mov     ebx, [ebp+R_MARKS]
-        mov     eax, [ebx]              ; words 0 to 31
-        xor     edx, edx
-        call    copy_groups
-        mov     ebx, [ebp+R_MARKS]
-        mov     eax, [ebx+4]            ; words 32 to 40
-        mov     edx, 32
-        call    copy_groups
+        movzx   ebx, word ptr [ebx]
+        test    ebx, ebx
+        jz      restored
+        shl     ebx, 4
+        add     ebx, offset _screen_runs        ; its runs
+restore_run:
+        movzx   ecx, byte ptr [ebx+1]           ; end
+        test    ecx, ecx
+        jz      restored
+        cmp     ecx, [ebp+R_SHOWN]
+        jle     short restore_end
+        mov     ecx, [ebp+R_SHOWN]
+restore_end:
+        movzx   eax, byte ptr [ebx]             ; first
+        sub     ecx, eax
+        jle     short restore_next
+        mov     esi, [ebp+R_SHEET]
+        lea     esi, [esi+eax*4]
+        mov     edi, [ebp+R_FRAME]
+        lea     edi, [edi+eax*4]
+        rep     movsd
+restore_next:
+        add     ebx, 2
+        jmp     restore_run
+restored:
         add     dword ptr [ebp+R_FRAME], LINE_BYTES
         mov     eax, [ebp+R_STRIDE]
         add     [ebp+R_SHEET], eax
-        add     dword ptr [ebp+R_MARKS], 8
+        add     dword ptr [ebp+R_MARKS], 2
         dec     dword ptr [ebp+R_LINES]
-        jnz     short restore_line
+        jnz     restore_line
         pop     ebp
         ret
 restore_marked endp
-
-; copy_groups: a half line's marks in eax, its first word in edx; the job in ebp. Groups
-; next to each other, any of each marked, are copied as one run.
-copy_groups proc near
-        test    eax, eax
-        jz      short copied
-copy_one:
-        test    al, al
-        jnz     short copy_start
-        shr     eax, 8
-        add     edx, 8
-        test    eax, eax
-        jnz     short copy_one
-        ret
-copy_start:
-        mov     ecx, edx                ; the run's first word
-copy_more:
-        shr     eax, 8
-        add     edx, 8
-        test    al, al
-        jnz     short copy_more
-        mov     esi, edx                ; its end, but not past the words it may copy
-        cmp     esi, [ebp+R_SHOWN]
-        jle     short copy_end
-        mov     esi, [ebp+R_SHOWN]
-copy_end:
-        push    ecx
-        sub     esi, ecx
-        jle     short copy_none
-        mov     edi, [ebp+R_FRAME]
-        lea     edi, [edi+ecx*4]
-        mov     ecx, esi
-        mov     esi, [ebp+R_SHEET]
-        push    edi
-        mov     edi, [esp+4]            ; the first word again, for the sheet's address
-        lea     esi, [esi+edi*4]
-        pop     edi
-        rep     movsd
-copy_none:
-        pop     ecx
-        test    eax, eax
-        jnz     short copy_one
-copied:
-        ret
-copy_groups endp
 
 ; send_plane(frame in esi, video memory in edi, the plane's shift in ecx): one plane of a
 ; whole frame: SCREEN_H lines of 41 bytes, each its byte of the frame's word. The map mask

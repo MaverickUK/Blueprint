@@ -48,13 +48,34 @@ char *int_text(char *buf, int n);
  *     particle_spawn(P_SMOKE, x, y, rvx, rvy, 30, 0);
  * (Each initialiser is complete before the next begins.) */
 void rnd_seed(unsigned int seed);
-int  rnd(int n);                 /* 0 .. n-1 */
-int  rnd_pm(int n);              /* -n .. n */
+/* rnd(n): 0 .. n-1; rnd_pm(n): -n .. n. Defined here, inline: they're called hundreds of
+ * times a tick (fire, gas, particles), and a call costs more than they do. */
+extern unsigned int rnd_state, vrnd_state;
+static __inline int rnd(int n)
+{
+    rnd_state = rnd_state * 1103515245u + 12345u;
+    if (n <= 0)
+        return 0;
+    return (int)((rnd_state >> 16) % (unsigned int)n);
+}
+static __inline int rnd_pm(int n)
+{
+    return rnd(2 * n + 1) - n;
+}
 
 /* A second generator, for drawing only (flicker, shake): so how many frames get drawn
  * never changes what happens in the game. */
-int  vrnd(int n);
-int  vrnd_pm(int n);
+static __inline int vrnd(int n)
+{
+    vrnd_state = vrnd_state * 1103515245u + 12345u;
+    if (n <= 0)
+        return 0;
+    return (int)((vrnd_state >> 16) % (unsigned int)n);
+}
+static __inline int vrnd_pm(int n)
+{
+    return vrnd(2 * n + 1) - n;
+}
 
 /* Unit vector (scaled by 256) from (dx, dy); returns the length in the same units as dx, dy. */
 int  normalise(int dx, int dy, int *ux, int *uy);

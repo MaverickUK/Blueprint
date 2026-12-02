@@ -73,10 +73,8 @@ void gfx_clear(int c)
 
     for (i = 0; i < FRAME_SIZE; i++)
         gfx_frame[i] = ink;
-    for (i = 0; i < SCREEN_H; i++) {
-        screen_marks[i][0] = MARKS_LOW;
-        screen_marks[i][1] = MARKS_HIGH;
-    }
+    for (i = 0; i < SCREEN_H; i++)
+        screen_marks[i] = MARKS_ALL;
 }
 
 void gfx_pixel(int x, int y, int c)
@@ -90,9 +88,8 @@ void gfx_pixel(int x, int y, int c)
 void gfx_rect(int x, int y, int w, int h, int c)
 {
     Planes *line, *p, m, ink = gfx_ink[c];
-    LineMarks *marks;
-    unsigned low, high, bit;
-    int a, b, half;
+    LineMarks *marks, bits;
+    int a, b;
 
     if (x < 0) { w += x; x = 0; }
     if (y < 0) { h += y; y = 0; }
@@ -107,20 +104,17 @@ void gfx_rect(int x, int y, int w, int h, int c)
     if ((a >> 3) == (b >> 3)) {         /* in one word (most of them: points, short lines) */
         p = line + (a >> 3);
         m = from_pixel[a & 7] & to_pixel[b & 7];
-        bit = 1u << ((a >> 3) & 31);
-        half = a >> 8;
+        bits = (LineMarks)(1u << (a >> 5));
         for (; h-- > 0; p += FRAME_WORDS, marks++) {
             GFX_PUT(p, m, ink);
-            (*marks)[half] |= bit;
+            *marks |= bits;
         }
         return;
     }
-    low = screen_from[0][a >> 3] & screen_to[0][b >> 3];
-    high = screen_from[1][a >> 3] & screen_to[1][b >> 3];
+    bits = MARK_WORDS(a >> 3, b >> 3);
     for (; h-- > 0; line += FRAME_WORDS, marks++) {
         span(line, a, b, ink);
-        (*marks)[0] |= low;
-        (*marks)[1] |= high;
+        *marks |= bits;
     }
 }
 
@@ -174,8 +168,7 @@ static void walk_line(int x0, int y0, int x1, int y1, int thick, int c)
     int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
     int err = dx + dy, e2, half = thick / 2, a, k;
     Planes *line, ink = gfx_ink[c];
-    LineMarks *marks;
-    unsigned low, high;
+    LineMarks *marks, bits;
 
     if (thick > 2 && MIN(x0, x1) - half >= 0 && MIN(y0, y1) - half >= 0
             && MAX(x0, x1) - half + thick <= SCREEN_W && MAX(y0, y1) - half + thick <= SCREEN_H) {
@@ -185,12 +178,10 @@ static void walk_line(int x0, int y0, int x1, int y1, int thick, int c)
             a = x0 - half + gfx_pan;
             line = gfx_frame + (y0 - half) * FRAME_WORDS;
             marks = screen_marks + (y0 - half);
-            low = screen_from[0][a >> 3] & screen_to[0][(a + thick - 1) >> 3];
-            high = screen_from[1][a >> 3] & screen_to[1][(a + thick - 1) >> 3];
+            bits = MARK_WORDS(a >> 3, (a + thick - 1) >> 3);
             for (k = 0; k < thick; k++, line += FRAME_WORDS, marks++) {
                 span(line, a, a + thick - 1, ink);
-                (*marks)[0] |= low;
-                (*marks)[1] |= high;
+                *marks |= bits;
             }
             if (x0 == x1 && y0 == y1)
                 break;

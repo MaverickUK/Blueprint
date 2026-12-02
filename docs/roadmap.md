@@ -10,7 +10,6 @@
 
 **0.22.0: frames in the EGA's planes,** with assembly for sending them and for the particles, from the ideas in [pull request 1](https://github.com/MaverickUK/Blueprint/pull/1) (see design.md, Drawing). Left from it, worth trying next, each to be measured with `tools/profile.sh`:
 - **The structure's search, incrementally.** After a break, `find_reach` still searches the whole level (now faster, but whole). Only what depended on the broken tiles needs looking at again. The pull request did it; it's the hardest part to get right, and the worst frames come from it.
-- **Particles inside walls.** Smoke and fire that has stopped inside a solid tile goes to the C every tick.
 - **Words drawn the same every frame** (labels, the aim line) are still put back, drawn and compared each frame: a band (as the HUD is) for anything fixed to the screen, or a cache by position.
 - **Real hardware.** DOSBox-X counts instructions; the owner's 386 says what the multiplies, divides and ISA writes saved.
 

@@ -36,7 +36,8 @@ static int count;
 /* For particles.asm, which steps most particles on DOS: what it needs of ptypes[], as tables
  * (filled from it, so ptypes[] is still the one place to change how particles behave). */
 int particle_gravity[P_TYPES], particle_drag[P_TYPES];
-unsigned char particle_lights[P_TYPES];     /* lights gas it passes through */
+unsigned char particle_lights[P_TYPES];     /* lights gas it passes through (and walls) */
+unsigned char particle_stops[P_TYPES];      /* stops dead at a wall (bounce < 0) */
 int particle_ignite = GAS_IGNITE;
 
 /* What particles.asm has as equs: if one of these stops the build, change it there too. */
@@ -61,6 +62,7 @@ void particles_clear(void)
         particle_gravity[t] = ptypes[t].gravity;
         particle_drag[t] = ptypes[t].drag;
         particle_lights[t] = (unsigned char)(t == P_FIRE);
+        particle_stops[t] = (unsigned char)(ptypes[t].bounce < 0);
     }
     count = 0;
 }
@@ -100,13 +102,20 @@ static void become_smoke(Particle *p)
     p->resting = 0;
 }
 
+/* A fire particle has hit tile (tx, ty): it may light it. For hit_wall, and particles.asm. */
+void particle_hit_fire(int tx, int ty)
+{
+    if (rnd(4) == 0)
+        world_ignite(tx, ty);
+}
+
 /* Tile (tx, ty) is in the way along one axis: v is that axis's velocity, w the other's. */
 static void hit_wall(Particle *p, int *v, int *w, int tx, int ty)
 {
     const PType *t = &ptypes[p->type];
 
-    if (p->type == P_FIRE && rnd(4) == 0)
-        world_ignite(tx, ty);
+    if (p->type == P_FIRE)
+        particle_hit_fire(tx, ty);
     if (t->bounce < 0) {
         *v = 0;
         return;

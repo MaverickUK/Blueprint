@@ -28,8 +28,14 @@
         extrn   _particle_drag:dword
         extrn   _particle_lights:byte   ; 1 for each kind that lights gas it passes through
         extrn   _particle_ignite:dword  ; world.h's GAS_IGNITE
+        extrn   _particle_stops:byte    ; 1 for each kind that stops dead at a wall
+
+; screen.h's marks: each line's are 16 bits, bit k for its words 4k to 4k + 3
+block_bit       dw      1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768
 
         .code
+        extrn   particle_hit_fire_:near ; particle.c: what a fire particle does to a wall
+        extrn   world_ignite_:near      ; world.c
 
 ; particle.c's Particle (checked there):
 P_X             equ     0
@@ -48,11 +54,12 @@ MAP_W           equ     160             ; MAX_MAP_W: a row of world[] is MAP_W c
 TILE_SHIFT      equ     11              ; fixed point (8 bits) and 8-pixel tiles: >> 11
 
 ; In the loop: esi the particle, edi the end; on the stack, the step's results until
-; they're kept: [esp] its life, [esp+4] vx, [esp+8] vy, [esp+12] x.
+; they're kept: [esp] its life, [esp+4] vx, [esp+8] vy, [esp+12] x, [esp+16] y.
 LIFE            equ     0
 VX              equ     4
 VY              equ     8
 NEWX            equ     12
+NEWY            equ     16
 
 ; CELL_AT x, y: eax the address of world[y][x] (x, y registers, not eax): 1120 y + 7 x.
 CELL_AT macro   xr, yr
@@ -72,7 +79,7 @@ CELL_AT macro   xr, yr
         public  move_particles
 move_particles proc near
         push    ebp
-        sub     esp, 16
+        sub     esp, 20
 next_particle:
         cmp     esi, edi
         jae     stop
@@ -103,46 +110,103 @@ next_particle:
         sar     edx, 8
         mov     [esp+VY], edx
         ; across: into the tile at (x + vx, y)? (Off the map is solid, as world.h's
-        ; WORLD_SOLID_PX has it: the C code.)
+        ; WORLD_SOLID_PX has it.)
         add     ecx, [esi+P_X]
         mov     [esp+NEWX], ecx
         sar     ecx, TILE_SHIFT         ; its column
         mov     edx, [esi+P_Y]
         sar     edx, TILE_SHIFT         ; its row
         cmp     ecx, _world_w           ; unsigned: a negative one is off the map too
-        jae     stop
+        jae     short across_wall
         cmp     edx, _world_h
-        jae     stop
+        jae     short across_wall
         CELL_AT ecx, edx
         movzx   eax, byte ptr [eax+CELL_MAT]
         cmp     byte ptr _world_solid_mat[eax], 0
-        jne     stop                    ; a wall: the C code
-        ; down: into the tile at (x + vx, y + vy)? In the same row, that's the tile just
-        ; found open.
+        je      short across_open
+across_wall:
+        ; a wall: a kind that bounces or settles is the C code's. One that stops dead
+        ; (smoke, fire) stops across, as particle.c's hit_wall has it; fire first tries to
+        ; light the tile, with a random number, as the C does. From here this particle is
+        ; this code's: it mustn't go back to the C, which would do it all again.
+        cmp     byte ptr _particle_stops[ebx], 0
+        je      stop
+        cmp     byte ptr _particle_lights[ebx], 0
+        je      short across_stopped
+        pushad
+        mov     eax, ecx
+        call    particle_hit_fire_      ; (eax, edx): the tile
+        popad
+across_stopped:
+        mov     dword ptr [esp+VX], 0
+        mov     eax, [esi+P_X]
+        mov     [esp+NEWX], eax         ; it stays where it was, across
+        jmp     short down
+across_open:
+        ; down: into the tile at (x, y + vy)? If it moved across into an open tile in the
+        ; same row, that's the tile just found open.
         mov     ebp, [esi+P_Y]
         add     ebp, [esp+VY]
         sar     ebp, TILE_SHIFT
         cmp     ebp, edx
         je      short down_open
-        cmp     ebp, _world_h
-        jae     stop
-        CELL_AT ecx, ebp
+down:
+        mov     ecx, [esp+NEWX]
+        sar     ecx, TILE_SHIFT
+        mov     edx, [esi+P_Y]
+        add     edx, [esp+VY]
+        sar     edx, TILE_SHIFT
+        cmp     ecx, _world_w
+        jae     short down_wall
+        cmp     edx, _world_h
+        jae     short down_wall
+        CELL_AT ecx, edx
         movzx   eax, byte ptr [eax+CELL_MAT]
         cmp     byte ptr _world_solid_mat[eax], 0
-        jne     stop
+        je      short down_open
+down_wall:
+        cmp     byte ptr _particle_stops[ebx], 0
+        je      stop                    ; (nothing done yet that the C would do again)
+        cmp     byte ptr _particle_lights[ebx], 0
+        je      short down_stopped
+        pushad
+        mov     eax, ecx
+        call    particle_hit_fire_
+        popad
+down_stopped:
+        mov     dword ptr [esp+VY], 0
+        mov     eax, [esi+P_Y]
+        mov     [esp+NEWY], eax         ; it stays where it was, down
+        jmp     short light_gas
 down_open:
-        ; a kind that lights gas, in gas dense enough (the tile it's in now, ecx and ebp):
-        ; the C code. (particle.c's test: inside the map's border.)
+        mov     eax, [esi+P_Y]
+        add     eax, [esp+VY]
+        mov     [esp+NEWY], eax
+light_gas:
+        ; a kind that lights gas, in gas dense enough (the tile it's in now): lit, as
+        ; particle.c's update_one does. (Its test: inside the map's border.)
         cmp     byte ptr _particle_lights[ebx], 0
         je      short kept
+        mov     ecx, [esp+NEWX]
+        sar     ecx, TILE_SHIFT
+        mov     edx, [esp+NEWY]
+        sar     edx, TILE_SHIFT
         cmp     ecx, 0
         jle     short kept
-        cmp     ebp, 0
+        cmp     edx, 0
         jle     short kept
-        CELL_AT ecx, ebp
+        cmp     ecx, _world_w
+        jge     short kept
+        cmp     edx, _world_h
+        jge     short kept
+        CELL_AT ecx, edx
         movzx   eax, byte ptr [eax+CELL_GAS]
         cmp     eax, _particle_ignite
-        jge     stop
+        jl      short kept
+        pushad
+        mov     eax, ecx
+        call    world_ignite_           ; (eax, edx): the tile
+        popad
 kept:
         mov     eax, [esp+LIFE]
         mov     [esi+P_LIFE], ax
@@ -152,8 +216,8 @@ kept:
         mov     [esi+P_VY], eax
         mov     eax, [esp+NEWX]
         mov     [esi+P_X], eax
-        mov     eax, [esp+VY]
-        add     [esi+P_Y], eax
+        mov     eax, [esp+NEWY]
+        mov     [esi+P_Y], eax
         add     esi, P_SIZE
         jmp     next_particle
 resting:
@@ -164,7 +228,7 @@ resting:
         jmp     next_particle
 stop:
         mov     eax, esi
-        add     esp, 16
+        add     esp, 20
         pop     ebp
         ret
 move_particles endp
@@ -199,8 +263,7 @@ LOOK_COLUMN     equ     3
 OWN_COLOUR      equ     255
 FRAME_LINE      equ     256             ; gfx.h: a frame's line, FRAME_WORDS words of 4 bytes
 ; In the loop: esi the particle, ebp the view; for its pixels, eax the mask, ebx the ink,
-; edi the word, edx its line's marks (screen.h: 8 bytes a line, a string of bits bts can
-; set). Locals: [esp] the word's index on its line, [esp+4] its look, [esp+8] its mask;
+; edi the word, edx its line's marks (screen.h: 2 bytes a line, a bit for each 4 words). Locals: [esp] the word's index on its line, [esp+4] its look, [esp+8] its mask;
 ; above them the end (the pushed edi).
 IDX             equ     0
 LOOKP           equ     4
@@ -214,7 +277,9 @@ PUT_PIXEL macro
         and     ecx, eax
         xor     [edi], ecx
         mov     ecx, [esp+IDX]
-        bts     [edx], ecx
+        shr     ecx, 2
+        mov     cx, block_bit[ecx*2]
+        or      [edx], cx
         endm
 
         public  draw_particles
@@ -277,7 +342,7 @@ ink_of:
         shl     edi, 8                  ; sy lines down
         add     edi, [ebp+V_FRAME]
         lea     edi, [edi+ecx*4]        ; its word
-        shl     edx, 3
+        add     edx, edx
         add     edx, [ebp+V_MARKS]      ; its line's marks
         mov     ecx, eax
         and     ecx, 7
@@ -294,18 +359,18 @@ ink_of:
         cmp     word ptr [esi+P_LIFE], cx
         jle     drawn
         sub     edi, FRAME_LINE         ; and the pixel above it
-        sub     edx, 8
+        sub     edx, 2
         PUT_PIXEL
         jmp     drawn
 cross:                                  ; the four round it
         sub     edi, FRAME_LINE         ; up
-        sub     edx, 8
+        sub     edx, 2
         PUT_PIXEL
         add     edi, 2 * FRAME_LINE     ; down
-        add     edx, 16
+        add     edx, 4
         PUT_PIXEL
         sub     edi, FRAME_LINE
-        sub     edx, 8
+        sub     edx, 2
         mov     [esp+MASKP], eax
         cmp     eax, 80808080h          ; left: in the word before, if this is its first
         jne     left_here
