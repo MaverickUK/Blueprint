@@ -34,7 +34,19 @@ int isqrt(int n);
  * written every frame. */
 char *int_text(char *buf, int n);
 
-/* A small fast generator (an LCG): deterministic, so a scripted demo plays the same each time. */
+/* A check made as it compiles: the build stops at it, unless cond is true. For what code
+ * outside C (the .asm files) assumes: a struct's layout, a constant. */
+#define STATIC_CHECK(name, cond) typedef char static_check_##name[(cond) ? 1 : -1]
+
+/* A small fast generator (an LCG): deterministic, so a scripted demo plays the same each time.
+ *
+ * Never call it (or vrnd) twice in one expression, such as two arguments of one call: C
+ * leaves the order they're evaluated in to the compiler, and Watcom goes right to left
+ * where gcc and clang go left to right, so the two builds would hand the same numbers to
+ * different arguments and drift apart. Draw them into locals first, in the order written:
+ *     int rvx = rnd_pm(64), rvy = -rnd(64);
+ *     particle_spawn(P_SMOKE, x, y, rvx, rvy, 30, 0);
+ * (Each initialiser is complete before the next begins.) */
 void rnd_seed(unsigned int seed);
 int  rnd(int n);                 /* 0 .. n-1 */
 int  rnd_pm(int n);              /* -n .. n */

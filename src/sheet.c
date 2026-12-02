@@ -13,17 +13,22 @@
 #define CHUNKS_X (MAX_MAP_W / CHUNK_TX + 1)
 #define CHUNKS_Y (MAX_MAP_H / CHUNK_TY + 1)
 
-static unsigned char *sheet;            /* the level's width by its height, a byte a pixel */
-static int sheet_w, sheet_h;
+static Planes *sheet;                   /* the level, a word (8 pixels) a tile column a line */
+static int sheet_w, sheet_h;            /* in pixels */
+static int sheet_words;                 /* a line's words: the level's width in tiles */
 static unsigned char marked[MAX_MAP_H][MAX_MAP_W];
 static unsigned char chunk_marked[CHUNKS_Y][CHUNKS_X];
 static int any_marked;
 
-/* Where the sheet is drawn a screenful at a time, before it's copied in: not gfx_fb,
- * because the frame there is kept from one frame to the next (screen.h). */
-static unsigned char scratch[SCREEN_W * SCREEN_H];
+/* Where the sheet is drawn a screenful at a time, before it's copied in: not the frame,
+ * because the frame there is kept from one frame to the next (screen.h). A screenful starts
+ * at a multiple of 320 pixels, so it isn't panned. */
+static Planes scratch[FRAME_SIZE];
 
-/* Everything that doesn't change, as the camera at (camx, camy) sees it, into gfx_fb.
+/* The sheet's word for tile column tx on the level's line y. */
+#define SHEET_AT(tx, y) (sheet + (size_t)(y) * sheet_words + (tx))
+
+/* Everything that doesn't change, as the camera at (camx, camy) sees it, into the frame.
  * It isn't something drawn over the background (it is the background), so it isn't marked. */
 static void draw_static(int camx, int camy)
 {
@@ -38,11 +43,14 @@ static void draw_static(int camx, int camy)
 /* The same, into scratch. */
 static void draw_scratch(int camx, int camy)
 {
-    unsigned char *frame = gfx_fb;
+    Planes *frame = gfx_frame;
+    int pan = gfx_pan;
 
-    gfx_fb = scratch;
+    gfx_frame = scratch;
+    gfx_pan = 0;
     draw_static(camx, camy);
-    gfx_fb = frame;
+    gfx_frame = frame;
+    gfx_pan = pan;
 }
 
 void sheet_free(void)
@@ -60,18 +68,19 @@ void sheet_build(void)
     memset(marked, 0, sizeof marked);
     memset(chunk_marked, 0, sizeof chunk_marked);
     any_marked = 0;
+    sheet_words = world_w;
     sheet_w = world_w * TILE;
     sheet_h = world_h * TILE;
-    sheet = (unsigned char *)malloc((size_t)sheet_w * sheet_h);
+    sheet = (Planes *)malloc((size_t)sheet_words * sheet_h * sizeof *sheet);
     if (sheet == 0)
         return;                         /* no room: everything is drawn every frame */
     for (cy = 0; cy < sheet_h; cy += SCREEN_H)
         for (cx = 0; cx < sheet_w; cx += SCREEN_W) {
             draw_scratch(cx, cy);
-            w = MIN(SCREEN_W, sheet_w - cx);
+            w = MIN(SCREEN_W, sheet_w - cx) / TILE;
             h = MIN(SCREEN_H, sheet_h - cy);
             for (y = 0; y < h; y++)
-                memcpy(sheet + (size_t)(cy + y) * sheet_w + cx, scratch + y * SCREEN_W, w);
+                memcpy(SHEET_AT(cx / TILE, cy + y), scratch + y * FRAME_WORDS, w * sizeof *sheet);
         }
 }
 
@@ -106,9 +115,8 @@ static void check_chunk(int camx, int camy)
     for (ty = camy / TILE; ty < MIN((camy + SCREEN_H) / TILE, world_h); ty++)
         for (tx = camx / TILE; tx < MIN((camx + SCREEN_W) / TILE, world_w); tx++)
             for (y = 0; y < TILE; y++)
-                if (memcmp(sheet + (size_t)(ty * TILE + y) * sheet_w + tx * TILE,
-                           scratch + (ty * TILE + y - camy) * SCREEN_W + tx * TILE - camx,
-                           TILE) != 0) {
+                if (*SHEET_AT(tx, ty * TILE + y)
+                        != scratch[(ty * TILE + y - camy) * FRAME_WORDS + tx - camx / TILE]) {
                     screen_check_failures++;
                     break;
                 }
@@ -117,7 +125,6 @@ static void check_chunk(int camx, int camy)
 void sheet_refresh(int viewx, int viewy)
 {
     int chx, chy, tx, ty, camx, camy, y, tx0, tx1, ty0, ty1;
-    unsigned char *src, *dst;
 
     if (!any_marked)
         return;
@@ -156,10 +163,9 @@ void sheet_refresh(int viewx, int viewy)
                         continue;
                     marked[ty][tx] = 0;
                     screen_change(tx * TILE - viewx, ty * TILE - viewy, TILE, TILE);
-                    src = scratch + (ty * TILE - camy) * SCREEN_W + (tx * TILE - camx);
-                    dst = sheet + (size_t)ty * TILE * sheet_w + tx * TILE;
-                    for (y = 0; y < TILE; y++)
-                        memcpy(dst + (size_t)y * sheet_w, src + y * SCREEN_W, TILE);
+                    for (y = 0; y < TILE; y++)  /* a tile is a word on each of its lines */
+                        *SHEET_AT(tx, ty * TILE + y)
+                            = scratch[(ty * TILE + y - camy) * FRAME_WORDS + tx - camx / TILE];
                 }
             if (screen_check)
                 check_chunk(camx, camy);
@@ -172,68 +178,102 @@ int sheet_covers(int camx, int camy)
         && camx + SCREEN_W <= sheet_w && camy + SCREEN_H <= sheet_h;
 }
 
+/* How many of the frame's words a line copies from the sheet at camera x camx: the 41 that
+ * can be on the screen, or as many as the level has (unpanned, at its right edge, the 41st
+ * isn't there, and isn't shown). */
+static int words_shown(int camx)
+{
+    return MIN(FRAME_SHOWN, sheet_words - (camx >> 3));
+}
+
 void sheet_draw(int camx, int camy)
 {
-    int y;
-    const unsigned char *src;
+    int y, n;
+    const Planes *src;
 
     if (!sheet_covers(camx, camy)) {
         draw_static(camx, camy);        /* no sheet, or shaken off its edge */
         return;
     }
-    src = sheet + (size_t)camy * sheet_w + camx;
-    for (y = 0; y < SCREEN_H; y++, src += sheet_w)
-        memcpy(gfx_fb + y * SCREEN_W, src, SCREEN_W);
+    n = words_shown(camx);
+    src = SHEET_AT(camx >> 3, camy);
+    for (y = 0; y < SCREEN_H; y++, src += sheet_words)
+        memcpy(gfx_frame + y * FRAME_WORDS, src, n * sizeof *src);
 }
 
-void sheet_draw_cells(int camx, int camy, const unsigned char *cells)
-{
-    int cy, c0, c1, y, w;
-    const unsigned char *src;
-    unsigned char *dst;
+#if defined(__WATCOMC__) && defined(__386__)
+/* planar.asm: the marked words put back, by groups of 8 (as below). It changes the job. */
+typedef struct {
+    Planes *frame;                          /* the first line */
+    const Planes *sheet;                    /* the sheet's word for its word 0 */
+    const LineMarks *marks;                 /* its marks */
+    int lines, stride, shown;               /* how many; the sheet's line in bytes; words */
+} Restore;
+void restore_marked(Restore *job);
+#pragma aux restore_marked "*" parm [ebx] modify [eax ebx ecx edx esi edi]
+#endif
 
-    for (cy = 0; cy < CELLS_Y; cy++)
-        for (c0 = 0; c0 < CELLS_X; c0 = c1) {
-            if (!cells[cy * CELLS_X + c0]) {
-                c1 = c0 + 1;
-                continue;
+void sheet_draw_marked(int camx, int camy, const LineMarks *marks)
+{
+#if defined(__WATCOMC__) && defined(__386__)
+    Restore job;
+
+    job.frame = gfx_frame;
+    job.sheet = SHEET_AT(camx >> 3, camy);
+    job.marks = marks;
+    job.lines = SCREEN_H;
+    job.stride = sheet_words * (int)sizeof(Planes);
+    job.shown = words_shown(camx);
+    restore_marked(&job);
+#else
+    int y, k, i, half, shown = words_shown(camx);
+    unsigned bits;
+    const Planes *src = SHEET_AT(camx >> 3, camy);
+    Planes *dst = gfx_frame;
+
+    /* By groups of 8 words, any of them marked: words not marked are the sheet's already,
+     * so copying them too does no harm, and copying 8 costs less than finding which. */
+    for (y = 0; y < SCREEN_H; y++, src += sheet_words, dst += FRAME_WORDS)
+        for (half = 0; half < 2; half++)
+            for (bits = marks[y][half], k = half * 32; bits != 0; bits >>= 8, k += 8) {
+                if ((bits & 0xFF) == 0)
+                    continue;
+                for (i = k; i < MIN(k + 8, shown); i++)
+                    dst[i] = src[i];
             }
-            for (c1 = c0 + 1; c1 < CELLS_X && cells[cy * CELLS_X + c1]; c1++)
-                ;
-            w = (c1 - c0) * CELL;               /* a run of cells along the row: a copy a line */
-            src = sheet + (size_t)(camy + cy * CELL) * sheet_w + camx + c0 * CELL;
-            dst = gfx_fb + cy * CELL * SCREEN_W + c0 * CELL;
-            for (y = 0; y < CELL; y++, src += sheet_w, dst += SCREEN_W)
-                memcpy(dst, src, w);
-        }
+#endif
 }
 
-int sheet_check_cells(int camx, int camy, const unsigned char *drawn)
+int sheet_check_marked(int camx, int camy, const LineMarks *drawn)
 {
-    int cy, cx, y, bad = 0;
-    const unsigned char *src, *dst;
+    int y, w, bad = 0, pan = camx & 7, last = (pan + SCREEN_W - 1) >> 3;
+    const Planes *src, *dst;
+    Planes shows;
 
     if (!sheet_covers(camx, camy))
         return 0;
-    for (cy = 0; cy < CELLS_Y; cy++)
-        for (cx = 0; cx < CELLS_X; cx++) {
-            if (drawn[cy * CELLS_X + cx])
-                continue;
-            src = sheet + (size_t)(camy + cy * CELL) * sheet_w + camx + cx * CELL;
-            dst = gfx_fb + cy * CELL * SCREEN_W + cx * CELL;
-            for (y = 0; y < CELL; y++, src += sheet_w, dst += SCREEN_W)
-                if (memcmp(src, dst, CELL) != 0) {
-                    bad++;
-                    break;
-                }
+    /* Only what the screen shows: words 0 to last, less the pixels the panning hides at
+     * either end (a word drawn into only there isn't marked, and needn't be). */
+    src = SHEET_AT(camx >> 3, camy);
+    dst = gfx_frame;
+    for (y = 0; y < SCREEN_H; y++, src += sheet_words, dst += FRAME_WORDS)
+        for (w = 0; w <= last; w++) {
+            shows = ~(Planes)0;
+            if (w == 0)
+                shows &= (0xFFu >> pan) * 0x01010101u;
+            if (w == last)
+                shows &= ((0xFF00u >> (((pan + SCREEN_W - 1) & 7) + 1)) & 0xFF) * 0x01010101u;
+            if (!(drawn[y][w >> 5] & (1u << (w & 31))) && ((src[w] ^ dst[w]) & shows) != 0) {
+                bad++;
+                break;
+            }
         }
     return bad;
 }
 
 void sheet_restore(int x0, int y0, int x1, int y1, int camx, int camy)
 {
-    int tx, ty, sx, sy, y, x, w;
-    const unsigned char *src;
+    int tx, ty, sx, sy, y, col;
 
     if (sheet == 0)
         return;
@@ -245,12 +285,12 @@ void sheet_restore(int x0, int y0, int x1, int y1, int camx, int camy)
             sy = ty * TILE - camy;
             if (sx <= -TILE || sy <= -TILE || sx >= SCREEN_W || sy >= SCREEN_H)
                 continue;
-            x = MAX(sx, 0);
-            w = MIN(sx + TILE, SCREEN_W) - x;
-            screen_mark(x, MAX(sy, 0), w, MIN(sy + TILE, SCREEN_H) - MAX(sy, 0));
-            for (y = MAX(sy, 0); y < MIN(sy + TILE, SCREEN_H); y++) {
-                src = sheet + (size_t)(y + camy) * sheet_w + (x + camx);
-                memcpy(gfx_fb + y * SCREEN_W + x, src, w);
-            }
+            /* A tile is one word of the frame (which is fixed to the world): the word's
+             * pixels off the screen's edge aren't shown, so it goes in whole. */
+            col = tx - (camx >> 3);
+            screen_mark(MAX(sx, 0), MAX(sy, 0), MIN(sx + TILE, SCREEN_W) - MAX(sx, 0),
+                        MIN(sy + TILE, SCREEN_H) - MAX(sy, 0));
+            for (y = MAX(sy, 0); y < MIN(sy + TILE, SCREEN_H); y++)
+                gfx_frame[y * FRAME_WORDS + col] = *SHEET_AT(tx, y + camy);
         }
 }

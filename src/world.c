@@ -87,6 +87,8 @@ static Cell original[MAX_MAP_H][MAX_MAP_W];         /* the level as loaded */
 /* Each material at each damage stage with each combination of outlined sides (EDGE_ bits),
  * made once: a tile is then one copy. 9 x 3 x 16 x 64 bytes, 27 KB. */
 static unsigned char tile_gfx[M_COUNT][3][16][64];
+/* The same, packed into plane words (gfx.h) once: a tile is drawn as 8 words. */
+static Planes tile_planes[M_COUNT][3][16][8];
 
 /* The part of the map where something is burning or there is gas, in tiles; empty when
  * x1 < x0. world_update only looks in here, so a quiet level costs nothing. */
@@ -257,6 +259,7 @@ static void set_edges_around(int tx, int ty)
 /* Whether material m bears load: solid or a frame, and not a pane of glass. A table, made
  * by world_reset: the searches for support ask it of every tile they pass. */
 static unsigned char bears[M_COUNT];
+static unsigned char span_of[M_COUNT];  /* each material's span: find_reach asks it often */
 unsigned char world_solid_mat[M_COUNT];
 #define BEARS(m) (bears[m])
 
@@ -299,24 +302,20 @@ static void find_seeds(void)
 }
 
 /* How far tile (x, y) may reach: its span, or its reach as built if that was longer; and
- * DETOUR tiles further outside the weak zone. unlimited: as far as it likes anywhere (to find the
- * level's reach as built). */
-static int allowed(int x, int y, int unlimited)
-{
-    if (unlimited)
-        return NO_REACH - 1;
-    if (!weak[y][x])                            /* away from any break: the load goes round */
-        return MAX(materials[world[y][x].mat].span, built[y][x]) + DETOUR;
-    return MAX(materials[world[y][x].mat].span, built[y][x]);
-}
+ * DETOUR tiles further outside the weak zone (away from any break, the load goes round).
+ * unlimited: as far as it likes anywhere (to find the level's reach as built). A macro:
+ * find_reach asks it of every tile it reaches. */
+#define ALLOWED(x, y, unlimited) \
+    ((unlimited) ? NO_REACH - 1 \
+     : MAX(span_of[world[y][x].mat], built[y][x]) + (weak[y][x] ? 0 : DETOUR))
 
 /* Works out every solid tile's reach, level by level: first everything at reach 0 (the
  * bedrock and anchors, and whatever rests on them), then 1, and so on. A step up costs
  * nothing, so it joins the level it's on; a step sideways or down goes into the next. */
 static void find_reach(int unlimited)
 {
-    static const int dx[4] = {0, 1, -1, 0}, dy[4] = {-1, 0, 0, 1};    /* up first: free */
-    int x, y, i, d, nx, ny, nd, n = 0, n_next, head;
+    int x, y, i, d, nd, n = 0, n_next, head;
+    unsigned char *r, *nr;
 
     memset(reach, NO_REACH, sizeof reach);
     reached_count = 0;
@@ -331,41 +330,53 @@ static void find_reach(int unlimited)
             n++;
         }
     }
+    /* Distances by layers: d, then d + 1. A step up onto a tile is free (it rests on the
+     * one below), so it joins this layer; a step sideways or down costs 1, and is only
+     * taken if the tile can reach that far (allowed). The four neighbours are written out,
+     * up first, and the arrays (world, reach, weak, built: all MAX_MAP_W wide) reached
+     * from the same index: this is the dearest search in the game, run after every break. */
+#define VISIT(nx, ny, nd) do { \
+        nr = &reach[ny][nx]; \
+        if (BEARS(world[ny][nx].mat) && (nd) < *nr) { \
+            if ((nd) != d && (nd) > ALLOWED(nx, ny, unlimited))   /* not a free step up */ \
+                break; \
+            if (*nr == NO_REACH) \
+                reached_count++; \
+            *nr = (unsigned char)(nd); \
+            if ((nd) == d) { \
+                queue_x[n] = (short)(nx); \
+                queue_y[n] = (short)(ny); \
+                n++; \
+            } else { \
+                next_x[n_next] = (short)(nx); \
+                next_y[n_next] = (short)(ny); \
+                n_next++; \
+            } \
+        } \
+    } while (0)
     for (d = 0; n > 0 && d < NO_REACH - 1; d++) {
         n_next = 0;
         for (head = 0; head < n; head++) {      /* n grows as free steps up are added */
             x = queue_x[head];
             y = queue_y[head];
-            if (reach[y][x] != d)
+            r = &reach[y][x];
+            if (*r != d)
                 continue;                       /* reached more cheaply since */
-            for (i = 0; i < 4; i++) {
-                nx = x + dx[i];
-                ny = y + dy[i];
-                if (nx < 0 || ny < 0 || nx >= world_w || ny >= world_h)
-                    continue;
-                if (!BEARS(world[ny][nx].mat))
-                    continue;
-                nd = i == 0 ? d : d + 1;        /* resting on top is free, and needs no span */
-                if (nd >= reach[ny][nx] || (i != 0 && nd > allowed(nx, ny, unlimited)))
-                    continue;
-                if (reach[ny][nx] == NO_REACH)
-                    reached_count++;
-                reach[ny][nx] = (unsigned char)nd;
-                if (nd == d) {
-                    queue_x[n] = (short)nx;
-                    queue_y[n] = (short)ny;
-                    n++;
-                } else {
-                    next_x[n_next] = (short)nx;
-                    next_y[n_next] = (short)ny;
-                    n_next++;
-                }
-            }
+            nd = d + 1;
+            if (y > 0)
+                VISIT(x, y - 1, d);             /* resting on top is free, and needs no span */
+            if (x + 1 < world_w)
+                VISIT(x + 1, y, nd);
+            if (x > 0)
+                VISIT(x - 1, y, nd);
+            if (y + 1 < world_h)
+                VISIT(x, y + 1, nd);
         }
         memcpy(queue_x, next_x, n_next * sizeof next_x[0]);
         memcpy(queue_y, next_y, n_next * sizeof next_y[0]);
         n = n_next;
     }
+#undef VISIT
 }
 
 /* At load: whatever isn't joined to bedrock becomes an anchor, and stays up; then every
@@ -600,8 +611,11 @@ static void let_fall(int tx, int ty)
     if (!c->creaking || !BEARS(m))
         return;                                 /* already broken some other way */
     remove_tile(tx, ty);
-    g = gib_spawn(FIX(tx * TILE + 4), FIX(ty * TILE + 4), rnd_pm(48), 0, 0, rnd_pm(24),
-                  0, 8, materials[m].detail, 5 * TICK_HZ, 0);
+    {
+        int rvx = rnd_pm(48), rspin = rnd_pm(24);
+        g = gib_spawn(FIX(tx * TILE + 4), FIX(ty * TILE + 4), rvx, 0, 0, rspin, 0, 8,
+                      materials[m].detail, 5 * TICK_HZ, 0);
+    }
     if (g != 0)
         g->block = m;
 }
@@ -613,13 +627,17 @@ void world_shatter(int x, int y, int m, int vx)
 
     sound_play(SND_COLLAPSE, UNFIX(x), UNFIX(y));
 
-    for (q = 0; q < 4; q++)
-        particle_spawn(P_CHUNK, x + FIX((q & 1) * 4 - 2), y + FIX((q >> 1) * 4 - 2),
-                       vx / 3 + rnd_pm(320), -128 - rnd(384), 2 * TICK_HZ + rnd(TICK_HZ),
-                       (q & 1) ? mat->colour : mat->detail);
-    for (q = 0; q < 2; q++)
-        particle_spawn(P_SMOKE, x + FIX(rnd_pm(4)), y + FIX(rnd_pm(4)), rnd_pm(64), -rnd(64),
-                       30 + rnd(30), 0);
+    for (q = 0; q < 4; q++) {
+        int rvx = vx / 3 + rnd_pm(320), rvy = -128 - rnd(384),
+            rlife = 2 * TICK_HZ + rnd(TICK_HZ);
+        particle_spawn(P_CHUNK, x + FIX((q & 1) * 4 - 2), y + FIX((q >> 1) * 4 - 2), rvx, rvy,
+                       rlife, (q & 1) ? mat->colour : mat->detail);
+    }
+    for (q = 0; q < 2; q++) {
+        int rx = x + FIX(rnd_pm(4)), ry = y + FIX(rnd_pm(4)), rvx = rnd_pm(64), rvy = -rnd(64),
+            rlife = 30 + rnd(30);
+        particle_spawn(P_SMOKE, rx, ry, rvx, rvy, rlife, 0);
+    }
     if (mat->flags & MF_GAS)
         world_add_gas(tx, ty, 255);
 }
@@ -823,6 +841,14 @@ int world_load(const char *path)
         original[y][0].mat = original[y][world_w - 1].mat = M_BEDROCK;
     }
     make_tile_gfx();
+    {
+        int m, stage, e;
+
+        for (m = 0; m < M_COUNT; m++)
+            for (stage = 0; stage < 3; stage++)
+                for (e = 0; e < 16; e++)
+                    gfx_pack_tile(tile_gfx[m][stage][e], tile_planes[m][stage][e]);
+    }
     world_reset();
     return 1;
 }
@@ -832,6 +858,7 @@ void world_reset(void)
     int x, y;
 
     for (x = 0; x < M_COUNT; x++) {
+        span_of[x] = materials[x].span;
         bears[x] = (unsigned char)((materials[x].flags & (MF_SOLID | MF_FRAME))
                                    && !(materials[x].flags & MF_PANE));
         world_solid_mat[x] = (unsigned char)((materials[x].flags & MF_SOLID) != 0);
@@ -940,8 +967,11 @@ static void debris(int tx, int ty, int count, int dvx, int dvy)
     for (i = 0; i < count; i++) {
         x = FIX(tx * TILE + rnd(TILE));
         y = FIX(ty * TILE + rnd(TILE));
-        particle_spawn(P_DEBRIS, x, y, dvx / 6 + rnd_pm(320), dvy / 6 - rnd(400),
-                       120 + rnd(100), rnd(3) ? m->colour : m->detail);
+        {
+            int rvx = dvx / 6 + rnd_pm(320), rvy = dvy / 6 - rnd(400), rlife = 120 + rnd(100),
+                rcolour = rnd(3) ? m->colour : m->detail;
+            particle_spawn(P_DEBRIS, x, y, rvx, rvy, rlife, rcolour);
+        }
     }
 }
 
@@ -996,11 +1026,18 @@ static void break_door(int n, const int *xs, const int *ys, int ivx, int ivy)
         for (q = 0; q < 4; q++) {
             x = FIX(xs[i] * TILE + (q & 1) * 4 + 2);
             y = FIX(ys[i] * TILE + (q >> 1) * 4 + 2);
-            particle_spawn(P_CHUNK, x, y, ivx / 5 + rnd_pm(320), ivy / 5 - 128 - rnd(512),
-                           3 * TICK_HZ + rnd(TICK_HZ), (i + q) & 1 ? m->colour : C_WHITE);
+            {
+                int rvx = ivx / 5 + rnd_pm(320), rvy = ivy / 5 - 128 - rnd(512),
+                    rlife = 3 * TICK_HZ + rnd(TICK_HZ);
+                particle_spawn(P_CHUNK, x, y, rvx, rvy, rlife,
+                               (i + q) & 1 ? m->colour : C_WHITE);
+            }
         }
-        particle_spawn(P_SMOKE, FIX(xs[i] * TILE + rnd(TILE)), FIX(ys[i] * TILE + rnd(TILE)),
-                       rnd_pm(64), -rnd(64), 30 + rnd(30), 0);
+        {
+            int rx = FIX(xs[i] * TILE + rnd(TILE)), ry = FIX(ys[i] * TILE + rnd(TILE)),
+                rvx = rnd_pm(64), rvy = -rnd(64), rlife = 30 + rnd(30);
+            particle_spawn(P_SMOKE, rx, ry, rvx, rvy, rlife, 0);
+        }
         remove_tile(xs[i], ys[i]);
     }
 }
@@ -1014,13 +1051,17 @@ static void shatter_pane(int n, const int *xs, const int *ys, int dvx, int dvy)
     sound_play(SND_GLASS, xs[0] * TILE + 4, ys[0] * TILE + 4);
 
     for (i = 0; i < n; i++) {
-        for (k = 0; k < 7; k++)
-            particle_spawn(P_SPARK, FIX(xs[i] * TILE + rnd(TILE)), FIX(ys[i] * TILE + rnd(TILE)),
-                           dvx / 3 + rnd_pm(320), dvy / 3 - rnd(200), 25 + rnd(30),
-                           rnd(2) ? C_WHITE : C_LCYAN);
-        for (k = 0; k < 2; k++)
-            particle_spawn(P_DEBRIS, FIX(xs[i] * TILE + rnd(TILE)), FIX(ys[i] * TILE + rnd(TILE)),
-                           dvx / 6 + rnd_pm(256), -rnd(256), 90 + rnd(60), C_LCYAN);
+        for (k = 0; k < 7; k++) {
+            int rx = FIX(xs[i] * TILE + rnd(TILE)), ry = FIX(ys[i] * TILE + rnd(TILE)),
+                rvx = dvx / 3 + rnd_pm(320), rvy = dvy / 3 - rnd(200), rlife = 25 + rnd(30),
+                rcolour = rnd(2) ? C_WHITE : C_LCYAN;
+            particle_spawn(P_SPARK, rx, ry, rvx, rvy, rlife, rcolour);
+        }
+        for (k = 0; k < 2; k++) {
+            int rx = FIX(xs[i] * TILE + rnd(TILE)), ry = FIX(ys[i] * TILE + rnd(TILE)),
+                rvx = dvx / 6 + rnd_pm(256), rvy = -rnd(256), rlife = 90 + rnd(60);
+            particle_spawn(P_DEBRIS, rx, ry, rvx, rvy, rlife, C_LCYAN);
+        }
         remove_tile(xs[i], ys[i]);
     }
 }
@@ -1035,9 +1076,11 @@ static void destroy_tile(int tx, int ty, int dvx, int dvy)
     if (BEARS(m))
         weaken(tx, ty);                         /* broken, not fallen: it weakens round it */
     debris(tx, ty, 6, dvx, dvy);
-    for (i = 0; i < 2; i++)
-        particle_spawn(P_SMOKE, FIX(tx * TILE + rnd(TILE)), FIX(ty * TILE + rnd(TILE)),
-                       rnd_pm(64), -rnd(64), 30 + rnd(30), 0);
+    for (i = 0; i < 2; i++) {
+        int rx = FIX(tx * TILE + rnd(TILE)), ry = FIX(ty * TILE + rnd(TILE)), rvx = rnd_pm(64),
+            rvy = -rnd(64), rlife = 30 + rnd(30);
+        particle_spawn(P_SMOKE, rx, ry, rvx, rvy, rlife, 0);
+    }
     remove_tile(tx, ty);
     c->fire = burning ? 12 : 0;                 /* a burning tile leaves flames behind */
     if (burning)
@@ -1174,8 +1217,10 @@ static const int nbr_x[4] = {0, -1, 1, 0}, nbr_y[4] = {-1, 0, 0, 1};   /* up fir
 
 static void fire_particle(int tx, int ty)
 {
-    particle_spawn(P_FIRE, FIX(tx * TILE + rnd(TILE)), FIX(ty * TILE + rnd(TILE)),
-                   rnd_pm(48), -64 - rnd(192), 12 + rnd(16), 0);
+    int rx = FIX(tx * TILE + rnd(TILE)), ry = FIX(ty * TILE + rnd(TILE)), rvx = rnd_pm(48),
+        rvy = -64 - rnd(192), rlife = 12 + rnd(16);
+
+    particle_spawn(P_FIRE, rx, ry, rvx, rvy, rlife, 0);
 }
 
 /* A solid tile that's burning: it chars away and lights its neighbours. */
@@ -1190,9 +1235,11 @@ static void burn_solid(int tx, int ty, Cell *c)
     }
     fire_particle(tx, ty);
     fire_particle(tx, ty);
-    if (rnd(3) == 0)
-        particle_spawn(P_SMOKE, FIX(tx * TILE + rnd(TILE)), FIX(ty * TILE),
-                       rnd_pm(32), -rnd(96), 40 + rnd(40), 0);
+    if (rnd(3) == 0) {
+        int rx = FIX(tx * TILE + rnd(TILE)), rvx = rnd_pm(32), rvy = -rnd(96),
+            rlife = 40 + rnd(40);
+        particle_spawn(P_SMOKE, rx, FIX(ty * TILE), rvx, rvy, rlife, 0);
+    }
     if (rnd(3) == 0) {
         if (c->hp <= 1) {
             destroy_tile(tx, ty, 0, 0);
@@ -1253,8 +1300,21 @@ static int burn_air(int tx, int ty, Cell *c, int blasts_left)
 /* Gas spreads into the air around it, a little faster upwards, and slowly thins away. */
 static void drift_gas(int tx, int ty, Cell *c)
 {
+    /* d / 3 (up) and d / 5 (sideways or down) for each difference d of two cells' gas (a
+     * byte): tables, as a divide by a number not known until it runs is a 386's slowest
+     * instruction (43 clocks), and this is every gas cell's every neighbour. */
+    static unsigned char share[2][256];
+    static int made;
     int i, k, nx, ny, t, start = rnd(4);
     Cell *n;
+
+    if (!made) {
+        for (i = 0; i < 256; i++) {
+            share[0][i] = (unsigned char)(i / 3);
+            share[1][i] = (unsigned char)(i / 5);
+        }
+        made = 1;
+    }
 
     for (k = 0; k < 4; k++) {
         i = (start + k) & 3;
@@ -1264,7 +1324,7 @@ static void drift_gas(int tx, int ty, Cell *c)
             continue;
         n = &world[ny][nx];
         if (n->gas < c->gas) {
-            t = (c->gas - n->gas) / (i == 0 ? 3 : 5);
+            t = share[i != 0][c->gas - n->gas];
             n->gas = (unsigned char)(n->gas + t);
             c->gas = (unsigned char)(c->gas - t);
             if (t > 0)
@@ -1289,8 +1349,11 @@ static void update_collapse(void)
     while (i < falling_count) {
         if (--falling[i].ticks > 0) {
             if (rnd(12) == 0)                   /* dust trickles from it */
-                particle_spawn(P_DEBRIS, FIX(falling[i].tx * TILE + rnd(TILE)),
-                               FIX(falling[i].ty * TILE + TILE), rnd_pm(32), 0, 40, C_LBLUE);
+                {
+                    int rx = FIX(falling[i].tx * TILE + rnd(TILE)), rvx = rnd_pm(32);
+                    particle_spawn(P_DEBRIS, rx, FIX(falling[i].ty * TILE + TILE), rvx, 0, 40,
+                                   C_LBLUE);
+                }
             i++;
             continue;
         }
@@ -1352,18 +1415,14 @@ static void draw_paper(int camx, int camy)
 {
     int x, y, nx0 = gfx_need_x0, nx1 = gfx_need_x1, ny0 = gfx_need_y0, ny1 = gfx_need_y1;
     int dot_x = first_from(nx0, 8 - (camx & 7), 8), line_x = first_from(nx0, 40 - camx % 40, 40);
-    unsigned char *p;
 
-    for (y = ny0; y < ny1; y++)
-        memset(gfx_fb + y * SCREEN_W + nx0, C_BLUE, nx1 - nx0);
-    for (y = first_from(ny0, 8 - (camy & 7), 8); y < ny1; y += 8) {
-        p = gfx_fb + y * SCREEN_W;
+    gfx_rect(nx0, ny0, nx1 - nx0, ny1 - ny0, C_BLUE);
+    for (y = first_from(ny0, 8 - (camy & 7), 8); y < ny1; y += 8)
         for (x = dot_x; x < nx1; x += 8)
-            p[x] = C_LBLUE;
-    }
+            gfx_pixel(x, y, C_LBLUE);
     for (x = line_x; x < nx1; x += 40)
         for (y = first_from(ny0, camy & 1, 2); y < ny1; y += 2)
-            gfx_fb[y * SCREEN_W + x] = C_LBLUE;
+            gfx_pixel(x, y, C_LBLUE);
 }
 
 /* The tiles the camera at (camx, camy) sees that are needed (gfx.h), with a tile round
@@ -1384,37 +1443,59 @@ static const unsigned char bayer[4][4] = {
 };
 
 /* Gas: dots, plus contour lines where it crosses 24 and 96, as on a weather map. */
+/* Gas: dots, plus contour lines where it crosses 24 and 96, as on a weather map. All of it
+ * one colour, so made as one 8x8 pattern (gfx_ink_tile): the dots by the dither's phase. */
+static unsigned char gas_dots[9][4][4][8];  /* [level][y phase][x phase]: the pattern */
+
+static void make_gas_dots(void)
+{
+    int level, py, px, i, j;
+
+    for (level = 1; level <= 8; level++)
+        for (py = 0; py < 4; py++)
+            for (px = 0; px < 4; px++)
+                for (j = 0; j < 8; j += 2)
+                    for (i = 0; i < 8; i += 2)
+                        if (bayer[(py + j) & 3][(px + i) & 3] < level)
+                            gas_dots[level][py][px][j] |= (unsigned char)(0x80 >> i);
+}
+
 static void draw_gas(int tx, int ty, int sx, int sy, int gas, int frame)
 {
     static const int levels[2] = {24, 96};
-    int i, j, k, th, level = MIN(gas / 12 + 1, 8), shift = frame >> 3;
+    static int made;
+    unsigned char rows[8];
+    int i, k, th, level = MIN(gas / 12 + 1, 8);
 
-    for (j = 0; j < 8; j += 2)
-        for (i = 0; i < 8; i += 2)
-            if (bayer[(sy + j + shift) & 3][(sx + i) & 3] < level)
-                gfx_pixel(sx + i, sy + j, C_LGREEN);
+    if (!made) {
+        make_gas_dots();
+        made = 1;
+    }
+    memcpy(rows, gas_dots[level][(sy + (frame >> 3)) & 3][sx & 3], 8);
     for (k = 0; k < 2; k++) {
         th = levels[k];
         if (gas < th)
             continue;
         if (world[ty - 1][tx].gas < th && !world_solid(tx, ty - 1))
-            for (i = 0; i < 8; i += 2) gfx_pixel(sx + i, sy, C_LGREEN);
+            rows[0] |= 0xAA;                    /* every other pixel along the top */
         if (world[ty + 1][tx].gas < th && !world_solid(tx, ty + 1))
-            for (i = 0; i < 8; i += 2) gfx_pixel(sx + i, sy + 7, C_LGREEN);
+            rows[7] |= 0xAA;
         if (world[ty][tx - 1].gas < th && !world_solid(tx - 1, ty))
-            for (i = 0; i < 8; i += 2) gfx_pixel(sx, sy + i, C_LGREEN);
+            for (i = 0; i < 8; i += 2) rows[i] |= 0x80;     /* down the left */
         if (world[ty][tx + 1].gas < th && !world_solid(tx + 1, ty))
-            for (i = 0; i < 8; i += 2) gfx_pixel(sx + 7, sy + i, C_LGREEN);
+            for (i = 0; i < 8; i += 2) rows[i] |= 0x01;
     }
+    gfx_ink_tile(sx, sy, rows, C_LGREEN);
 }
 
-/* A burning tile: glowing in places, with tongues of flame licking up from it. */
 static void draw_flames(int sx, int sy)
 {
     int k, x, h;
 
-    for (k = 0; k < 6; k++)
-        gfx_pixel(sx + vrnd(8), sy + vrnd(8), vrnd(2) ? C_YELLOW : C_LRED);
+    for (k = 0; k < 6; k++) {
+        int rx = sx + vrnd(8), ry = sy + vrnd(8), rc = vrnd(2) ? C_YELLOW : C_LRED;
+        gfx_pixel(rx, ry, rc);
+    }
     for (k = 0; k < 3; k++) {
         x = sx + vrnd(8);
         h = 2 + vrnd(6);
@@ -1426,21 +1507,17 @@ static void draw_flames(int sx, int sy)
 /* A creaking tile: shaking, outlined in red dashes. */
 static void draw_creak(int sx, int sy)
 {
-    int i;
+    /* Every other pixel along the top and the right, and between them along the bottom and
+     * the left, as a pattern (gfx_ink_tile). */
+    static const unsigned char dashes[8] = {0xAB, 0x80, 0x01, 0x80, 0x01, 0x80, 0x01, 0xD5};
 
-    for (i = 0; i < 8; i += 2) {
-        gfx_pixel(sx + i, sy, C_LRED);
-        gfx_pixel(sx + i + 1, sy + 7, C_LRED);
-        gfx_pixel(sx, sy + i + 1, C_LRED);
-        gfx_pixel(sx + 7, sy + i, C_LRED);
-    }
+    gfx_ink_tile(sx, sy, dashes, C_LRED);
 }
 
 void world_draw_paper(int camx, int camy)
 {
     int tx, ty, tx0 = camx >> 3, ty0 = camy >> 3, sx, sy, tx_a, tx_b, ty_a, ty_b;
     int ox = -(camx & 7), oy = -(camy & 7);
-    unsigned char *p;
 
     draw_paper(camx, camy);
     if (!any_inside)
@@ -1463,14 +1540,9 @@ void world_draw_paper(int camx, int camy)
                 gfx_pixel(sx + 5, sy + 5, C_LBLUE);
                 continue;
             }
-            if (sx >= 0 && sy >= 0 && sx + 4 < SCREEN_W && sy + 4 < SCREEN_H) {
-                p = gfx_fb + sy * SCREEN_W + sx;
-                p[4] = p[4 * SCREEN_W] = p[4 * SCREEN_W + 4] = C_LBLUE;
-            } else {
-                gfx_pixel(sx + 4, sy, C_LBLUE);
-                gfx_pixel(sx, sy + 4, C_LBLUE);
-                gfx_pixel(sx + 4, sy + 4, C_LBLUE);
-            }
+            gfx_pixel(sx + 4, sy, C_LBLUE);
+            gfx_pixel(sx, sy + 4, C_LBLUE);
+            gfx_pixel(sx + 4, sy + 4, C_LBLUE);
         }
     }
 }
@@ -1534,7 +1606,7 @@ void world_draw_tiles(int camx, int camy)
             if (c->mat == M_FRAME)                  /* a pillar, over what's behind */
                 draw_frame(sx, sy, 0);
             else if (c->mat != M_EMPTY)
-                gfx_tile(sx, sy, tile_gfx[c->mat][stage_of(c)][c->edges]);
+                gfx_tile_packed(sx, sy, tile_planes[c->mat][stage_of(c)][c->edges]);
         }
     }
 }
@@ -1588,7 +1660,7 @@ void world_draw_overlay(int camx, int camy, int frame)
             if (c->mat != M_EMPTY) {
                 if (c->creaking) {                  /* shaking, outlined in red */
                     sx += vrnd_pm(1);
-                    gfx_tile(sx, sy, tile_gfx[c->mat][stage_of(c)][c->edges]);
+                    gfx_tile_packed(sx, sy, tile_planes[c->mat][stage_of(c)][c->edges]);
                     draw_creak(sx, sy);
                     if (!world_view.creaking) {
                         world_view.creaking = 1;

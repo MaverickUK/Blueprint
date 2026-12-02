@@ -35,6 +35,13 @@ static int mouse_x = SCREEN_W / 2, mouse_y = SCREEN_H / 2;
 static int fps_frames, fps_shown, speed_shown = 100;
 static unsigned long fps_from, fps_game_from;
 static int title_on;                /* show the title block as the level starts */
+/* The title block's picture, kept (draw_title_block): 0 in level when nothing is. */
+static struct {
+    const LevelInfo *level;
+    int x, y, pan;
+    Planes img[GFX_SAVE_WORDS(140, 45)];    /* TB_W, TB_H: checked at draw_title_block */
+} title_cache;
+
 static int next_wanted;             /* Enter on the approved sheet */
 static int was_firing = 1;          /* a click on the sheet is the button going down */
 
@@ -107,6 +114,7 @@ void game_restart(void)
     centre_camera();
     game_ticks = 0;
     title_on = 1;
+    title_cache.level = 0;                      /* a new level: a new title */
 }
 
 void game_show_title(int on)
@@ -262,6 +270,7 @@ static void draw_crosshair(int x, int y)
 #define TB_W   140                  /* the block's size */
 #define TB_H   45
 #define TB_MID (TB_W / 2)           /* where its two columns meet */
+STATIC_CHECK(title_cache_size, TB_W == 140 && TB_H == 45);
 
 /* A cell's label (light blue) and value (white), from its top left corner. */
 static void tb_field(int x, int y, const char *label, const char *value)
@@ -305,6 +314,13 @@ static void draw_title_block(void)
         return;
     if (t > TITLE_TICKS)
         y += (t - TITLE_TICKS) * 2;                 /* sliding away */
+    /* Kept: it's the same picture till it slides, and its title, in big letters, is a
+     * hundred and more little squares. Only on the screen whole (it is till it slides off). */
+    if (title_cache.level == li && title_cache.x == x && title_cache.y == y
+            && title_cache.pan == gfx_pan) {
+        gfx_load(x, y, TB_W, TB_H, title_cache.img);
+        return;
+    }
     r2 = y + 14;
     r3 = r2 + 9;
     r4 = r3 + 13;
@@ -324,6 +340,14 @@ static void draw_title_block(void)
     tb_ruler(x + TB_MID + 5, r3 + 3);
     tb_field(x, r4, "DATE", li->date);
     tb_field(x + TB_MID, r4, "REV", li->rev);
+    if (y >= 0 && y + TB_H <= SCREEN_H) {
+        gfx_save(x, y, TB_W, TB_H, title_cache.img);
+        title_cache.level = li;
+        title_cache.x = x;
+        title_cache.y = y;
+        title_cache.pan = gfx_pan;
+    } else
+        title_cache.level = 0;
 }
 
 /* The HUD's bar is the same from one frame to the next nearly always, and drawing it (text
@@ -338,7 +362,9 @@ typedef struct {
 static struct {
     int valid;
     HudShows shows;
-    unsigned char img[HUD_H][SCREEN_W];
+    int pan;                                /* the panning it was drawn with: its picture */
+    unsigned serial;                        /* a new number for each new picture (screen.h) */
+    Planes img[GFX_SAVE_WORDS(SCREEN_W, HUD_H)];
 } hud_cache;
 
 /* The bar along the top: health, the weapons, the jetpack's fuel, the shield. */
@@ -407,14 +433,16 @@ static void draw_hud(void)
     shows.weapon = player->weapon;
     for (i = 0; i < WEAPON_COUNT; i++)
         shows.ammo[i] = player_ammo[i];
-    if (hud_cache.valid && memcmp(&shows, &hud_cache.shows, sizeof shows) == 0) {
-        for (i = 0; i < HUD_H; i++)
-            memcpy(gfx_fb + i * SCREEN_W, hud_cache.img[i], SCREEN_W);
-        screen_mark(0, 0, SCREEN_W, HUD_H);     /* drawn without gfx: so marked by hand */
+    if (hud_cache.valid && hud_cache.pan == gfx_pan
+            && memcmp(&shows, &hud_cache.shows, sizeof shows) == 0) {
+        if (!screen_band(HUD_H, hud_cache.serial))  /* this buffer has it already: or */
+            gfx_load(0, 0, SCREEN_W, HUD_H, hud_cache.img);
     } else {
+        hud_cache.serial++;
+        screen_band(HUD_H, hud_cache.serial);
         draw_hud_bar();
-        for (i = 0; i < HUD_H; i++)
-            memcpy(hud_cache.img[i], gfx_fb + i * SCREEN_W, SCREEN_W);
+        gfx_save(0, 0, SCREEN_W, HUD_H, hud_cache.img);
+        hud_cache.pan = gfx_pan;
         hud_cache.shows = shows;
         hud_cache.valid = 1;
     }
@@ -474,6 +502,7 @@ void game_render(void)
     }
     gfx_camx = cx;
     gfx_camy = cy;
+    gfx_pan = cx & 7;                           /* for sheet_refresh's changes: screen_begin's */
     gfx_view_top = settings.letterbox ? LETTERBOX_BAND : 9;     /* below the HUD */
     gfx_view_bottom = settings.letterbox ? SCREEN_H - LETTERBOX_BAND : SCREEN_H;
     /* The frame begins as the one its buffer last held, with what was drawn over the sheet
@@ -481,7 +510,7 @@ void game_render(void)
      * (screen.h). When the camera has moved, everything has: the sheet is copied whole. */
     sheet_refresh(cx, cy);                      /* tiles that have changed, drawn again */
     if (screen_begin(cx, cy) && sheet_covers(cx, cy))
-        sheet_draw_cells(cx, cy, screen_restore);
+        sheet_draw_marked(cx, cy, screen_restore);
     else
         sheet_draw(cx, cy);                     /* the paper, the background, the tiles */
     prof_mark(PROF_SHEET);
@@ -514,6 +543,6 @@ void game_render(void)
     draw_hud();
     prof_mark(PROF_NOTES);
     if (screen_check)
-        screen_check_failures += sheet_check_cells(cx, cy, screen_frames[screen_current].drawn);
+        screen_check_failures += sheet_check_marked(cx, cy, screen_frames[screen_current].drawn);
     screen_end(sheet_covers(cx, cy));
 }

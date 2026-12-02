@@ -1,5 +1,6 @@
 /* particle.c: the particle pool. Kept packed (a removed particle's slot gets the last one)
  * so updating and drawing are a plain loop over the live ones. */
+#include <stddef.h>
 #include "common.h"
 #include "gfx.h"
 #include "world.h"
@@ -32,8 +33,35 @@ static const PType ptypes[P_TYPES] = {
 static Particle parts[MAX_PARTICLES];
 static int count;
 
+/* For particles.asm, which steps most particles on DOS: what it needs of ptypes[], as tables
+ * (filled from it, so ptypes[] is still the one place to change how particles behave). */
+int particle_gravity[P_TYPES], particle_drag[P_TYPES];
+unsigned char particle_lights[P_TYPES];     /* lights gas it passes through */
+int particle_ignite = GAS_IGNITE;
+
+/* What particles.asm has as equs: if one of these stops the build, change it there too. */
+STATIC_CHECK(particle_x, offsetof(Particle, x) == 0);
+STATIC_CHECK(particle_y, offsetof(Particle, y) == 4);
+STATIC_CHECK(particle_vx, offsetof(Particle, vx) == 8);
+STATIC_CHECK(particle_vy, offsetof(Particle, vy) == 12);
+STATIC_CHECK(particle_life, offsetof(Particle, life) == 16 && sizeof(short) == 2);
+STATIC_CHECK(particle_type, offsetof(Particle, type) == 18);
+STATIC_CHECK(particle_resting, offsetof(Particle, resting) == 20);
+STATIC_CHECK(particle_size, sizeof(Particle) == 24);
+STATIC_CHECK(cell_layout, sizeof(Cell) == 7 && offsetof(Cell, mat) == 0
+                          && offsetof(Cell, gas) == 3);
+STATIC_CHECK(map_width, MAX_MAP_W == 160);
+STATIC_CHECK(fixed_point, FIX_SHIFT == 8);
+
 void particles_clear(void)
 {
+    int t;
+
+    for (t = 0; t < P_TYPES; t++) {
+        particle_gravity[t] = ptypes[t].gravity;
+        particle_drag[t] = ptypes[t].drag;
+        particle_lights[t] = (unsigned char)(t == P_FIRE);
+    }
     count = 0;
 }
 
@@ -130,12 +158,25 @@ static void update_one(Particle *p)
     }
 }
 
+#if defined(__WATCOMC__) && defined(__386__)
+/* particles.asm: steps the particles from first that need nothing but arithmetic, and
+ * returns the first that needs this file's update (or end). */
+Particle *move_particles(Particle *first, Particle *end);
+#pragma aux move_particles "*" parm [esi] [edi] value [eax] modify [ebx ecx edx esi]
+#define MOVE_IN_ASSEMBLY
+#endif
+
 void particles_update(void)
 {
     int i = 0;
     Particle *p;
 
     while (i < count) {
+#ifdef MOVE_IN_ASSEMBLY
+        i = (int)(move_particles(parts + i, parts + count) - parts);
+        if (i >= count)
+            break;
+#endif
         p = &parts[i];
         if (--p->life <= 0) {
             if (p->type == P_FIRE && rnd(2) == 0) {
@@ -154,45 +195,81 @@ void particles_update(void)
     }
 }
 
-/* A pixel at (x, y), known to be on the screen: written, and its cell marked, as gfx_pixel
- * would, without its call and its clipping. There are hundreds of particles a frame. */
-#define PUT(x, y, c) (gfx_fb[(y) * SCREEN_W + (x)] = (unsigned char)(c), SCREEN_MARK(x, y))
+/* Drawing. How each kind looks, in its few pixels round its point: a point, a smoke cross
+ * (the four pixels round it, like a plotted point), or a column (the point and, while its
+ * life is above tall, the pixel above it); drawn in young_colour while its life is above
+ * young, then old_colour (OWN_COLOUR: the particle's own). LOOK_OWN kinds are drawn by
+ * draw_own below. particles.asm draws from this table too. */
+enum { LOOK_OWN, LOOK_POINT, LOOK_CROSS, LOOK_COLUMN };
+#define OWN_COLOUR 255
+typedef struct {
+    unsigned char shape, young, young_colour, old_colour, tall, spare[3];
+} PLook;
+static const PLook looks[P_TYPES] = {
+    /* P_SPARK  */ {LOOK_POINT, 8, OWN_COLOUR, C_LRED, 0, {0}},
+    /* P_BLOOD  */ {LOOK_POINT, 0, OWN_COLOUR, OWN_COLOUR, 0, {0}},
+    /* P_DEBRIS */ {LOOK_OWN, 0, 0, 0, 0, {0}},
+    /* P_SMOKE  */ {LOOK_CROSS, 25, C_LCYAN, C_LBLUE, 0, {0}},
+    /* P_FIRE   */ {LOOK_COLUMN, 14, C_YELLOW, C_LRED, 10, {0}},
+    /* P_SHELL  */ {LOOK_OWN, 0, 0, 0, 0, {0}},
+    /* P_CHUNK  */ {LOOK_OWN, 0, 0, 0, 0, {0}},
+};
+STATIC_CHECK(look_layout, sizeof(PLook) == 8 && offsetof(PLook, shape) == 0
+                          && offsetof(PLook, young) == 1 && offsetof(PLook, young_colour) == 2
+                          && offsetof(PLook, old_colour) == 3 && offsetof(PLook, tall) == 4);
+STATIC_CHECK(particle_more, offsetof(Particle, colour) == 19 && offsetof(Particle, odd) == 21);
 
-void particles_draw(int camx, int camy, int frame)
+/* The pixel to the left of (p, m), a word and a mask; and to the right. */
+#define LEFT_OF(p, m)  ((m) == GFX_PIXEL_MASK(0) ? (p) - 1 : (p))
+#define LEFT_MASK(m)   ((m) == GFX_PIXEL_MASK(0) ? GFX_PIXEL_MASK(7) : (m) << 1)
+#define RIGHT_OF(p, m) ((m) == GFX_PIXEL_MASK(7) ? (p) + 1 : (p))
+#define RIGHT_MASK(m)  ((m) == GFX_PIXEL_MASK(7) ? GFX_PIXEL_MASK(0) : (m) >> 1)
+
+/* Particle p at screen pixel (sx, sy), on the screen. Inside it (a pixel to spare all
+ * round), its pixels' word and mask are worked out once; near the screen's edge, gfx_pixel
+ * and friends, which clip. */
+static void draw_one(const Particle *p, int sx, int sy, int frame)
 {
-    int i, sx, sy, c, inside, half = settings.half_particles;
-    const Particle *p;
+    const PLook *k = &looks[p->type];
+    int c, inside = sx >= 1 && sy >= 1 && sx < SCREEN_W - 1 && sy < SCREEN_H - 1;
+    Planes *w = GFX_WORD(sx, sy), m = GFX_MASK(sx), ink;
 
-    for (i = 0; i < count; i++) {
-        p = &parts[i];
-        if (p->odd && half)
-            continue;
-        sx = UNFIX(p->x) - camx;
-        sy = UNFIX(p->y) - camy;
-        if ((unsigned)sx >= SCREEN_W || (unsigned)sy >= SCREEN_H)
-            continue;
-        inside = sx >= 1 && sy >= 1 && sx < SCREEN_W - 1 && sy < SCREEN_H - 1;  /* and round it */
+    c = p->life > k->young ? k->young_colour : k->old_colour;
+    if (c == OWN_COLOUR)
+        c = p->colour;
+    ink = gfx_ink[c];
+    switch (k->shape) {
+    case LOOK_POINT:
+        GFX_PUT(w, m, ink);
+        SCREEN_MARK(sx, sy);
+        break;
+    case LOOK_CROSS:
+        if (inside) {
+            GFX_PUT(LEFT_OF(w, m), LEFT_MASK(m), ink);
+            GFX_PUT(RIGHT_OF(w, m), RIGHT_MASK(m), ink);
+            GFX_PUT(w - FRAME_WORDS, m, ink);
+            GFX_PUT(w + FRAME_WORDS, m, ink);
+            SCREEN_MARK(sx - 1, sy);
+            SCREEN_MARK(sx + 1, sy);
+            SCREEN_MARK(sx, sy - 1);
+            SCREEN_MARK(sx, sy + 1);
+            break;
+        }
+        gfx_pixel(sx - 1, sy, c);
+        gfx_pixel(sx + 1, sy, c);
+        gfx_pixel(sx, sy - 1, c);
+        gfx_pixel(sx, sy + 1, c);
+        break;
+    case LOOK_COLUMN:
+        GFX_PUT(w, m, ink);
+        SCREEN_MARK(sx, sy);
+        if (p->life > k->tall && sy >= 1) {     /* gfx_pixel would draw nothing above the top */
+            GFX_PUT(w - FRAME_WORDS, m, ink);
+            SCREEN_MARK(sx, sy - 1);
+        }
+        break;
+    default:                                    /* LOOK_OWN */
         switch (p->type) {
-        case P_SMOKE:                           /* a little cross, like a plotted point */
-            c = p->life > 25 ? C_LCYAN : C_LBLUE;
-            if (inside) {
-                PUT(sx - 1, sy, c);
-                PUT(sx + 1, sy, c);
-                PUT(sx, sy - 1, c);
-                PUT(sx, sy + 1, c);
-                break;
-            }
-            gfx_pixel(sx - 1, sy, c);
-            gfx_pixel(sx + 1, sy, c);
-            gfx_pixel(sx, sy - 1, c);
-            gfx_pixel(sx, sy + 1, c);
-            break;
-        case P_FIRE:
-            c = p->life > 14 ? C_YELLOW : C_LRED;
-            PUT(sx, sy, c);
-            if (p->life > 10 && sy >= 1)        /* gfx_pixel would draw nothing above the top */
-                PUT(sx, sy - 1, c);
-            break;
         case P_DEBRIS:
             if (p->life < 30 && (frame & 2))
                 break;                          /* flickers out */
@@ -206,12 +283,56 @@ void particles_draw(int camx, int camy, int frame)
         case P_SHELL:
             gfx_rect(sx, sy, 2, 1, p->colour);
             break;
-        case P_SPARK:
-            PUT(sx, sy, p->life > 8 ? p->colour : C_LRED);
-            break;
-        default:
-            PUT(sx, sy, p->colour);
-            break;
         }
+        break;
+    }
+}
+
+#if defined(__WATCOMC__) && defined(__386__)
+/* particles.asm: draws the particles from first that it can (their look in the table, and
+ * inside the screen), and returns the first it can't (or end), which this file draws. */
+typedef struct {
+    Planes *frame;                  /* gfx_frame */
+    LineMarks *marks;               /* screen_marks */
+    const Planes *ink;              /* gfx_ink */
+    const PLook *looks;
+    int camx, camy, pan, half;      /* half: every other one only (the odd ones not) */
+} ParticleView;
+const Particle *draw_particles(const Particle *first, const Particle *end, const ParticleView *v);
+#pragma aux draw_particles "*" parm [esi] [edi] [ebx] value [eax] modify [ecx edx esi]
+#define DRAW_IN_ASSEMBLY
+STATIC_CHECK(view_layout, offsetof(ParticleView, looks) == 12 && offsetof(ParticleView, half) == 28);
+#endif
+
+void particles_draw(int camx, int camy, int frame)
+{
+    int i, sx, sy, half = settings.half_particles;
+    const Particle *p;
+#ifdef DRAW_IN_ASSEMBLY
+    ParticleView v;
+
+    v.frame = gfx_frame;
+    v.marks = screen_marks;
+    v.ink = gfx_ink;
+    v.looks = looks;
+    v.camx = camx;
+    v.camy = camy;
+    v.pan = gfx_pan;
+    v.half = half;
+#endif
+    for (i = 0; i < count; i++) {
+#ifdef DRAW_IN_ASSEMBLY
+        i = (int)(draw_particles(parts + i, parts + count, &v) - parts);
+        if (i >= count)
+            break;
+#endif
+        p = &parts[i];
+        if (p->odd && half)
+            continue;
+        sx = UNFIX(p->x) - camx;
+        sy = UNFIX(p->y) - camy;
+        if ((unsigned)sx >= SCREEN_W || (unsigned)sy >= SCREEN_H)
+            continue;
+        draw_one(p, sx, sy, frame);
     }
 }

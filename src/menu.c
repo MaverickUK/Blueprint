@@ -243,13 +243,14 @@ static void draw_sheet(const char *heading)
 {
     int x, y;
 
+    gfx_pan = 0;                                /* a sheet that doesn't scroll */
     gfx_clear(C_BLUE);                          /* the paper, and its grid */
     gfx_camx = gfx_camy = 0;
     gfx_view_top = 0;
     gfx_view_bottom = SCREEN_H;
     for (y = 0; y < SCREEN_H; y += 8)
         for (x = 0; x < SCREEN_W; x += 8)
-            gfx_fb[y * SCREEN_W + x] = C_LBLUE;
+            gfx_pixel(x, y, C_LBLUE);
     gfx_box(4, 4, SCREEN_W - 8, SCREEN_H - 8, C_WHITE);       /* the sheet's border */
     gfx_box(6, 6, SCREEN_W - 12, SCREEN_H - 12, C_LBLUE);
 

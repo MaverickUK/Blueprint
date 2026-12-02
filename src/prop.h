@@ -27,6 +27,7 @@ void props_draw(int camx, int camy, int which, int frame);
 
 /* Furniture at pixel (px, py): its number + 1, or 0. */
 int  prop_at(int px, int py);
+int  prop_cell(int tx, int ty);     /* 0 if no prop is in tile (tx, ty): prop_at is 0 there */
 void prop_damage(int n, int dmg, int ivx, int ivy);     /* n from prop_at, minus 1 */
 void prop_ignite(int n);
 void prop_label(int n, char *buf);      /* "desk 30/40" */

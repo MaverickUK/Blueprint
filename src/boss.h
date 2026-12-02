@@ -22,6 +22,7 @@ void boss_annotate(int camx, int camy);     /* the balloons, tag, parts list and
 
 /* The part at world pixel (px, py), or -1. */
 int  boss_part_at(int px, int py);
+int  boss_part_in_box(int px, int py);  /* the same, for a point known to be in boss_box's */
 /* A box round all of it, world pixels: 0 if there's no boss. boss_part_at is -1 outside it. */
 int  boss_box(int *x0, int *y0, int *x1, int *y1);
 /* One of the player's projectiles (a PROJ_, with its damage) has hit part n at (x, y),

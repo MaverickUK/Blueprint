@@ -2,6 +2,28 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.22.0] - 2026-12-02
+
+Faster, by drawing in the EGA's own format: 18-36% less time a frame in every benchmark scene at 386 speed in DOSBox-X, which counts instructions and so undersells it (no multiplies or divides left in the drawing, no conversion, fewer writes to the card). From the ideas in [pull request 1](https://github.com/MaverickUK/Blueprint/pull/1) by retrogcom, written again to keep one renderer and the gameplay numbers in their tables. (0.21.0 is the levels at other scales, on its own branch.)
+
+### Changed
+
+- **Needs an EGA with 256 KB** (or any VGA). The 64 KB and 128 KB ways of sending frames are gone, and `/NOSCROLL` with them.
+- **Frames are drawn in the EGA's four planes,** 8 pixels to a 32-bit word, fixed to the world, so nothing is converted on the way to the screen and the level's sheet copies in whole words. One renderer for the register, the settings and the levels; the host build draws through it too, and unpacks frames only for screenshots. `gfx_fb` is gone: `gfx_frame` and `gfx_pan`.
+- **What changed is kept by the word and the line,** not 8 x 8 cells, and only the plane bytes that differ are written, a plane at a time.
+- **The palette is rearranged** so the paper is pattern 0 and the commonest colours one or two planes each: a spark on the paper changes two planes, not four. The colours on the screen are the same.
+- **The HUD is a band:** not put back from the sheet, drawn again or compared, while it's the same picture.
+- **Assembly:** `planar.asm` (putting back, comparing, sending; it replaces `planes.asm`) and `particles.asm` (the particles' commonest step and drawing). Gravity, drag and each kind's look still come from particle.c's tables; the structs the assembly assumes are checked as the C compiles.
+- **Cheaper, finding the same:** the structure's search after a break, the dimensions' edges, the aim line (a tile at a time), the hit tests (only as far as there have been bodies), the gas drift (tables for its divides), labels (in one pass, from ready glyph masks), hatching, circles, thick lines, the balloons' discs, the title block (kept as a picture), tiles (packed once).
+
+### Fixed
+
+- **`make dosshots` matches `make shots`,** in every scene, and the tours play the same in DOS as on the host. C leaves the order of a call's arguments open, and Watcom and clang handed the same random numbers to different arguments; now no expression draws two (57 statements changed, the host's game unchanged).
+
+### Added
+
+- **`/PROFILE=F.BIN`** (DOS) and `tools/profile.sh n`: where a benchmark scene's time goes, function by function.
+
 ## [0.20.1] - 2026-12-01
 
 ### Fixed

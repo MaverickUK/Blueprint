@@ -1,20 +1,20 @@
-/* screen.c: the frames, and the cells each changed. See screen.h. */
+/* screen.c: the frames, and the words of each line each changed. See screen.h. */
 #include <string.h>
 #include "common.h"
 #include "gfx.h"
 #include "screen.h"
 
-unsigned char screen_buffers[SCREEN_FRAMES][SCREEN_PAD + SCREEN_W * SCREEN_H + SCREEN_PAD];
+Planes screen_buffers[SCREEN_FRAMES][FRAME_SIZE];
 ScreenFrame screen_frames[SCREEN_FRAMES];
 int screen_current;
-unsigned char screen_restore[CELLS];
-unsigned char *screen_marks = screen_frames[0].drawn;
+LineMarks screen_restore[SCREEN_H];
+LineMarks *screen_marks = screen_frames[0].drawn;
 int screen_check;
 long screen_check_failures;
 
-static unsigned char changed[CELLS];        /* the sheet changed under them, this frame */
+static LineMarks changed[SCREEN_H];         /* the sheet changed under them, this frame */
 static int any_changed;
-static unsigned char nowhere[CELLS];
+static LineMarks nowhere[SCREEN_H];
 
 /* This frame's changes as rectangles too, unclipped, in its screen's pixels: the other
  * frames owe them where they were on their own screens, from their own cameras. A change
@@ -24,10 +24,28 @@ static unsigned char nowhere[CELLS];
 static struct { short x, y, w, h; } changes[MAX_CHANGES];
 static int change_count;
 
-/* Marks the cells under the rectangle in cells[], clipped to the screen. */
-static void mark_rect(unsigned char *cells, int x, int y, int w, int h)
+/* (Each shift's count is kept to 0..31 with & 31, even where its branch isn't taken.) */
+#define F(a) ((a) < 32 ? ~0u << ((a) & 31) : 0u)                /* words a on: the low half */
+#define G(a) ((a) < 32 ? ~0u : ~0u << (((a) - 32) & 31))        /* ... the high half */
+#define T(b) ((b) >= 31 ? ~0u : (2u << ((b) & 31)) - 1)         /* words to b: the low half */
+#define U(b) ((b) < 32 ? 0u : (b) >= 63 ? ~0u : (2u << (((b) - 32) & 31)) - 1)   /* ... high */
+#define ROW8(M, n) M(n), M(n + 1), M(n + 2), M(n + 3), M(n + 4), M(n + 5), M(n + 6), M(n + 7)
+#define ROW64(M) ROW8(M, 0), ROW8(M, 8), ROW8(M, 16), ROW8(M, 24), ROW8(M, 32), ROW8(M, 40), \
+                 ROW8(M, 48), ROW8(M, 56)
+const unsigned screen_from[2][64] = {{ROW64(F)}, {ROW64(G)}};
+const unsigned screen_to[2][64] = {{ROW64(T)}, {ROW64(U)}};
+#undef F
+#undef G
+#undef T
+#undef U
+#undef ROW8
+#undef ROW64
+
+/* Marks the words under the rectangle in marks[], clipped to the screen, of a frame
+ * panned pan pixels. */
+static void mark_rect(LineMarks *marks, int x, int y, int w, int h, int pan)
 {
-    int cx0, cy0, cx1, cy1, cy;
+    unsigned low, high;
 
     if (x < 0) { w += x; x = 0; }
     if (y < 0) { h += y; y = 0; }
@@ -35,22 +53,22 @@ static void mark_rect(unsigned char *cells, int x, int y, int w, int h)
     if (y + h > SCREEN_H) h = SCREEN_H - y;
     if (w <= 0 || h <= 0)
         return;
-    cx0 = x >> 3;
-    cx1 = (x + w - 1) >> 3;
-    cy0 = y >> 3;
-    cy1 = (y + h - 1) >> 3;
-    for (cy = cy0; cy <= cy1; cy++)
-        memset(cells + cy * CELLS_X + cx0, 1, cx1 - cx0 + 1);
+    low = screen_from[0][(x + pan) >> 3] & screen_to[0][(x + w - 1 + pan) >> 3];
+    high = screen_from[1][(x + pan) >> 3] & screen_to[1][(x + w - 1 + pan) >> 3];
+    for (marks += y; h-- > 0; marks++) {
+        (*marks)[0] |= low;
+        (*marks)[1] |= high;
+    }
 }
 
 void screen_mark(int x, int y, int w, int h)
 {
-    mark_rect(screen_marks, x, y, w, h);
+    mark_rect(screen_marks, x, y, w, h, gfx_pan);
 }
 
 void screen_change(int x, int y, int w, int h)
 {
-    mark_rect(changed, x, y, w, h);
+    mark_rect(changed, x, y, w, h, gfx_pan);
     any_changed = 1;
     if (change_count <= MAX_CHANGES) {          /* one past: too many */
         if (change_count < MAX_CHANGES) {
@@ -71,36 +89,60 @@ void screen_marking(int on)
 int screen_begin(int camx, int camy)
 {
     ScreenFrame *f;
-    int i, same;
+    int y, same;
 
     screen_current = (screen_current + 1) % SCREEN_FRAMES;
     f = &screen_frames[screen_current];
-    f->fb = screen_buffers[screen_current] + SCREEN_PAD;
-    gfx_fb = f->fb;
+    f->frame = screen_buffers[screen_current];
+    gfx_frame = f->frame;
+    gfx_pan = camx & 7;
     same = f->valid && f->camx == camx && f->camy == camy;
-    if (same) {                                 /* what it showed over the sheet, and where */
-        const unsigned int *d = (const unsigned int *)f->drawn;     /* the sheet has changed */
-        const unsigned int *o = (const unsigned int *)f->owed;      /* since: four cells at */
-        const unsigned int *c = (const unsigned int *)changed;      /* a time */
-        unsigned int *r = (unsigned int *)screen_restore;
-        for (i = 0; i < CELLS / 4; i++)
-            r[i] = d[i] | o[i] | c[i];
-    }
-    memset(f->drawn, 0, CELLS);
-    memset(f->owed, 0, CELLS);
+    if (same)                                   /* what it showed over the sheet, and where */
+        for (y = 0; y < SCREEN_H; y++) {        /* the sheet has changed since */
+            screen_restore[y][0] = f->drawn[y][0] | f->owed[y][0] | changed[y][0];
+            screen_restore[y][1] = f->drawn[y][1] | f->owed[y][1] | changed[y][1];
+        }
+    /* Its band, kept: not put back, as the band will cover it. */
+    f->band_kept = same && f->band_lines > 0;
+    if (f->band_kept)
+        for (y = 0; y < f->band_lines; y++)
+            screen_restore[y][0] = screen_restore[y][1] = 0;
+    f->band_said = 0;
+    memset(f->drawn, 0, sizeof f->drawn);
+    memset(f->owed, 0, sizeof f->owed);
     f->camx = camx;
     f->camy = camy;
+    f->pan = gfx_pan;
     f->valid = 0;                               /* until it's drawn */
     screen_marks = f->drawn;
     return same;
 }
 
+int screen_band(int lines, unsigned serial)
+{
+    ScreenFrame *f = &screen_frames[screen_current];
+    int y, have = !screen_check && f->band_kept && f->band == serial && f->band_pan == gfx_pan
+                  && f->band_lines == lines;
+
+    for (y = 0; y < lines && have; y++)         /* and nothing drawn over it yet */
+        have = (f->drawn[y][0] | f->drawn[y][1]) == 0;
+    f->band = serial;
+    f->band_lines = lines;
+    f->band_pan = gfx_pan;
+    f->band_said = 1;
+    return have;
+}
+
 void screen_end(int valid)
 {
     ScreenFrame *f = &screen_frames[screen_current], *g;
-    int i, j, dx, dy;
+    int i, j, y, dx, dy;
 
     f->valid = valid;
+    if (!f->band_said)
+        f->band_lines = 0;                      /* no band this frame */
+    for (y = 0; y < f->band_lines; y++)         /* the band: not marked (screen_band) */
+        f->drawn[y][0] = f->drawn[y][1] = 0;
     if (!any_changed)
         return;
     for (j = 0; j < SCREEN_FRAMES; j++) {       /* the others haven't had this frame's changes */
@@ -108,8 +150,10 @@ void screen_end(int valid)
         if (j == screen_current || !g->valid)
             continue;
         if (g->camx == f->camx && g->camy == f->camy) {
-            for (i = 0; i < CELLS / 4; i++)
-                ((unsigned int *)g->owed)[i] |= ((const unsigned int *)changed)[i];
+            for (y = 0; y < SCREEN_H; y++) {
+                g->owed[y][0] |= changed[y][0];
+                g->owed[y][1] |= changed[y][1];
+            }
         } else if (change_count > MAX_CHANGES) {
             g->valid = 0;                       /* too many to say where */
         } else {                                /* where they were on its screen */
@@ -117,10 +161,10 @@ void screen_end(int valid)
             dy = f->camy - g->camy;
             for (i = 0; i < change_count; i++)
                 mark_rect(g->owed, changes[i].x + dx, changes[i].y + dy, changes[i].w,
-                          changes[i].h);
+                          changes[i].h, g->pan);
         }
     }
-    memset(changed, 0, CELLS);
+    memset(changed, 0, sizeof changed);
     any_changed = 0;
     change_count = 0;
 }
@@ -129,16 +173,19 @@ void screen_invalidate(void)
 {
     int j;
 
-    for (j = 0; j < SCREEN_FRAMES; j++)
+    for (j = 0; j < SCREEN_FRAMES; j++) {
         screen_frames[j].valid = 0;
+        screen_frames[j].band_lines = 0;
+    }
+    gfx_pan = 0;
 }
 
-int screen_frame_of(const unsigned char *fb)
+int screen_frame_of(const Planes *frame)
 {
     int j;
 
     for (j = 0; j < SCREEN_FRAMES; j++)
-        if (fb == screen_buffers[j] + SCREEN_PAD)
+        if (frame == screen_buffers[j])
             return j;
     return -1;
 }

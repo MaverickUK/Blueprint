@@ -181,8 +181,8 @@ static struct {
 /* The parts list as last drawn, and what it showed: it only changes when a part is hit,
  * so most frames it's copied back, not written out again. */
 static struct {
-    int valid, y, lost, hp[WP_COUNT];
-    unsigned char img[LIST_H][LIST_W];
+    int valid, y, pan, lost, hp[WP_COUNT];
+    Planes img[GFX_SAVE_WORDS(LIST_W, LIST_H)];
 } list_cache;
 
 static void pose_update(void)
@@ -367,10 +367,12 @@ static const char *locked(int n)
 
 static void throw_gib(Pt a, Pt b, int thick, int colour, int vx, int vy, int num)
 {
-    Gib *g = gib_spawn(FIX(a.x + b.x) / 2, FIX(a.y + b.y) / 2, vx + rnd_pm(160),
-                       vy - rnd(256), angle_of(b.x - a.x, b.y - a.y) * 16, rnd_pm(40),
+    int rvx = vx + rnd_pm(160), rvy = vy - rnd(256), rspin = rnd_pm(40);
+    Gib *g = gib_spawn(FIX(a.x + b.x) / 2, FIX(a.y + b.y) / 2, rvx, rvy,
+                       angle_of(b.x - a.x, b.y - a.y) * 16, rspin,
                        MAX(4, isqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y))),
                        thick, colour, 6 * TICK_HZ, 0);
+
     if (g != 0)
         g->num = num;
 }
@@ -387,9 +389,11 @@ static void lose(int n, int vx, int vy)
     w.hp[n] = 0;
     fx_flash(FIX(c.x), FIX(c.y), 10, 6);
     fx_sparks(FIX(c.x), FIX(c.y), vx / 2, vy / 2, 12, C_YELLOW);
-    for (i = 0; i < 8; i++)
-        particle_spawn(P_SMOKE, FIX(c.x + rnd_pm(6)), FIX(c.y + rnd_pm(6)), rnd_pm(96),
-                       -rnd(128), 40 + rnd(40), 0);
+    for (i = 0; i < 8; i++) {
+        int rx = FIX(c.x + rnd_pm(6)), ry = FIX(c.y + rnd_pm(6)), rvx = rnd_pm(96),
+            rvy = -rnd(128), rlife = 40 + rnd(40);
+        particle_spawn(P_SMOKE, rx, ry, rvx, rvy, rlife, 0);
+    }
     sprintf(buf, "%s OFF", walker_parts[n].name);
     note(c, buf, C_LRED);
     vx = vx / 3;
@@ -458,11 +462,19 @@ int boss_box(int *x0, int *y0, int *x1, int *y1)
 
 int boss_part_at(int px, int py)
 {
-    static const int order[WP_COUNT] = {WP_VENT, WP_GUN, WP_POD, WP_FRONT_LEG, WP_REAR_LEG, WP_HULL};
-    int i, n, x0, y0, x1, y1;
+    int x0, y0, x1, y1;
 
     if (!boss_box(&x0, &y0, &x1, &y1) || px < x0 || px > x1 || py < y0 || py > y1)
         return -1;                              /* nowhere near: the cheap test first */
+    return boss_part_in_box(px, py);
+}
+
+int boss_part_in_box(int px, int py)
+{
+    static const int order[WP_COUNT] = {WP_VENT, WP_GUN, WP_POD, WP_FRONT_LEG, WP_REAR_LEG, WP_HULL};
+    int i, n;
+
+    pose_update();
     for (i = 0; i < WP_COUNT; i++) {
         n = order[i];
         if (!LOST(n) && part_inside(n, px, py))
@@ -489,7 +501,10 @@ void boss_hit(int n, int kind, int dmg, int x, int y, int vx, int vy)
         w.skip = -1;
         break;
     default:                                    /* flame: steel doesn't burn */
-        particle_spawn(P_SMOKE, x, y, rnd_pm(64), -rnd(64), 20, 0);
+        {
+            int rvx = rnd_pm(64), rvy = -rnd(64);
+            particle_spawn(P_SMOKE, x, y, rvx, rvy, 20, 0);
+        }
         break;
     }
 }
@@ -662,9 +677,11 @@ static void settle(void)
                 world_damage(tx, ty, SPEC.land, DMG_BLAST, 0, FIX(4));
             bodies_blast(w.x, FIX(ground), 40, 90, FIX(5));
             fx_shake = MAX(fx_shake, 10);
-            for (i = 0; i < 30; i++)
-                particle_spawn(P_DEBRIS, w.x + FIX(rnd_pm(30)), FIX(ground - 1),
-                               rnd_pm(400), -rnd(400), 40 + rnd(40), 0);
+            for (i = 0; i < 30; i++) {
+                int rx = w.x + FIX(rnd_pm(30)), rvx = rnd_pm(400), rvy = -rnd(400),
+                    rlife = 40 + rnd(40);
+                particle_spawn(P_DEBRIS, rx, FIX(ground - 1), rvx, rvy, rlife, 0);
+            }
             note(to_world(0, -36), "LANDED: 9 T ON THE SLAB", C_LRED);
         }
         if (w.hy == target)
@@ -819,15 +836,20 @@ void boss_update(void)
         w.vent--;
         if (!LOST(WP_VENT)) {
             v = to_world(34, -17);
-            particle_spawn(P_FIRE, FIX(v.x), FIX(v.y), w.face * -(96 + rnd(128)), -rnd(128),
-                           10 + rnd(8), 0);
+            {
+                int rvx = w.face * -(96 + rnd(128)), rvy = -rnd(128), rlife = 10 + rnd(8);
+                particle_spawn(P_FIRE, FIX(v.x), FIX(v.y), rvx, rvy, rlife, 0);
+            }
             if (rnd(3) == 0)
                 particle_spawn(P_SMOKE, FIX(v.x), FIX(v.y), w.face * -128, -rnd(96), 40, 0);
         }
     }
     if (w.fall > 0 && rnd(3) == 0) {           /* crippled, it smokes */
         v = to_world(rnd_pm(20), -20);
-        particle_spawn(P_SMOKE, FIX(v.x), FIX(v.y), rnd_pm(48), -rnd(96), 50, 0);
+        {
+            int rvx = rnd_pm(48), rvy = -rnd(96);
+            particle_spawn(P_SMOKE, FIX(v.x), FIX(v.y), rvx, rvy, 50, 0);
+        }
     }
 }
 
@@ -961,11 +983,9 @@ static void parts_list(void)
     char buf[12];
     int x = LIST_X, y = gfx_view_top + 3, wd = LIST_W, h = LIST_H, i, ry, c;
 
-    if (list_cache.valid && list_cache.y == y && list_cache.lost == w.lost
-            && memcmp(list_cache.hp, w.hp, sizeof w.hp) == 0) {
-        for (i = 0; i < h; i++)
-            memcpy(gfx_fb + (y + i) * SCREEN_W + x, list_cache.img[i], wd);
-        screen_mark(x, y, wd, h);               /* drawn without gfx: so marked by hand */
+    if (list_cache.valid && list_cache.y == y && list_cache.pan == gfx_pan
+            && list_cache.lost == w.lost && memcmp(list_cache.hp, w.hp, sizeof w.hp) == 0) {
+        gfx_load(x, y, wd, h, list_cache.img);
         annotate_claim(x, y, wd, h);
         return;
     }
@@ -988,9 +1008,9 @@ static void parts_list(void)
             gfx_rect(x + 2, ry + 2, wd - 4, 1, C_LRED);
     }
     annotate_claim(x, y, wd, h);
-    for (i = 0; i < h; i++)                     /* kept, with what it shows */
-        memcpy(list_cache.img[i], gfx_fb + (y + i) * SCREEN_W + x, wd);
+    gfx_save(x, y, wd, h, list_cache.img);     /* kept, with what it shows */
     list_cache.y = y;
+    list_cache.pan = gfx_pan;
     list_cache.lost = w.lost;
     memcpy(list_cache.hp, w.hp, sizeof w.hp);
     list_cache.valid = 1;
@@ -1010,8 +1030,7 @@ void boss_annotate(int camx, int camy)
         if (x < -60 || x > SCREEN_W || y < gfx_view_top + 1 || y > gfx_view_bottom - 6)
             continue;
         x = CLAMP(x, 1, SCREEN_W - gfx_text_width(notes[i].text) - 1);
-        gfx_rect(x - 1, y - 1, gfx_text_width(notes[i].text) + 1, 7, C_BLUE);
-        gfx_text(x, y, notes[i].text, notes[i].colour);
+        gfx_label(x, y, notes[i].text, notes[i].colour);
     }
     if (!w.active)
         return;
@@ -1040,8 +1059,7 @@ void boss_annotate(int camx, int camy)
     x = CLAMP(c.x - camx - 10, 1, SCREEN_W - gfx_text_width(buf) - 1);
     y = MAX(c.y - camy - 22, gfx_view_top + 2);
     gfx_dashed_line(x + 10, y + 6, c.x - camx, c.y - camy, C_LCYAN, 1, 1);
-    gfx_rect(x - 1, y - 1, gfx_text_width(buf) + 1, 7, C_BLUE);
-    gfx_text(x, y, buf, C_LCYAN);
+    gfx_label(x, y, buf, C_LCYAN);
     annotate_claim(x, y, gfx_text_width(buf), 7);
 
     /* Standing, its height as a dimension behind it, in the level's units. */
@@ -1055,7 +1073,6 @@ void boss_annotate(int camx, int camy)
         gfx_rect(x - 2, ground, 5, 1, C_LCYAN);
         sprintf(buf, "%d.%d %s", hgt / 10, hgt % 10, level_info.unit);
         y = (top + ground) / 2 - 3;
-        gfx_rect(x - gfx_text_width(buf) / 2 - 1, y - 1, gfx_text_width(buf) + 1, 7, C_BLUE);
-        gfx_text(x - gfx_text_width(buf) / 2, y, buf, C_LCYAN);
+        gfx_label(x - gfx_text_width(buf) / 2, y, buf, C_LCYAN);
     }
 }

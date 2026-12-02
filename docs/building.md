@@ -18,7 +18,7 @@ It's a 32-bit protected-mode program: Open Watcom C, running under the DOS/32A e
 
 ## On a real PC
 
-Copy `BLUEPRT.EXE`, `SOUNDS.DAT` and the `LEVEL*.TXT` files to one directory and run `BLUEPRT`. The DOS/32A extender is bound into the EXE, so nothing else is needed. It needs an EGA or VGA card, and a mouse driver for aiming; without one, you aim straight ahead. For a Sound Blaster (2.0 or later), DOS's `BLASTER` setting has to say where it is, as its install sets it: `SET BLASTER=A220 I5 D1`. On a newer PC with SBEMU or VSBHDA, see [Sound on a newer PC](playing.md#sound-on-a-newer-pc). Each [release](https://github.com/MaverickUK/Blueprint/releases) has these files zipped, ready to run.
+Copy `BLUEPRT.EXE`, `SOUNDS.DAT` and the `LEVEL*.TXT` files to one directory and run `BLUEPRT`. The DOS/32A extender is bound into the EXE, so nothing else is needed. It needs an EGA with 256 KB of video memory (the most an EGA could have; every VGA has it), and a mouse driver for aiming; without one, you aim straight ahead. For a Sound Blaster (2.0 or later), DOS's `BLASTER` setting has to say where it is, as its install sets it: `SET BLASTER=A220 I5 D1`. On a newer PC with SBEMU or VSBHDA, see [Sound on a newer PC](playing.md#sound-on-a-newer-pc). Each [release](https://github.com/MaverickUK/Blueprint/releases) has these files zipped, ready to run.
 
 ## Releases
 
@@ -36,8 +36,9 @@ The tag has to match `src/version.h`. The release gets the zip, and its notes fr
 |---|---|
 | `make host` | the same game built with this machine's C compiler (gcc or clang): no screen, for the scripted scenes |
 | `make shots` | screenshots of the scripted scenes (`BLUEPRT /DEMO=n`), from the host build, in `build/shots/` |
-| `make dosshots` | the same through DOSBox-X, read back from the EGA's memory; they should match the host's byte for byte |
+| `make dosshots` | the same through DOSBox-X, read back from the EGA's memory; they match the host's byte for byte |
 | `make bench` | the frame rate at 386 and 486 speeds, and where the time goes |
+| `tools/profile.sh n` | where benchmark scene n's time goes, function by function, in DOSBox-X (`BLUEPRT /BENCH=n /PROFILE=F.BIN` on a real PC, then `tools/profile.py build/BLUEPRT.MAP F.BIN`) |
 | `tools/smoke.sh` | plays the real loop in DOSBox-X with typed keys, through the register, and checks Esc gets back to DOS |
 | `tools/video.sh [n]` | a video of each level (or level n) being played, from a scripted tour in `tools/tours/`, in `build/video/` (needs ffmpeg) |
 | `make sounds` | makes the sound effects again (`tools/soundgen.py`, into `data/SOUNDS.DAT`) after a change to their recipes |

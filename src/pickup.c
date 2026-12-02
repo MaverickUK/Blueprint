@@ -116,8 +116,10 @@ static void sparkle(int x, int y, int colour)
 {
     int i;
 
-    for (i = 0; i < 10; i++)
-        particle_spawn(P_SPARK, FIX(x), FIX(y - 4), rnd_pm(256), -rnd(384), 15 + rnd(10), colour);
+    for (i = 0; i < 10; i++) {
+        int rvx = rnd_pm(256), rvy = -rnd(384), rlife = 15 + rnd(10);
+        particle_spawn(P_SPARK, FIX(x), FIX(y - 4), rvx, rvy, rlife, colour);
+    }
 }
 
 void pickups_update(void)

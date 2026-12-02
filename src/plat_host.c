@@ -18,7 +18,6 @@ int plat_check_screen;          /* the host has no screen to read back */
 long plat_screen_failures;
 long plat_sent_whole;
 long plat_pages_moved;
-int plat_noscroll;
 void (*plat_trace)(const char *step);
 
 int plat_init(void)
@@ -121,21 +120,41 @@ void plat_input(Input *in)
     in->quit = 1;               /* nothing to play with here: /DEMO=n */
 }
 
-void plat_present(const unsigned char *fb)
+/* The frame last presented, as the screen would show it. */
+static const Planes *shown;
+static int shown_pan;
+
+void plat_present(const Planes *frame, int pan)
 {
-    (void)fb;
+    shown = frame;
+    shown_pan = pan;
     prof_mark(PROF_SEND);
 }
 
-int plat_dump(const char *path, const unsigned char *fb)
+int plat_dump(const char *path)
 {
+    static unsigned char out[SCREEN_W * SCREEN_H];
     FILE *f = fopen(path, "wb");
 
     if (f == 0) {
         printf("Can't write %s\n", path);
         return 0;
     }
-    fwrite(fb, 1, SCREEN_W * SCREEN_H, f);
+    if (shown != 0)
+        gfx_unpack(shown, shown_pan, out);
+    fwrite(out, 1, sizeof out, f);
     fclose(f);
     return 1;
+}
+
+int plat_profile_start(void)
+{
+    printf("/PROFILE samples the DOS build: on the host, use a profiler of its own\n");
+    return 0;
+}
+
+int plat_profile_write(const char *path)
+{
+    (void)path;
+    return 0;
 }

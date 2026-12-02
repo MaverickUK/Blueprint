@@ -97,9 +97,12 @@ static void press_update(Machine *m)
             y = ram_y(m) + TILE;
             sound_play(SND_WALKER_STEP, x + PRESS_W / 2, y);
             fx_shake = MAX(fx_shake, 3);
-            for (i = 0; i < 10; i++)
-                particle_spawn(P_SMOKE, FIX(x + (i & 1 ? -2 : PRESS_W + 2)), FIX(y - 2),
-                               (i & 1 ? -1 : 1) * (96 + rnd(160)), -rnd(96), 25 + rnd(20), 0);
+            for (i = 0; i < 10; i++) {
+                int rvx = (i & 1 ? -1 : 1) * (96 + rnd(160)), rvy = -rnd(96),
+                    rlife = 25 + rnd(20);
+                particle_spawn(P_SMOKE, FIX(x + (i & 1 ? -2 : PRESS_W + 2)), FIX(y - 2), rvx,
+                               rvy, rlife, 0);
+            }
             m->state = P_HOLD;
             m->timer = SPEC.hold;
         }
@@ -142,18 +145,22 @@ void machines_update(void)
         case 'L':                           /* gas, all the time */
             if (clock_ % SPEC.leak_every == 0)
                 world_add_gas(m->tx, m->ty, SPEC.leak);
-            if (rnd(4) == 0)
-                particle_spawn(P_SMOKE, FIX(m->tx * TILE + 6), FIX(m->ty * TILE + 4),
-                               96 + rnd(96), rnd_pm(48), 20 + rnd(20), C_LGREEN);
+            if (rnd(4) == 0) {
+                int rvx = 96 + rnd(96), rvy = rnd_pm(48), rlife = 20 + rnd(20);
+                particle_spawn(P_SMOKE, FIX(m->tx * TILE + 6), FIX(m->ty * TILE + 4), rvx, rvy,
+                               rlife, C_LGREEN);
+            }
             if (clock_ % SPEC.hiss_every == i * 17 % SPEC.hiss_every)
                 sound_play(SND_CANISTER, m->tx * TILE + 4, m->ty * TILE + 4);
             break;
         case 'F':                           /* fire, all the time */
             for (k = 0; k < 4; k++)
                 world_flame(m->tx + (k & 1), m->ty + (k >> 1));
-            if (rnd(3) == 0)
-                particle_spawn(P_FIRE, FIX(m->tx * TILE + rnd(16)), FIX(m->ty * TILE + 12),
-                               rnd_pm(48), -rnd(160), 10 + rnd(10), 0);
+            if (rnd(3) == 0) {
+                int rx = FIX(m->tx * TILE + rnd(16)), rvx = rnd_pm(48), rvy = -rnd(160),
+                    rlife = 10 + rnd(10);
+                particle_spawn(P_FIRE, rx, FIX(m->ty * TILE + 12), rvx, rvy, rlife, 0);
+            }
             break;
         }
     }
