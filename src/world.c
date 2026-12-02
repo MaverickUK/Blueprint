@@ -278,6 +278,9 @@ static void set_edges_around(int tx, int ty)
  * by world_reset: the searches for support ask it of every tile they pass. */
 static unsigned char bears[M_COUNT];
 static unsigned char span_of[M_COUNT];  /* each material's span: find_reach asks it often */
+/* Damage d to material m after its armour, d / armour, for each d below 256: a table, as a
+ * divide is 43 clocks on a 386, and a blast does it for every tile it reaches. */
+static unsigned char armoured[M_COUNT][256];
 unsigned char world_solid_mat[M_COUNT];
 #define BEARS(m) (bears[m])
 
@@ -1169,6 +1172,8 @@ void world_reset(void)
 
     for (x = 0; x < M_COUNT; x++) {
         span_of[x] = materials[x].span;
+        for (y = 0; y < 256; y++)
+            armoured[x][y] = (unsigned char)(materials[x].armour ? y / materials[x].armour : 0);
         bears[x] = (unsigned char)((materials[x].flags & (MF_SOLID | MF_FRAME))
                                    && !(materials[x].flags & MF_PANE));
         world_solid_mat[x] = (unsigned char)((materials[x].flags & MF_SOLID) != 0);
@@ -1444,6 +1449,8 @@ int world_damage(int tx, int ty, int dmg, int kind, int ivx, int ivy)
         return 0;                               /* bullets go through a frame */
     if (kind == DMG_FIRE)
         eff = (m->flags & MF_BURNS) ? dmg : 0;  /* fire ignores armour, but only burns wood */
+    else if ((unsigned)dmg < 256)
+        eff = armoured[c->mat][dmg];            /* dmg / m->armour, made once (world_reset) */
     else
         eff = dmg / m->armour;
     if (eff <= 0)
@@ -1937,12 +1944,13 @@ static void draw_frame(int sx, int sy, int creaking)
 /* A solid tile's damage stage: 0 whole, 1 cracked, 2 badly. Cracks are part of its look. */
 static int stage_of(const Cell *c)
 {
-    int k;
+    int hp3 = c->hp * 3, most = materials[c->mat].hp;
 
     if (materials[c->mat].armour == 0)
         return 0;
-    k = c->hp * 3 / materials[c->mat].hp;
-    return k >= 2 ? 0 : k == 1 ? 1 : 2;
+    /* hp * 3 / most: 2 or more is whole, 1 cracked, 0 badly; as comparisons, as a divide
+     * is 43 clocks on a 386, and this is every tile drawn into the sheet, and shaking. */
+    return hp3 >= 2 * most ? 0 : hp3 >= most ? 1 : 2;
 }
 
 int world_tile_opaque(int tx, int ty)

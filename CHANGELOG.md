@@ -2,6 +2,19 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.22.4] - 2026-12-02
+
+The 0.22 releases are much faster on a 386: on the owner's real 386, 26-39% less time a frame than 0.20, and gas burning's worst frame under half (271 ms to 130). With thanks to **Vetz** on VOGONS (retrogcom on GitHub), whose [pull request](https://github.com/MaverickUK/Blueprint/pull/1), measured on his 486DLC, showed what was possible and where: drawing in the EGA's planes, sending only the plane bytes that change, assembly for the particles, a repair of the structure instead of a search, and the tables and caches here. They were written again for Blueprint's own ways (one renderer, the gameplay numbers in their tables, everything checked against the C), but the ideas, and the push, were his.
+
+### Changed
+
+- **Each kind of particle's drag is a table** (built from `ptypes[]` with C's own divide; the rare faster particle is still multiplied): no `imul`s in the particles' commonest step.
+- **A gas blast's damage to the tiles round it is kept** for its radius and damage: a blast centred on a tile does the same to each tile every time, so the square roots and divides are done once.
+- **Damage over armour is a table** (`armoured[]`, from `materials[]`), not a divide for every tile a blast or a bullet reaches.
+- **A tile's damage stage** is two comparisons, not a divide.
+
+All four give the same results exactly; they save clocks a real 386 pays and DOSBox-X doesn't count, so they show nothing there.
+
 ## [0.22.3] - 2026-12-02
 
 ### Changed
@@ -35,7 +48,7 @@ Faster again: 25-43% less time a frame than 0.20.1 in every benchmark scene at 3
 
 ## [0.22.0] - 2026-12-02
 
-Faster, by drawing in the EGA's own format: 18-36% less time a frame in every benchmark scene at 386 speed in DOSBox-X, which counts instructions and so undersells it (no multiplies or divides left in the drawing, no conversion, fewer writes to the card). From the ideas in [pull request 1](https://github.com/MaverickUK/Blueprint/pull/1) by retrogcom, written again to keep one renderer and the gameplay numbers in their tables. (0.21.0 is the levels at other scales, on its own branch.)
+Faster, by drawing in the EGA's own format: 18-36% less time a frame in every benchmark scene at 386 speed in DOSBox-X, which counts instructions and so undersells it (no multiplies or divides left in the drawing, no conversion, fewer writes to the card). From the ideas in [pull request 1](https://github.com/MaverickUK/Blueprint/pull/1) by Vetz (retrogcom on GitHub, Vetz on VOGONS), written again to keep one renderer and the gameplay numbers in their tables. (0.21.0 is the levels at other scales, on its own branch.)
 
 ### Changed
 
