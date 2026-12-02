@@ -26,7 +26,6 @@
         extrn   _world_solid_at:byte    ; world.h: 1 for each tile that's solid, rows of 256
         extrn   _particle_gravity:dword ; for each kind: ptypes[] gravity, drag
         extrn   _particle_drag:dword
-        extrn   _particle_drag_at:dword ; for each kind: its table, at v = 0 (shorts)
         extrn   _particle_lights:byte   ; 1 for each kind that lights gas it passes through
         extrn   _particle_ignite:dword  ; world.h's GAS_IGNITE
         extrn   _particle_stops:byte    ; 1 for each kind that stops dead at a wall
@@ -53,7 +52,6 @@ CELL_MAT        equ     0
 CELL_GAS        equ     3
 MAP_W           equ     160             ; MAX_MAP_W: a row of world[] is MAP_W cells
 TILE_SHIFT      equ     11              ; fixed point (8 bits) and 8-pixel tiles: >> 11
-DRAG_LIMIT      equ     2048            ; particle.c: the drag tables' speeds, either side of 0
 SOLID_ROW       equ     256             ; world.h's world_solid_at: a row's bytes
 SOLID_ROWS      equ     64              ; ... and its rows (MAX_MAP_H); off the map is 1
 
@@ -94,41 +92,24 @@ next_particle:
         cmp     byte ptr [esi+P_RESTING], 0
         jne     resting
         movzx   ebx, byte ptr [esi+P_TYPE]
-        ; vx * drag / 256 and (vy + gravity) * drag / 256, rounded towards 0 as C divides:
-        ; from the kind's table (particle.c's, made with C's own divide) where the speed is
-        ; in it, as nearly all are; else multiplied, a negative product having 255 added
-        ; first (sar rounds down). An imul is up to 38 clocks on a 386, two a particle a tick.
-        mov     ebp, _particle_drag_at[ebx*4]
+        ; vx * drag / 256 and (vy + gravity) * drag / 256, rounded towards 0 as C divides
+        ; (sar rounds down: so a negative product has 255 added first)
         mov     ecx, [esi+P_VX]
-        lea     eax, [ecx+DRAG_LIMIT]
-        cmp     eax, 2 * DRAG_LIMIT
-        jae     short vx_multiply
-        movsx   ecx, word ptr [ebp+ecx*2]
-        jmp     short vx_dragged
-vx_multiply:
         imul    ecx, _particle_drag[ebx*4]
-        mov     eax, ecx
-        sar     eax, 31
-        and     eax, 255
-        add     ecx, eax
+        mov     ebp, ecx
+        sar     ebp, 31
+        and     ebp, 255
+        add     ecx, ebp
         sar     ecx, 8
-vx_dragged:
         mov     [esp+VX], ecx
         mov     edx, [esi+P_VY]
         add     edx, _particle_gravity[ebx*4]
-        lea     eax, [edx+DRAG_LIMIT]
-        cmp     eax, 2 * DRAG_LIMIT
-        jae     short vy_multiply
-        movsx   edx, word ptr [ebp+edx*2]
-        jmp     short vy_dragged
-vy_multiply:
         imul    edx, _particle_drag[ebx*4]
-        mov     eax, edx
-        sar     eax, 31
-        and     eax, 255
-        add     edx, eax
+        mov     ebp, edx
+        sar     ebp, 31
+        and     ebp, 255
+        add     edx, ebp
         sar     edx, 8
-vy_dragged:
         mov     [esp+VY], edx
         ; across: into the tile at (x + vx, y)? (Off the map is solid, as world.h's
         ; WORLD_SOLID_PX has it.)

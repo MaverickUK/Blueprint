@@ -36,12 +36,6 @@ static int count;
 /* For particles.asm, which steps most particles on DOS: what it needs of ptypes[], as tables
  * (filled from it, so ptypes[] is still the one place to change how particles behave). */
 int particle_gravity[P_TYPES], particle_drag[P_TYPES];
-/* And each kind's drag as a table: [v] is v * drag / 256 (as C divides: towards 0), for v
- * from -DRAG_LIMIT to DRAG_LIMIT - 1; particle_drag_at points at v = 0. A multiply is up
- * to 38 clocks on a 386, and it's two a particle a tick; faster ones are multiplied. */
-#define DRAG_LIMIT 2048
-static short drag_table[P_TYPES][2 * DRAG_LIMIT];
-const short *particle_drag_at[P_TYPES];
 unsigned char particle_lights[P_TYPES];     /* lights gas it passes through (and walls) */
 unsigned char particle_stops[P_TYPES];      /* stops dead at a wall (bounce < 0) */
 int particle_ignite = GAS_IGNITE;
@@ -59,7 +53,6 @@ STATIC_CHECK(cell_layout, sizeof(Cell) == 7 && offsetof(Cell, mat) == 0
                           && offsetof(Cell, gas) == 3);
 STATIC_CHECK(map_width, MAX_MAP_W == 160);
 STATIC_CHECK(solid_grid, SOLID_ROW == 256 && MAX_MAP_H == 64);
-STATIC_CHECK(drag_limit, DRAG_LIMIT == 2048);
 STATIC_CHECK(fixed_point, FIX_SHIFT == 8);
 
 void particles_clear(void)
@@ -67,13 +60,6 @@ void particles_clear(void)
     int t;
 
     for (t = 0; t < P_TYPES; t++) {
-        if (particle_drag_at[t] == 0) {         /* the tables: made once */
-            int v;
-
-            for (v = -DRAG_LIMIT; v < DRAG_LIMIT; v++)
-                drag_table[t][v + DRAG_LIMIT] = (short)(v * ptypes[t].drag / 256);
-            particle_drag_at[t] = drag_table[t] + DRAG_LIMIT;
-        }
         particle_gravity[t] = ptypes[t].gravity;
         particle_drag[t] = ptypes[t].drag;
         particle_lights[t] = (unsigned char)(t == P_FIRE);
