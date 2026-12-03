@@ -19,12 +19,14 @@ typedef struct {
     int crush;              /* damage to whatever it comes down on */
     int leak_every, leak;   /* a leak: gas let out, every so many ticks */
     int hiss_every;         /* ticks between its hisses */
+    int tap_every, tap;     /* a tap: water poured in, every so many ticks */
 } MachineNumbers;
 
 static const MachineNumbers machine_spec = {
     120, 35, FIX(6), 30, FIX(1) / 2, 50, 200,
     6, 45,
     210,
+    2, 40,
 };
 #define SPEC machine_spec
 
@@ -32,7 +34,7 @@ static const MachineNumbers machine_spec = {
 enum { P_WAIT, P_FALL, P_HOLD, P_RISE };
 
 typedef struct {
-    char kind;              /* 'P', 'L' or 'F', from its @ line */
+    char kind;              /* 'P', 'L', 'F', 'T' or 'D', from its @ line */
     int tx, ty, a;
     int state, timer;
     int pos;                /* a press: how far the ram has come down, fixed point */
@@ -153,6 +155,13 @@ void machines_update(void)
             if (clock_ % SPEC.hiss_every == i * 17 % SPEC.hiss_every)
                 sound_play(SND_CANISTER, m->tx * TILE + 4, m->ty * TILE + 4);
             break;
+        case 'T':                           /* water, all the time */
+            if (clock_ % SPEC.tap_every == 0)
+                world_add_water(m->tx, m->ty, SPEC.tap);
+            break;
+        case 'D':                           /* and away */
+            world_drain(m->tx, m->ty);
+            break;
         case 'F':                           /* fire, all the time */
             for (k = 0; k < 4; k++)
                 world_flame(m->tx + (k & 1), m->ty + (k >> 1));
@@ -200,6 +209,26 @@ static void draw_leak(const Machine *m, int cx, int cy)
     gfx_line(x - 4, y + 1, x - 4, y + 7, C_LBLUE);         /* a flange */
 }
 
+static void draw_tap(const Machine *m, int cx, int cy, int frame)
+{
+    int x = m->tx * TILE - cx, y = m->ty * TILE - cy;
+
+    gfx_line(x + 2, y - 8, x + 2, y + 1, C_WHITE);         /* a pipe down, and its mouth */
+    gfx_line(x + 6, y - 8, x + 6, y + 1, C_WHITE);
+    gfx_line(x, y - 5, x + 8, y - 5, C_LBLUE);             /* a flange */
+    gfx_line(x + 4, y + 2 + (frame & 3), x + 4, y + 7, C_LCYAN);    /* what pours */
+}
+
+static void draw_drain(const Machine *m, int cx, int cy)
+{
+    int x = m->tx * TILE - cx, y = m->ty * TILE - cy + TILE;  /* the floor under it */
+
+    gfx_line(x, y, x + 7, y, C_WHITE);                     /* a grate */
+    gfx_line(x + 1, y + 1, x + 1, y + 3, C_WHITE);
+    gfx_line(x + 4, y + 1, x + 4, y + 3, C_WHITE);
+    gfx_line(x + 7, y + 1, x + 7, y + 3, C_WHITE);
+}
+
 static void draw_furnace(const Machine *m, int cx, int cy)
 {
     int x = m->tx * TILE - cx, y = m->ty * TILE - cy;
@@ -220,6 +249,8 @@ void machines_draw(int camx, int camy, int frame)
         case 'P': draw_press(&machines[i], camx, camy, frame); break;
         case 'L': draw_leak(&machines[i], camx, camy); break;
         case 'F': draw_furnace(&machines[i], camx, camy); break;
+        case 'T': draw_tap(&machines[i], camx, camy, frame); break;
+        case 'D': draw_drain(&machines[i], camx, camy); break;
         }
     }
 }

@@ -135,6 +135,19 @@ static const Demo demos[DEMO_COUNT] = {
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL10.TXT"},
     {"tnt-chimney", 137, 35, W_TNT,      1150, 280,   5,  40, 330,
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL10.TXT"},
+    /* Level 11: the waterworks. At the bottom of the pool, holding its breath; the hut set
+     * alight and then the tank over it shot; the flush, as the wave comes, and after, the
+     * grunts in the pit; and the dam, blown, the valley flooding (the busiest: for /BENCH). */
+    {"water-dive",  18, 41, W_PISTOL,     240, 320,   0,   0, 150,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL11.TXT"},
+    {"water-hut",   27, 35, W_FLAMER,     290, 250,   5,  60, 160,
+                    W_PISTOL, 80, 90, 268, 195,   0,  0,  0,   0,  0,   0,   0, "LEVEL11.TXT"},
+    {"water-flush", 41, 35, W_PISTOL,     522, 190,   5,  10,  75,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL11.TXT"},
+    {"water-flush-after", 41, 35, W_PISTOL, 522, 190, 5, 10, 400,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL11.TXT"},
+    {"water-dam",  105, 29, W_TNT,       1001, 181,   5,   6, 360,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL11.TXT"},
 };
 
 const char *demo_name(int n)

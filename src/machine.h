@@ -7,6 +7,7 @@
  *    the floor, and rises slowly, round and round. Whatever is under it as it comes down is
  *    crushed: you, a grunt, the walker's mortars. Resting, it's in the way: walk round it,
  *    or wait. Presses in a row start out of step, so there's a rhythm to running through.
+ *  - A tap pours water into its tile, all the time; a drain takes away what reaches it.
  *  - A leak lets gas out into its tile, all the time: an open room thins it, a closed one
  *    fills, and chokes, and a spark sets it off.
  *  - A furnace's mouth is fire, all the time: it burns whoever goes in, and lights gas

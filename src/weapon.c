@@ -676,6 +676,10 @@ static int update_charge(Charge *c)
         c->stuck = 0;                           /* what it was on has gone: it falls */
     if (!c->stuck) {
         c->vy = MIN(c->vy + GRENADE_GRAVITY, FIX(6));
+        if (world_any_water && world_water_px(px, py) >= WATER_DOUSE) {    /* in water: it slows, and sinks */
+            c->vx = c->vx * 200 / 256;
+            c->vy = MIN(c->vy, FIX(1));
+        }
         nx = c->x + c->vx;
         if (world_solid_px(UNFIX(nx), py)) {
             stick(c, px, py, c->vx > 0 ? 1 : -1, 0);
@@ -742,6 +746,13 @@ static int update_one(Proj *p)
         }
         if (charge_count > 0 && p->kind == PROJ_BULLET && shoot_charge(px, py))
             return 0;
+        if (p->kind == PROJ_FLAME && world_any_water && world_water_px(px, py) >= WATER_DOUSE) {
+            if (rnd(3) == 0) {                  /* out, in a puff of steam */
+                int rvx = rnd_pm(48), rvy = -rnd(96), rlife = 15 + rnd(15);
+                particle_spawn(P_SMOKE, p->x, p->y, rvx, rvy, rlife, C_WHITE);
+            }
+            return 0;
+        }
         b = body_shield_at(p->x, p->y, p->team);
         if (b != 0) {                           /* a shield: it stops there */
             hit_shield(p, b);

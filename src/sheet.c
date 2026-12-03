@@ -104,6 +104,12 @@ void sheet_mark(int tx, int ty)
     mark(tx, ty + 1);
 }
 
+void sheet_mark_tile(int tx, int ty)
+{
+    if (sheet != 0)
+        mark(tx, ty);                   /* alone: its neighbours' outlines are the same */
+}
+
 /* For /CHECKCELLS: the screenful at (camx, camy) drawn again whole, against the sheet.
  * Every tile should match: a mismatch is a tile changed without sheet_mark, or one that
  * the needed region (gfx.h) left out. Each is counted as a failure. */

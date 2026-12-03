@@ -86,6 +86,8 @@ typedef struct Body {
     int ai_burst;               /* shots left in this burst */
     int ai_grenade;             /* ticks until it may throw another grenade */
     int choke;                  /* ticks with its head in gas: every GAS_CHOKE_EVERY, it hurts */
+    int under;                  /* ticks its head's been under water: past WATER_BREATH, drowning */
+    int swimming;               /* its middle is under water (world.h) */
     int serial;                 /* unique to this spawning: its gibs carry it */
     int lost;                   /* parts lost so far: their numbers in the exploded view */
     /* What it wants to do this tick: set by the player's input or the AI. */

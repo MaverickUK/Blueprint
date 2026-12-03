@@ -24,6 +24,7 @@
 void sheet_build(void);                 /* the level, as it starts */
 void sheet_free(void);
 void sheet_mark(int tx, int ty);        /* tile (tx, ty)'s look has changed */
+void sheet_mark_tile(int tx, int ty);   /* ... and not its outline: its water */
 /* Draws the marked tiles again, before a frame, and marks where they are on the screen as
  * changed (screen.h), for a camera at (viewx, viewy). */
 void sheet_refresh(int viewx, int viewy);

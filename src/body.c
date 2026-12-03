@@ -35,6 +35,14 @@ static int next_serial;         /* every body spawned gets its own number */
 #define GROUND_ACCEL 64
 #define AIR_ACCEL    28
 #define LAND_TICKS   10         /* the longest squat, from the hardest landing */
+/* In water (world.h): a body whose middle is under it sinks at a quarter of gravity, slowed
+ * by the water's drag, walks at half speed, and swims up while jump is held; with its head
+ * out, jump takes it out as from the ground. What flows past it pushes it along. */
+#define SWIM_SINK    (GRAVITY / 4)
+#define SWIM_DRAG    232        /* of its speed, out of 256, kept each tick */
+#define SWIM_UP      40         /* fixed px/tick/tick, jump held */
+#define SWIM_RISE    FIX(2)     /* the fastest it swims up */
+#define FLOW_PUSH    1          /* fixed px/tick a tick, for each unit of flow */
 
 Body bodies[MAX_BODIES];
 Body *const player = &bodies[0];
@@ -95,6 +103,7 @@ Body *body_spawn(int kind, int x, int y)
         b->weapon = level_info.sole_weapon - 1; /* a level for one weapon */
     b->cooldown = 0;
     b->burn = b->bleed = b->walk = b->hurt = 0;
+    b->under = b->swimming = 0;
     b->ai_state = AI_PATROL;
     b->ai_timer = rnd(8);
     b->ai_seen = b->ai_wait = 0;
@@ -630,6 +639,13 @@ static void move(Body *b)
     }
     if (b->shielding)                           /* behind a shield: slowly */
         max /= 2;
+    /* In water: its middle under, slowed; its head out too, it can jump out. */
+    b->swimming = world_any_water && world_water_px(UNFIX(b->x), UNFIX(b->y)) >= WATER_DEEP;
+    if (b->swimming) {
+        max /= 2;
+        if (world_water_px(UNFIX(b->x), UNFIX(BODY_TOP(b)) + 2) < WATER_DEEP)
+            b->coyote = MAX(b->coyote, 1);
+    }
     /* Ducking: on the ground, holding it, not jumping. A jump stands you up, if there's
      * room: under something low you stay down until you're out from under it. */
     if (b->crouch && !room_to_stand(b))
@@ -679,7 +695,23 @@ static void move(Body *b)
         b->jet = 1;
     if (!b->want_jump || (b == player && player_fuel == 0))
         b->jet = 0;
-    b->vy += GRAVITY;
+    /* What flows past its feet or its middle pushes it along: a wave knocks you over. */
+    if (world_any_water) {
+        int flow = world_water_flow_px(UNFIX(b->x), UNFIX(b->y) + BODY_HH - 2)
+                 + world_water_flow_px(UNFIX(b->x), UNFIX(b->y));
+
+        b->vx = CLAMP(b->vx + flow * FLOW_PUSH, -MAX_SPEED, MAX_SPEED);
+    }
+    if (b->swimming) {
+        b->vy += SWIM_SINK;
+        if (b->want_jump && !b->jumping)        /* swimming up */
+            b->vy = MAX(b->vy - SWIM_UP, -SWIM_RISE);
+        b->vx = b->vx * SWIM_DRAG / 256;
+        if (!b->jumping)                        /* a jump out isn't dragged back */
+            b->vy = b->vy * SWIM_DRAG / 256;
+    } else {
+        b->vy += GRAVITY;
+    }
     if (b->jet) {
         if (b->vy > -k->jet_rise)               /* it doesn't slow a faster rise */
             b->vy = MAX(b->vy - k->jet, -k->jet_rise);
@@ -763,6 +795,18 @@ static void burn_and_bleed(Body *b)
         }
     } else {
         b->choke = 0;
+    }
+    /* Water: in it, fire's out; its head under, it holds its breath, then drowns. */
+    if (b->swimming)
+        b->burn = 0;
+    if (world_any_water && world_water_px(bx, UNFIX(BODY_TOP(b)) + 3) >= WATER_DEEP) {
+        if (++b->under > WATER_BREATH && (b->under - WATER_BREATH) % WATER_DROWN_EVERY == 0) {
+            body_hit(b, WATER_DROWN, b->x, b->y, 0, 0, DMG_FIRE);
+            if (!b->active)
+                return;
+        }
+    } else {
+        b->under = MAX(0, MIN(b->under, WATER_BREATH) - WATER_GASP);
     }
     if (b->bleed > 0) {
         b->bleed--;

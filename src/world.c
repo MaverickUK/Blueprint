@@ -94,6 +94,8 @@ static unsigned char inside[MAX_MAP_H][MAX_MAP_W];     /* 1: inside a building (
 WorldView world_view;
 
 static Cell original[MAX_MAP_H][MAX_MAP_W];         /* the level as loaded */
+static unsigned char original_water[MAX_MAP_H][MAX_MAP_W];
+unsigned char world_water[MAX_MAP_H][MAX_MAP_W];
 
 /* Each material at each damage stage with each combination of outlined sides (EDGE_ bits),
  * made once: a tile is then one copy. 9 x 3 x 16 x 64 bytes, 27 KB. */
@@ -115,6 +117,9 @@ static int structure_changed;
 #define MAX_FALLING 512
 static struct { short tx, ty, ticks; } falling[MAX_FALLING];
 static int falling_count;
+
+static void water_wake(int tx, int ty);      /* water: below, with fire and gas */
+static void reset_water(void);
 
 static void activate(int tx, int ty)
 {
@@ -906,6 +911,7 @@ static void remove_tile(int tx, int ty)
     c->anchor = 0;
     set_edges_around(tx, ty);
     world_version++;
+    water_wake(tx, ty);                         /* water beside it can come in now */
     if (!bore)
         return;                                 /* glass: the structure doesn't notice */
     bearing_count--;
@@ -1047,7 +1053,8 @@ static void read_info(char *line, LevelInfo *li, int with_captions)
             copy_field(li->item, value, sizeof li->item);
         }
     } else if ((strcmp(line, "PRESS") == 0 || strcmp(line, "LEAK") == 0
-                || strcmp(line, "FURNACE") == 0) && with_captions && machine_count < MAX_MACHINES) {
+                || strcmp(line, "FURNACE") == 0 || strcmp(line, "TAP") == 0
+                || strcmp(line, "DRAIN") == 0) && with_captions && machine_count < MAX_MACHINES) {
         MachineSpec *m = &machine_specs[machine_count++];       /* "40 12 3": x, y, then a */
         m->kind = line[0];
         m->tx = (int)strtol(value, &value, 10);
@@ -1115,6 +1122,7 @@ int world_load(const char *path)
         return 0;
     }
     memset(original, 0, sizeof original);
+    memset(original_water, 0, sizeof original_water);
     memset(backdrop, 0, sizeof backdrop);
     memset(inside, 0, sizeof inside);
     any_inside = 0;
@@ -1153,6 +1161,10 @@ int world_load(const char *path)
                 spawns[spawn_count].tx = x;
                 spawns[spawn_count].ty = y;
                 spawn_count++;
+                continue;
+            }
+            if (ch == '~') {                    /* air, full of water */
+                original_water[y][x] = WATER_FULL;
                 continue;
             }
             m = material_of(ch);
@@ -1201,6 +1213,7 @@ void world_reset(void)
         world_solid_mat[x] = (unsigned char)((materials[x].flags & MF_SOLID) != 0);
     }
     memcpy(world, original, sizeof world);
+    memcpy(world_water, original_water, sizeof world_water);
     measured[M_STEEL] = measured[M_STONE] = measured[M_BRICK] = 1;
     measured[M_WOOD] = measured[M_CONCRETE] = measured[M_ALUMINIUM] = 1;
     memset(world_dims_down, 0, sizeof world_dims_down);
@@ -1240,6 +1253,7 @@ void world_reset(void)
     act_x1 = 0;
     structure_changed = 0;
     falling_count = 0;
+    reset_water();
 }
 
 /* ---- Collision ---- */
@@ -1568,11 +1582,20 @@ int world_heat(int tx, int ty, int ticks, int ivx, int ivy)
     return 1;
 }
 
+/* Is tile (tx, ty), or the air beside it, wet enough to put out fire? (Not on the map's
+ * edge.) */
+static int doused(int tx, int ty)
+{
+    return world_any_water && (world_water[ty][tx] >= WATER_DOUSE || world_water[ty - 1][tx] >= WATER_DOUSE
+        || world_water[ty + 1][tx] >= WATER_DOUSE || world_water[ty][tx - 1] >= WATER_DOUSE
+        || world_water[ty][tx + 1] >= WATER_DOUSE);
+}
+
 void world_ignite(int tx, int ty)
 {
     Cell *c;
 
-    if (tx <= 0 || ty <= 0 || tx >= world_w - 1 || ty >= world_h - 1)
+    if (tx <= 0 || ty <= 0 || tx >= world_w - 1 || ty >= world_h - 1 || doused(tx, ty))
         return;
     c = &world[ty][tx];
     if (materials[c->mat].flags & MF_SOLID) {
@@ -1653,8 +1676,8 @@ static void burn_solid(int tx, int ty, Cell *c)
     int i, k, nx, ny;
     Cell *n;
 
-    if (!(materials[c->mat].flags & MF_BURNS)) {
-        c->fire = 0;
+    if (!(materials[c->mat].flags & MF_BURNS) || doused(tx, ty)) {
+        c->fire = 0;                            /* or water's put it out */
         return;
     }
     fire_particle(tx, ty);
@@ -1693,6 +1716,10 @@ static int burn_air(int tx, int ty, Cell *c, int blasts_left)
     int i, nx, ny, blew = 0;
     Cell *n;
 
+    if (world_any_water && world_water[ty][tx] >= WATER_DOUSE) {
+        c->fire = 0;
+        return 0;
+    }
     if (c->gas >= GAS_BLAST && blasts_left > 0) {
         fx_explode(FIX(tx * TILE + 4), FIX(ty * TILE + 4), 14, 30, FIX(3), 6);
         sound_play(SND_GAS, tx * TILE + 4, ty * TILE + 4);
@@ -1747,6 +1774,8 @@ static void drift_gas(int tx, int ty, Cell *c)
         if (world_solid(nx, ny))
             continue;
         n = &world[ny][nx];
+        if (world_any_water && world_water[ny][nx] >= WATER_DEEP)
+            continue;                           /* gas doesn't go into water */
         if (n->gas < c->gas) {
             t = share[i != 0][c->gas - n->gas];
             n->gas = (unsigned char)(n->gas + t);
@@ -1759,6 +1788,247 @@ static void drift_gas(int tx, int ty, Cell *c)
         c->gas--;
     if (c->gas < 3)
         c->gas = 0;
+}
+
+/* ---- Water (world.h) ---- */
+
+/* The part of the map where water is moving, in tiles; empty when x1 < x0. */
+static int wet_x0 = 1, wet_y0 = 1, wet_x1, wet_y1;
+/* Each cell's water as it's drawn in the sheet: its height in pixels (in steps of two), and
+ * 16 if it has a surface (air above it). When it changes, the cell is drawn again. */
+static unsigned char water_look[MAX_MAP_H][MAX_MAP_W];
+/* The water that went across each cell sideways in the last update, + to the right. */
+static signed char water_flow[MAX_MAP_H][MAX_MAP_W];
+static unsigned char water_height[WATER_FULL + 1];     /* an amount's height in pixels */
+static unsigned char water_half[WATER_FULL + 1];       /* d / 2, rounded up */
+int world_any_water;            /* the level has had water (world.h) */
+
+static void wet(int tx, int ty)
+{
+    if (wet_x1 < wet_x0) {
+        wet_x0 = wet_x1 = tx;
+        wet_y0 = wet_y1 = ty;
+        return;
+    }
+    if (tx < wet_x0) wet_x0 = tx;
+    if (tx > wet_x1) wet_x1 = tx;
+    if (ty < wet_y0) wet_y0 = ty;
+    if (ty > wet_y1) wet_y1 = ty;
+}
+
+static int look_of(int tx, int ty)
+{
+    int h = water_height[world_water[ty][tx]];
+
+    if (h == 0)
+        return 0;
+    if (world_water[ty - 1][tx] == 0 && !world_solid_at[ty - 1][tx])
+        h |= 16;                                /* open to the air above: a surface */
+    return h;
+}
+
+void world_add_water(int tx, int ty, int amount)
+{
+    unsigned char *w;
+
+    if (tx <= 0 || ty <= 0 || tx >= world_w - 1 || ty >= world_h - 1 || world_solid_at[ty][tx])
+        return;
+    w = &world_water[ty][tx];
+    *w = (unsigned char)MIN(WATER_FULL, *w + amount);
+    world_any_water = 1;
+    wet(tx, ty);
+}
+
+void world_drain(int tx, int ty)
+{
+    if (tx <= 0 || ty <= 0 || tx >= world_w - 1 || ty >= world_h - 1 || world_water[ty][tx] == 0)
+        return;
+    world_water[ty][tx] = 0;
+    wet(tx, ty);
+}
+
+int world_water_px(int px, int py)
+{
+    int tx = px >> 3, ty = py >> 3;
+
+    if (px < 0 || py < 0 || tx >= world_w || ty >= world_h)
+        return 0;
+    return world_water[ty][tx];
+}
+
+int world_water_flow_px(int px, int py)
+{
+    int tx = px >> 3, ty = py >> 3;
+
+    if (px < 0 || py < 0 || tx >= world_w || ty >= world_h || world_water[ty][tx] < WATER_DOUSE)
+        return 0;                               /* a film doesn't push */
+    return water_flow[ty][tx];
+}
+
+/* A tile's gone: the water round it may move now. */
+static void water_wake(int tx, int ty)
+{
+    int x, y;
+
+    for (y = ty - 1; y <= ty + 1; y++)
+        for (x = tx - 1; x <= tx + 1; x++)
+            if (x > 0 && y > 0 && x < world_w - 1 && y < world_h - 1 && world_water[y][x])
+                wet(x, y);
+}
+
+/* Some of c's water across to n, beside it, if n is lower by WATER_SETTLE or more: half the
+ * difference, so that they're level. Returns what went. */
+static int level_out(unsigned char *c, unsigned char *n)
+{
+    int t;
+
+    if (*n + WATER_SETTLE > *c)
+        return 0;
+    t = water_half[*c - *n];
+    *n = (unsigned char)(*n + t);
+    *c = (unsigned char)(*c - t);
+    return t;
+}
+
+/* One update: from the bottom row up, so water that falls into a row isn't moved again in
+ * the same update, and along each row one way and then, next time, the other. */
+static void update_water(void)
+{
+    static int dir;
+    int x, y, i, x0, y0, x1, y1, t, side, k, moved, look;
+    unsigned char *c, *n;
+    Cell *cell;
+
+    if (wet_x1 < wet_x0)
+        return;
+    x0 = MAX(1, wet_x0 - 1);
+    x1 = MIN(world_w - 2, wet_x1 + 1);
+    y0 = MAX(1, wet_y0 - 1);
+    y1 = MIN(world_h - 2, wet_y1 + 1);
+    wet_x0 = 1;
+    wet_x1 = 0;
+    dir = !dir;
+    for (y = y0; y <= y1; y++)
+        memset(&water_flow[y][x0], 0, x1 - x0 + 1);
+    for (y = y1; y >= y0; y--) {
+        for (i = 0; i <= x1 - x0; i++) {
+            x = dir ? x0 + i : x1 - i;
+            c = &world_water[y][x];
+            if (*c == 0)
+                continue;
+            if (world_solid_at[y][x]) {         /* a tile where it was: it's gone */
+                *c = 0;
+                continue;
+            }
+            moved = 0;
+            if (!world_solid_at[y + 1][x]) {    /* down, as far as there's room */
+                n = &world_water[y + 1][x];
+                t = MIN(*c, WATER_FULL - *n);
+                if (t > 0) {
+                    *n = (unsigned char)(*n + t);
+                    *c = (unsigned char)(*c - t);
+                    moved = 1;
+                    wet(x, y + 1);
+                }
+            }
+            /* Resting on something (a floor, or water that's full), it spreads. */
+            if (*c > 0 && (world_solid_at[y + 1][x]
+                                 || world_water[y + 1][x] > WATER_FULL - WATER_SETTLE)) {
+                for (k = 0; k < 2; k++) {
+                    side = (k == 0) == dir ? -1 : 1;
+                    if (world_solid_at[y][x + side])
+                        continue;
+                    t = level_out(c, &world_water[y][x + side]);
+                    if (t > 0) {
+                        water_flow[y][x] = (signed char)CLAMP(water_flow[y][x] + side * t, -127, 127);
+                        moved = 1;
+                        wet(x + side, y);
+                    }
+                }
+                if (*c < WATER_FILM && world_solid_at[y + 1][x]) {
+                    *c = 0;               /* a film on the floor: it dries */
+                    moved = 1;
+                }
+            }
+            cell = &world[y][x];
+            if (*c >= WATER_DEEP && cell->gas > 0) {    /* gas is pushed up out of it */
+                if (!world_solid_at[y - 1][x]) {
+                    world[y - 1][x].gas = (unsigned char)MIN(255, world[y - 1][x].gas + cell->gas);
+                    activate(x, y - 1);
+                }
+                cell->gas = 0;
+            }
+            if (*c >= WATER_DOUSE)
+                cell->fire = 0;
+            if (moved)
+                wet(x, y);
+        }
+    }
+    /* What's changed to look at is drawn again. */
+    for (y = y0; y <= y1; y++)
+        for (x = x0; x <= x1; x++) {
+            if (world_water[y][x] == 0 && water_look[y][x] == 0)
+                continue;                       /* dry, and drawn dry */
+            look = look_of(x, y);
+            if (look != water_look[y][x]) {
+                water_look[y][x] = (unsigned char)look;
+                sheet_mark_tile(x, y);
+            }
+        }
+}
+
+/* The water as the level starts: its tables, and how it looks. All of it is looked at in
+ * the first update: what's level doesn't move, and isn't looked at again till it's let. */
+static void reset_water(void)
+{
+    int x, y;
+
+    for (x = 0; x <= WATER_FULL; x++) {
+        /* In steps of two pixels: drawn again half as often as it moves. */
+        water_height[x] = (unsigned char)((x * TILE / 2 + WATER_FULL - 1) / WATER_FULL * 2);
+        water_half[x] = (unsigned char)((x + 1) / 2);
+    }
+    wet_x0 = 1;
+    wet_x1 = 0;
+    memset(water_flow, 0, sizeof water_flow);
+    memset(water_look, 0, sizeof water_look);
+    world_any_water = 0;
+    for (y = 1; y < world_h - 1; y++)
+        for (x = 1; x < world_w - 1; x++) {
+            if (world_water[y][x]) {
+                water_look[y][x] = (unsigned char)look_of(x, y);
+                wet(x, y);                      /* once, to settle what isn't level */
+                world_any_water = 1;
+            }
+        }
+}
+
+int world_water_view(int camx, int camy, int *wx, int *wy)
+{
+    int tx, ty, tx0 = MAX(1, camx >> 3), ty0 = MAX(1, camy >> 3), best = 0, depth, y, off;
+    int mid = (camx + SCREEN_W / 2) >> 3, best_off = 1000;
+    int tx1 = MIN(world_w - 2, (camx + SCREEN_W) >> 3), ty1 = MIN(world_h - 2, (camy + SCREEN_H) >> 3);
+
+    if (!world_any_water)
+        return 0;
+    /* Down each column on the screen to its first surface, then the water under it. */
+    for (tx = tx0; tx <= tx1; tx++)
+        for (ty = ty0; ty <= ty1; ty++) {
+            if (!(water_look[ty][tx] & 16))
+                continue;
+            depth = 0;
+            for (y = ty; y < world_h - 1 && world_water[y][tx] > 0; y++)
+                depth += water_height[world_water[y][tx]];
+            off = ABS(tx - mid);
+            if (depth > best || (depth == best && off < best_off)) {   /* nearer the middle */
+                best = depth;
+                best_off = off;
+                *wx = tx * TILE + TILE / 2;
+                *wy = ty * TILE + TILE - water_height[world_water[ty][tx]];
+            }
+            break;
+        }
+    return best;
 }
 
 /* Collapse runs every tick: creaking tiles count down, then fall. */
@@ -1793,7 +2063,9 @@ void world_update(void)
     Cell *c;
 
     update_collapse();
-    if (++phase & 3)            /* fire and gas move at a quarter of the tick rate */
+    if ((++phase & 1) == 0)     /* water moves at half the tick rate */
+        update_water();
+    if (phase & 3)              /* fire and gas at a quarter */
         return;
     if (act_x1 < act_x0)
         return;
@@ -2042,6 +2314,29 @@ int world_tile_opaque(int tx, int ty)
     return m != M_EMPTY && m != M_FRAME;
 }
 
+/* Water in a tile, as a section shows it: a line where its surface is, and short dashes,
+ * staggered, below it, fixed to the world. */
+static void draw_water(int tx, int ty, int sx, int sy, int look)
+{
+    unsigned char rows[8];
+    int r, top = TILE - (look & 15);
+
+    for (r = 0; r < TILE; r++) {
+        if (r < top)
+            rows[r] = 0;
+        else if (r == top && (look & 16))
+            rows[r] = 0xFF;
+        else if ((r & 3) == 1)
+            rows[r] = (unsigned char)((tx & 1) ? 0x0E : 0x00);
+        else if ((r & 3) == 3)
+            rows[r] = (unsigned char)((tx & 1) ? 0x00 : 0xE0);
+        else
+            rows[r] = 0;
+    }
+    (void)ty;
+    gfx_ink_tile(sx, sy, rows, C_LCYAN);
+}
+
 void world_draw_tiles(int camx, int camy)
 {
     int tx, ty, tx0 = camx >> 3, ty0 = camy >> 3, sx, sy, tx_a, tx_b, ty_a, ty_b;
@@ -2055,6 +2350,8 @@ void world_draw_tiles(int camx, int camy)
         for (tx = tx_a; tx <= tx_b; tx++) {
             sx = ox + (tx - tx0) * TILE;
             c = &world[ty][tx];
+            if (water_look[ty][tx])                 /* water: under a frame, in air */
+                draw_water(tx, ty, sx, sy, water_look[ty][tx]);
             if (c->mat == M_FRAME)                  /* a pillar, over what's behind */
                 draw_frame(sx, sy, 0);
             else if (c->mat != M_EMPTY)

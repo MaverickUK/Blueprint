@@ -2,6 +2,20 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.23.0-alpha.3] - 2026-12-03
+
+The third of the player's ideas: water, with a test sheet to play with it.
+
+### Added
+- **Water:** an amount in each tile of air. It falls, and levels out along whatever it rests on, as far as it's lower by more than a little; a film on a floor dries. It only moves where it's moving: a pool that's found its level costs nothing until a tile beside it goes. No pressure: it doesn't climb a U-bend, and a wall of it slumps as a slope that flattens rather than a wave.
+- **What it does:** it puts out fire in it and beside it, and the flamer's flames go out in it in a puff of steam. It pushes gas up out of itself. It slows you to half speed; with your middle under, you sink slowly and hold jump to swim up, and at the surface jump takes you out. Your head under, you hold your breath for 6 seconds (AIR, over you, light red in the last two), then drown, 8 every 20 ticks. Enemies don't swim, and drown. The way it flows pushes what's standing or swimming in it, so a wave carries grunts along. A charge of TNT in it slows and sinks.
+- **Drawn as in a section:** a light cyan line at its surface and short dashes below, kept in the sheet like a tile, and over the deepest water on the screen the water-level mark, a triangle point down, with its depth.
+- **In a level file:** `~` in the main layer is a tile full of water; `@TAP x y` pours water in, all the time; `@DRAIN x y` takes away what reaches it.
+- **Level 11, the waterworks** (`tools/levelgen/level11.py`), water's test sheet: a deep pool with grenades at its bottom; a wooden hut, the flamer, and a tank of water over the hut; the flush, a tank of glass on a plinth whose water carries the grunts in front of it into a pit, where they drown, and a door in its back for TNT; a flooded cistern with a wooden floor over a drain, and the Retrieve mission's key at its bottom; and a brick dam holding a reservoir over a valley with enemies in it, to blow from a hill and swim across after. Five scenes from it for the screenshots and the benchmark, and a tour (`tools/tours/LEVEL11.TXT`) for its video.
+
+### Speed
+- At 386 speed in DOSBox-X, the ten benchmark scenes are unchanged (within 0.1 ms): levels without water never ask about it. The dam bursting averages 31.4 ms a frame. Water is kept in its own array beside the map: as a byte in each cell, it made the cell 8 bytes rather than 7, and that alone made every scene 1-2% slower.
+
 ## [0.23.0-alpha.2] - 2026-12-03
 
 The second of the player's ideas: TNT, with a test sheet where it's the only weapon.

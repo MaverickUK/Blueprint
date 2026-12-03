@@ -183,6 +183,41 @@ void world_ignite(int tx, int ty);
 int  world_heat(int tx, int ty, int ticks, int ivx, int ivy);
 int  world_heat_done(int tx, int ty);
 void world_add_gas(int tx, int ty, int amount);
+
+/* Water: an amount in each cell of air (world_water), WATER_FULL a full tile. Every other tick, where it's
+ * moving (a quiet pool costs nothing), it falls into the cell below as far as that has
+ * room, and what can't fall levels out with the cells beside it, if they're lower by at
+ * least WATER_SETTLE. No pressure: it finds its level in a pool and pours over edges, but
+ * doesn't climb a U-bend. It puts out fire, pushes gas up out of it, and pushes what's in
+ * it the way it flows. It's drawn into the sheet (sheet.h), like a tile: a cell is drawn
+ * again only when its height, to the pixel, or its surface changes. '~' in a level file is
+ * a cell full of it (in the main layer; in the background layer, it's the sea). */
+#define WATER_FULL      255
+/* Each cell's water, in an array of its own beside the map: a byte in each Cell made it 8
+ * bytes, not 7, and that alone cost every scene 1-2% at 386 speed, water or none. */
+extern unsigned char world_water[MAX_MAP_H][MAX_MAP_W];
+#define WATER_SETTLE    3           /* lower than this by less, and it doesn't flow sideways */
+#define WATER_FILM      16          /* less than this on a floor dries: half a pixel */
+#define WATER_DEEP      128         /* a cell this full counts as under water */
+#define WATER_DOUSE     64          /* this much in a cell puts out fire in it and by it */
+/* Drowning: a body with its head under water holds its breath WATER_BREATH ticks, then
+ * loses WATER_DROWN hit points every WATER_DROWN_EVERY; out of it, it gets its breath back
+ * WATER_GASP times as fast. */
+#define WATER_BREATH    420
+#define WATER_DROWN     8
+#define WATER_DROWN_EVERY 20
+#define WATER_GASP      4
+/* The level has (or has had) water: where it hasn't, nothing need ask about it. */
+extern int world_any_water;
+void world_add_water(int tx, int ty, int amount);
+void world_drain(int tx, int ty);   /* a drain at tile (tx, ty): its water goes */
+int  world_water_px(int px, int py); /* the water in the cell at a pixel */
+/* How hard the water at a pixel flows sideways, and which way: the water that went across
+ * its cell in the last update, + to the right; 0 where there's less than WATER_DOUSE. */
+int  world_water_flow_px(int px, int py);
+/* The deepest water the camera at (camx, camy) sees: where its surface is, world pixels,
+ * and how deep it is there, pixels; 0 if it sees none. Looked for now and then: drawing's. */
+int  world_water_view(int camx, int camy, int *x, int *y);
 int  world_fire_px(int px, int py);  /* the fire in the cell at a pixel */
 int  world_gas_px(int px, int py);   /* the gas in the cell at a pixel: how dense */
 void world_flame(int tx, int ty);    /* flames in the air of tile (tx, ty), kept alight */
@@ -194,7 +229,9 @@ int  world_belt_px(int px, int py);
  *   @PRESS x y drop   a press: its housing on tiles x to x+2 of row y, its ram dropping
  *                     drop tiles below that, and back
  *   @LEAK x y         a broken pipe at tile (x, y), letting out gas, all the time
- *   @FURNACE x y      a furnace's mouth, tiles (x, y) to (x+1, y+1): fire, all the time */
+ *   @FURNACE x y      a furnace's mouth, tiles (x, y) to (x+1, y+1): fire, all the time
+ *   @TAP x y          a pipe at tile (x, y), pouring water into it, all the time
+ *   @DRAIN x y        a drain in tile (x, y): water that reaches it goes */
 typedef struct { char kind; int tx, ty, a; } MachineSpec;
 #define MAX_MACHINES 16
 extern MachineSpec machine_specs[MAX_MACHINES];
@@ -209,7 +246,7 @@ void world_stand(int px, int py);
 /* A falling block of material m landing at (x, y), fixed point: it shatters. */
 void world_shatter(int x, int y, int m, int vx);
 
-void world_update(void);            /* collapse, fire and gas: call once a tick */
+void world_update(void);            /* collapse, fire, gas and water: call once a tick */
 void world_draw_paper(int camx, int camy);          /* the paper, and back walls indoors */
 /* The tiles as they stand: what sheet.c keeps, drawn once (and again where they change). */
 void world_draw_tiles(int camx, int camy);

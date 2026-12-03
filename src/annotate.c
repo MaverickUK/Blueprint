@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "common.h"
+#include "game.h"
 #include "gfx.h"
 #include "world.h"
 #include "gib.h"
@@ -565,6 +566,46 @@ static void draw_world_notes(int camx, int camy)
     }
 }
 
+/* The water level, as a section marks it: a triangle, point down, on the surface of the
+ * deepest water on the screen, and its depth. Looked for every 8th frame (a look down each
+ * column on the screen): pools don't change that fast. */
+static void draw_water_level(int camx, int camy)
+{
+    static int every, depth, wx, wy;
+    static unsigned long seen_at;
+    char buf[16];
+    int x, y;
+
+    if ((every++ & 7) == 0 || game_ticks < seen_at)     /* or a new game: forget the last */
+        depth = world_water_view(camx, camy, &wx, &wy);
+    seen_at = game_ticks;
+    if (depth < TILE)
+        return;                                 /* a puddle: nothing to say */
+    x = wx - camx;
+    y = wy - camy;
+    gfx_line(x - 3, y - 5, x + 3, y - 5, C_LCYAN);
+    gfx_line(x - 3, y - 5, x, y - 1, C_LCYAN);
+    gfx_line(x + 3, y - 5, x, y - 1, C_LCYAN);
+    measure(buf, depth);
+    label(x + 5, y - 11, buf, C_LCYAN);
+}
+
+/* While the player's head is under water: the breath left, over it, light red in its last
+ * two seconds. Always shown, as the aim line is: it's what keeps you alive. */
+static void draw_breath(int camx, int camy)
+{
+    int left = WATER_BREATH - player->under, x, y;
+
+    if (!player->active || player->under == 0)
+        return;
+    x = UNFIX(player->x) - camx - 8;
+    y = UNFIX(BODY_TOP(player)) - camy - 7;
+    gfx_text(x - 14, y - 1, "AIR", left < 2 * TICK_HZ ? C_LRED : C_LCYAN);
+    gfx_box(x, y, 18, 4, C_WHITE);
+    if (left > 0)
+        gfx_rect(x + 1, y + 1, left * 16 / WATER_BREATH, 2, left < 2 * TICK_HZ ? C_LRED : C_LCYAN);
+}
+
 /* ---- Exploded views ---- */
 
 static const char *part_name(int part)
@@ -661,11 +702,13 @@ static void draw_view(const View *v, int camx, int camy, int with_list)
 void annotate_draw(int camx, int camy)
 {
     placed_count = 0;
+    draw_breath(camx, camy);
     if (settings.detail == DETAIL_OFF) {
         if (player->active && !player->shielding)
             draw_aim(camx, camy);
         return;
     }
+    draw_water_level(camx, camy);
     boss_annotate(camx, camy);                  /* first: it claims its places */
     /* The exploded view first, so the labels after it move out of its way. Only the latest
      * death gets one: several at once is a mess. Switched off for now: in play it was more

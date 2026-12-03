@@ -1,0 +1,59 @@
+; Level 11, the waterworks: ticks keys aim-x aim-y (see src/tour.h). The title block; then
+; into the pool, along its bottom, and up and out the far side
+90  -    80   0
+60  R    80   0
+; down through the cistern, out, and up the hill
+120 R    80  40
+40  RJ   80   0
+10  R    80   0
+; the hut: the flamer on its wall and roof, a step back, and the pistol at the tank over it
+5   5    80 -20
+70  F    80 -25
+15  L    80   0
+5   1    80 -80
+40  F    50 -80
+200 -    50 -80
+; the flush: from well back, a shot at the tank's glass; the wave carries the grunts into the
+; pit, and they drown
+75  R    80   0
+40  F    80 -40
+300 -    80   0
+; across the pit, onto the plinth, TNT on the door in the tank's back, and through
+400 -    80   0
+90  R    80   0
+30  RJ   80   0
+40  R    80   0
+20  RJ   80   0
+15  R    80   0
+5   8    80   0
+4   F    80   0
+30  L    80   0
+230 -    80   0
+; up the steps to the cistern's rim
+5   1    80   0
+20  RJ   80   0
+60  R    80   0
+20  RJ   80   0
+20  R    80   0
+14  J    80   0
+8   R    80   0
+30  -    80   0
+; a charge into the cistern: it sinks, and the floor and the far door go; the water drains
+5   8    80 -10
+4   F    80 -10
+350 -    80  20
+120 R    80   0
+15  RJ   80   0
+25  R    80   0
+15  RJ   80   0
+15  R    80   0
+10  R    80   0
+30  -    80   0
+; a charge at the dam's foot; another at the brute; then swim to the far wall, and up it
+5   8    80 -20
+4   F    80 -20
+200 -    80   0
+4   F    80 -10
+300 -    80   0
+330 RJ   80   0
+60  -    80   0

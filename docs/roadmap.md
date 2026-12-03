@@ -21,7 +21,7 @@ Before that: 0.20.1 fixed the Sound Blaster under SBEMU and VSBHDA; 0.20.0 broug
 
 **Seen once: `make bench` stuck for 49 minutes** at 386 speed with nothing written, and its 300-second watchdog (`dosbox_run` in tools/dosbox.sh) didn't stop it. Run again, the same build finished normally, so it's DOSBox-X or the watchdog, not the game. If it happens again, check whether the watchdog's `sleep` loop runs at all.
 
-**Asked for next:** the laser and mirrors, with a test level (on `feature/laser`); TNT, with a test level where it's the only weapon (on `feature/tnt`); then water, with one of its own (see [Weapons](#weapons) and [Liquids](#liquids-acid-and-controls)). Also waiting: rebase `feature/scales` and release it.
+**Asked for next:** the laser and mirrors, with a test level (on `feature/laser`); TNT, with a test level where it's the only weapon (on `feature/tnt`); water, with one of its own (on `feature/water`); then acid and controls (see [Weapons](#weapons) and [Liquids](#liquids-acid-and-controls)). Also waiting: rebase `feature/scales` and release it.
 
 What's next, roughly in order. How things work now is in [design.md](design.md).
 
@@ -375,7 +375,7 @@ From a player's feedback (3 December 2026), and from Worms and Liero: weapons fo
 
 From the same feedback. Water (below, in [Drawing on the drawing](#drawing-on-the-drawing)) first, then the rest on top of it.
 
-- **Water,** an amount a tile, flowing down and sideways, gas in reverse. *Next, after the laser, with a test level of its own.*
+- **Water,** an amount a tile, flowing down and sideways, gas in reverse. *Done on `feature/water` (0.23.0-alpha.3): it falls and levels out (no pressure), puts fire out, pushes gas up, carries what's in its way, and drowns; drawn in section in the sheet; `@TAP`, `@DRAIN`; the waterworks (level 11) to try it. Still to come: furniture and gibs floating, and the weight of water on a floor.*
   - A tank shot open floods the room below it. Its flow pushes bodies and props along (the push recoil uses), so it can wash enemies, or you, out of a room or off a ledge.
   - It puts fire out: the flamer and napalm against it.
   - Bodies in it deep float, or drown; props float.
