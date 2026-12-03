@@ -148,7 +148,33 @@ static void draw_aim(int camx, int camy)
                 && ABS(UNFIX(b->y) - my) < AIM_REACH + 16)
             nearby[nearby_count++] = b;
     }
-    if (w->proj == PROJ_GRENADE) {
+    if (w->proj == PROJ_LASER) {
+        /* The laser's path, as beam_trace will find it, turns and all, dashed. With the beam
+         * on, it's drawn already: its path, as the game traced it, is used, not traced again.
+         * What it ends on is labelled as for the others. */
+        BeamPath traced;
+        const BeamPath *path = weapon_beam_path(player);
+        int k;
+
+        if (path == 0) {
+            weapon_muzzle(player, &ex, &ey);
+            beam_trace(UNFIX(ex), UNFIX(ey), player->aim_x, player->aim_y, TEAM_PLAYER, w->life,
+                       0, &traced);
+            path = &traced;
+            for (k = 1; k < path->n; k++)
+                gfx_dashed_line(path->x[k - 1] - camx, path->y[k - 1] - camy, path->x[k] - camx,
+                                path->y[k] - camy, C_YELLOW, 2, 2);
+        }
+        px = path->x[path->n - 1];
+        py = path->y[path->n - 1];
+        switch (path->hit) {
+        case BEAM_TILE: hit = 1; break;
+        case BEAM_BODY: case BEAM_SHIELD: hit = 2; break;
+        case BEAM_PROP: hit = 3; prop = path->prop + 1; break;
+        case BEAM_BOSS: hit = 4; boss = path->part; break;
+        default: return;
+        }
+    } else if (w->proj == PROJ_GRENADE) {
         /* A grenade's arc, ticked through as update_grenade will move it, to the first
          * thing it hits: a dot every other tick. If the fuse runs out first, the circle
          * its blast will cover, where it goes off. */

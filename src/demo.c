@@ -105,6 +105,24 @@ static const Demo demos[DEMO_COUNT] = {
                     0, 0, 0, 0, 0,   1,  0,  0,   0,  0,   0,   0, "LEVEL8.TXT"},
     {"trooper",     54, 35, W_MACHINEGUN, 508, 280,  20, 120, TROOPER_TICKS,
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL8.TXT"},
+    /* Level 9: the optics lab. The laser cutting steel; aimed straight up, turned by two
+     * mirrors over the wall into the gas store, and what that does; through thick glass. */
+    {"laser-cut",   31, 35, W_LASER,      268, 284,   5,  45,  45,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL9.TXT"},
+    {"laser-mirrors", 50, 35, W_LASER,    404, 124,   5,  60,  40,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL9.TXT"},
+    {"laser-mirrors-after", 50, 35, W_LASER, 404, 124, 5,  60, 110,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL9.TXT"},
+    {"laser-glass", 76, 35, W_LASER,      700, 274,   5,  30,  25,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL9.TXT"},
+    /* Its second half: the beam banked off the mirrored ceiling, behind the wall; through
+     * the vault's window at its guard; and the watchtower's leg cut, and what falls. */
+    {"laser-bank", 102, 35, W_LASER,      900, 214,   5,  71,  70,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL9.TXT"},
+    {"laser-vault", 120, 35, W_LASER,    1040, 274,   5,  41,  40,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL9.TXT"},
+    {"laser-tower", 143, 35, W_LASER,    1172, 284,   5,  60, 140,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL9.TXT"},
 };
 
 const char *demo_name(int n)

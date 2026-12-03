@@ -21,7 +21,7 @@ Before that: 0.20.1 fixed the Sound Blaster under SBEMU and VSBHDA; 0.20.0 broug
 
 **Seen once: `make bench` stuck for 49 minutes** at 386 speed with nothing written, and its 300-second watchdog (`dosbox_run` in tools/dosbox.sh) didn't stop it. Run again, the same build finished normally, so it's DOSBox-X or the watchdog, not the game. If it happens again, check whether the watchdog's `sleep` loop runs at all.
 
-**Asked for next:** nothing yet. Candidates: rebase `feature/scales` and release it as 0.23.0; per-level objectives; a second boss; a demo mode, now that the two builds play the same game.
+**Asked for next:** the laser and mirrors, with a test level (on `feature/laser`), then water, with one of its own (see [Weapons](#weapons) and [Liquids](#liquids-acid-and-controls)). Also waiting: rebase `feature/scales` and release it.
 
 What's next, roughly in order. How things work now is in [design.md](design.md).
 
@@ -29,10 +29,11 @@ What's next, roughly in order. How things work now is in [design.md](design.md).
 2. [Redrawing only what changed](#2-redrawing-only-what-changed): the Commander Keen approach; done (0.18.0 to 0.22.5).
 3. [The visual style](#3-the-visual-style): chosen (Annotated Blueprint, in 0.2.0), with what's still to come.
 4. [Later](#4-later): fix the exploded view; spawns plotted in, by difficulty; a tutorial with notes as objectives.
-5. [Gameplay ideas](#5-gameplay-ideas): objectives per level, bosses, enemy revisions, the shield, fall damage, a rope, levels at other scales, more for buildings, drawing platforms, hidden lines, layers and water.
+5. [Gameplay ideas](#5-gameplay-ideas): objectives per level, bosses, enemy revisions, the shield, fall damage, a rope, levels at other scales, more for buildings, drawing platforms, hidden lines, layers; new weapons (a laser and mirrors, explosives from Worms and Liero); water, acid and controls.
 6. [Sound](#6-sound): effects done (0.14.0); AdLib music still to come.
 7. [A level editor](#7-a-level-editor): in the browser, hosted on GitHub Pages, for anyone to make levels.
 8. [On Steam, and the Steam Deck](#8-on-steam-and-the-steam-deck): an ambition: Blueprint on Steam, played on a Steam Deck.
+9. [Rated for the machine](#9-rated-for-the-machine): levels that say what they need, so some can ask more than a 386.
 
 Measure everything with `make bench` before and after. For today's numbers see design.md, "Speed". In 0.16.0, in DOSBox-X, with the bench's mostly still cameras, a 386DX-33 draws 15–31 frames a second, a 486DX-33 31–62, and a 486DX2-66 62–91. The game logic is 3–24% of a frame; drawing is 46–74%, and getting it to the EGA 19–48%.
 
@@ -334,6 +335,54 @@ Ideas from 27 November 2026, not yet in order. Most take a convention of technic
 - **Fall damage,** for you and enemies alike. A body landing faster than a safe speed is hurt by how much faster: say a fall of up to 5 tiles is free, and anything more costs, up to a lethal drop from the top of the office block. `move()` in body.c already knows the speed it landed at (the landing squat uses it), so it's a line or two plus numbers in `kinds[]` (a safe speed and damage per px/tick over it; a brute could be tougher). It makes the structure a weapon: shoot out a skylight or a glass roof, or the floor under someone, and they fall to their death, or to a floor below and a fight with whoever's there. Ideas to go with it: a hard landing can take a leg off (as a blast does); landing on another body hurts both, so an enemy can be dropped onto another; falling glass shards cut; the jetpack, lit just before landing, breaks a fall (so it's worth fuel later). The annotations could show it: the drop under you as a dimension, in red when it's more than a safe fall.
 - **A rope.** A weapon that fires a hook; where it hits a solid tile, the rope pins there and the player swings. Each tick the player is pulled back to the rope's length if they move past it: a distance constraint, needing an integer square root but no floating point. Let go to fly off with the swing's speed. Later: hook an enemy and pull them in, or hook a loose tile and pull it down; shoot the rope to cut it.
 
+### Weapons
+
+From a player's feedback (3 December 2026), and from Worms and Liero: weapons for a physics sandbox, each a row in `weapons[]` and a little code in weapon.c. Each new weapon gets a test level of its own to tune it in (see the laser's).
+
+- **A laser, and mirrors.** *In progress on `feature/laser`; the test level is the optics lab (level 9): lessons, then a bank shot, a vault and a watchtower.* A beam that's there at once, from the muzzle to whatever stops it, while the trigger's held: high power, its charge running down every tick it's on, so it's short. It's traced, not moved (nothing travels, so `MAX_SPEED` doesn't come into it): a pixel at a time, a few hundred pixels, at most eight reflections.
+  - *It cuts anything but bedrock,* by heat, over time: the tile it's on loses hit points tick by tick, armour or no, and goes when the beam has been on it for its material's `cut` ticks (a column in `materials[]`): wood a moment, steel a second, concrete longer. Wood catches fire on the way. Bodies, shields, furniture and the boss take its damage each tick.
+  - *Glass lets it through,* and frames; it lights any gas it passes through.
+  - *Mirrors turn it:* `/` and `\`, diagonal, turn it as a mirror at 45° would, and `M`, a flat mirror, sends it back off whichever face it meets. The laser never hurts them; a bullet or a blast breaks them. So a turret's beam can be turned back on it, or a mirror shot out of the way.
+  - *Drawn* in yellow, a light red heat where it cuts; held, the aim line shows the path it will take, bounces and all.
+  - Later: laser turrets for enemies, beams as tripwires (for alarms, doors), the angles written at each reflection as on an optics diagram.
+- **Explosives,** each a small change to how a projectile behaves:
+
+  | Weapon | What it does | What the engine needs |
+  |---|---|---|
+  | Cluster bomb | bursts into five or six bomblets, each a small blast | a projectile that makes projectiles; a cap, as the pool has |
+  | Bouncing bomb | skips along in arcs, a small blast at each landing, a big one at the end | bounces counted (grenades bounce already) |
+  | Sticky bomb | sticks to the first tile or body it meets, and goes off on a timer | stuck to a tile (falling with it, if it falls) or a body |
+  | TNT | dropped where you stand, its fuse an annotation counting down (T-3 S) | only the drawing |
+
+- **Others that suit the physics,** roughly in order:
+
+  | Weapon | From | Here |
+  |---|---|---|
+  | Mine | Worms, Liero | set off by anyone near it, enemies too; one shaken loose by a collapse falls with it |
+  | Petrol bomb, napalm | Worms | burning liquid spread along a floor: fire does the rest |
+  | Gas grenade | Worms' skunk | a cloud of choking gas: the gas exists, this is a projectile |
+  | Rope | both | already in [Moving](#moving) |
+  | Foam gun | Worms' girder, Liero's dirtball | it makes material, not breaks it: foam that sets into a platform, or blocks a door. "Draw your own platforms" (below), as a weapon |
+  | Drill, blowtorch | Worms | a short-range tool that tunnels; the laser mostly covers it |
+  | Bouncing laser | Liero's zimm | a pulse that bounces off everything; once mirrors exist |
+  | Banana bomb | Worms | cluster bombs whose bomblets are cluster bombs: a "modern machine" weapon (see [9](#9-rated-for-the-machine)) |
+  | Air strike | Worms | bombs along a line you mark: for an outdoor level |
+
+  Not Worms' sheep or old woman: they're its own jokes. A Blueprint one instead: a wind-up surveying robot that walks along a floor and goes off at a wall.
+- **Where weapons come from.** Today a game has three of the five at random. A level should be able to say which it has (a mirror level needs the laser), as `@WEAPONS FIXED` does for the test range; the laser stays out of the random three until there are levels for it.
+
+### Liquids, acid and controls
+
+From the same feedback. Water (below, in [Drawing on the drawing](#drawing-on-the-drawing)) first, then the rest on top of it.
+
+- **Water,** an amount a tile, flowing down and sideways, gas in reverse. *Next, after the laser, with a test level of its own.*
+  - A tank shot open floods the room below it. Its flow pushes bodies and props along (the push recoil uses), so it can wash enemies, or you, out of a room or off a ledge.
+  - It puts fire out: the flamer and napalm against it.
+  - Bodies in it deep float, or drown; props float.
+  - It costs about what gas does, if only tiles with liquid in them are worked each tick.
+- **Acid:** the same flow, and each tick it eats the tiles it touches, by a resistance per material (a column in `materials[]`). Glass resists it, which is why it's kept in glass. Eating through a floor brings it down by the span rule: a broken acid tank slowly takes the room below with it.
+- **Controls:** switches, valves and levers, linked in the level file (say `@LINK`) to doors, hatches and tanks. Doors then come in two kinds: the ones you shoot down, and powered ones that slide. A first step towards [layers](#drawing-on-the-drawing), without the layer view.
+
 ### Buildings
 
 - **Glass in panes, backgrounds and furniture** are in 0.7.0, and clouds, birds, room labels and level markers in 0.8.0, with level 2 to try them. Still to come: lights that go out when shot (and rooms that darken), furniture that falls with its floor rather than just falling apart, and a few more pieces (sofas, monitors on their own, a water cooler that leaks).
@@ -515,3 +564,16 @@ Without Steam's store, it plays on a Deck today, free: in desktop mode, install 
 2. **`plat_sdl.c`:** a window, the palette, keyboard and mouse, sound; `make sdl` for Windows and Linux. Its screenshots and tours match the host's.
 3. **Gamepad controls,** the register and settings included, and notes that name the buttons for whichever is in use.
 4. **Steam:** the partner account and fee; the store page, its art and trailer; builds uploaded with Steamworks' tools; Steam Cloud for `BLUEPRT.CFG`; achievements, maybe (a level approved, each mission, the walker). Then ask Valve to review it for the Deck.
+
+## 9. Rated for the machine
+
+From the same feedback (3 December 2026): some effects and levels may be too much for a 386, and should say so, rather than be left out.
+
+**The rule underneath:** the game logic must play the same on every machine. Tours, demos and the DOS and host builds matching all depend on it. So a 386 can't work water more coarsely than a Pentium: they'd be playing different games. That gives two layers:
+
+1. **Levels are rated, not effects.** A level file says what it needs (say `@RATED 486`), and the register shows it in the title block (REQUIRES 486DX2). The game knows a 386 already (the alignment-check flag); on a machine below a level's rating it marks the level "will be slow", and still lets you play it. A level with a big flood, or an arsenal of banana bombs, is rated higher; the levels there are now stay 386.
+2. **What's only drawn can scale by machine,** as the detail setting does: spray, splashes, the beam's glow, smoke. They cost frames, never the game.
+
+Check first: whether "half particles" (a setting) changes only the drawing, or the game too (if particles light things, it's the game). Anything that changes the game belongs in a level's rating, not a setting.
+
+What there is to spend, from design.md's Speed: a real 386DX-33 draws quiet scenes at 26-33 frames a second, and burning gas at its worst at 130 ms a frame. Water should cost about what gas does; the laser and the explosives little; showers of bomblets are the particles' cost.

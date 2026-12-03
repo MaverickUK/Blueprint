@@ -17,44 +17,53 @@ static int stage_of(const Cell *c);
 #include "fx.h"
 
 /* The look is a blueprint: blue paper, materials told apart by their hatching (the pattern,
- * in colour), outlined (detail) on the sides that face air.
+ * in colour), outlined (detail) on the sides that face air. cut is the laser's ticks to cut
+ * through a whole tile (70 is a second), armour or not; 0: never.
  *
- *  name        sym  colour     detail    hp  armour span flags                         hatching */
+ *  name        sym  colour     detail    hp  armour span cut flags                     hatching */
 const Material materials[M_COUNT] = {
-    {"empty",    '.', C_BLUE,    C_BLUE,     0,  0,  0, 0,                              {0}},
-    {"bedrock",  '#', C_LBLUE,   C_WHITE,    0,  0,  0, MF_SOLID,
+    {"empty",    '.', C_BLUE,    C_BLUE,     0,  0,  0, 0, 0,                              {0}},
+    {"bedrock",  '#', C_LBLUE,   C_WHITE,    0,  0,  0, 0, MF_SOLID,
         {0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55}},      /* dense: solid rock */
-    {"steel",    'S', C_LBLUE,   C_WHITE,   30, 16, 12, MF_SOLID,
+    {"steel",    'S', C_LBLUE,   C_WHITE,   30, 16, 12, 70, MF_SOLID,
         {0x88, 0x55, 0x22, 0x55, 0x88, 0x55, 0x22, 0x55}},      /* cross-hatched */
-    {"stone",    's', C_LBLUE,   C_WHITE,  120,  4,  6, MF_SOLID,
+    {"stone",    's', C_LBLUE,   C_WHITE,  120,  4,  6, 42, MF_SOLID,
         {0x00, 0x20, 0x00, 0x02, 0x00, 0x40, 0x00, 0x04}},      /* stippled */
-    {"brick",    'B', C_LBLUE,   C_WHITE,   40,  2,  4, MF_SOLID,
+    {"brick",    'B', C_LBLUE,   C_WHITE,   40,  2,  4, 28, MF_SOLID,
         {0x88, 0x11, 0x22, 0x44, 0x88, 0x11, 0x22, 0x44}},      /* diagonal */
-    {"wood",     'W', C_LBLUE,   C_WHITE,   24,  1,  3, MF_SOLID | MF_BURNS,
+    {"wood",     'W', C_LBLUE,   C_WHITE,   24,  1,  3, 10, MF_SOLID | MF_BURNS,
         {0xFF, 0x00, 0x08, 0x00, 0xFF, 0x00, 0x40, 0x00}},      /* planks */
-    {"glass",    'G', C_LCYAN,   C_LCYAN,    4,  1,  1, MF_SOLID | MF_PANE | MF_NOEDGE,
+    {"glass",    'G', C_LCYAN,   C_LCYAN,    4,  1,  1, 0, MF_SOLID | MF_PANE | MF_NOEDGE,
         {0x24}},                                                /* double glazed: two panes */
-    {"door",     'D', C_YELLOW,  C_YELLOW,  90,  2,  2, MF_SOLID | MF_DOOR,
+    {"door",     'D', C_YELLOW,  C_YELLOW,  90,  2,  2, 35, MF_SOLID | MF_DOOR,
         {0x00, 0x44, 0x44, 0x44, 0x44, 0x44, 0x44, 0x00}},      /* yellow: shoot it */
-    {"canister", 'C', C_LGREEN,  C_LGREEN,   6,  1,  1, MF_SOLID | MF_GAS | MF_NOEDGE,
+    {"canister", 'C', C_LGREEN,  C_LGREEN,   6,  1,  1, 6, MF_SOLID | MF_GAS | MF_NOEDGE,
         {0x3C, 0x42, 0x81, 0x99, 0x99, 0x81, 0x42, 0x3C}},      /* a round tank */
-    {"pane",     '|', C_LCYAN,   C_LCYAN,    1,  1,  1, MF_SOLID | MF_PANE | MF_NOEDGE,
+    {"pane",     '|', C_LCYAN,   C_LCYAN,    1,  1,  1, 0, MF_SOLID | MF_PANE | MF_NOEDGE,
         {0x10}},                                                /* one thin pane */
-    {"thick glass", 'H', C_LCYAN, C_WHITE,  30,  2,  1, MF_SOLID | MF_PANE | MF_NOEDGE,
+    {"thick glass", 'H', C_LCYAN, C_WHITE,  30,  2,  1, 0, MF_SOLID | MF_PANE | MF_NOEDGE,
         {0x38}},                                                /* laminated: three thick */
-    {"aluminium", 'A', C_LBLUE,   C_WHITE,   30,  2,  8, MF_SOLID,
+    {"aluminium", 'A', C_LBLUE,   C_WHITE,   30,  2,  8, 35, MF_SOLID,
         {0xFF, 0x00, 0x00, 0x22, 0x00, 0x00, 0x00, 0x00}},      /* riveted plate: a seam, rivets */
-    {"frame",    'F', C_BLUE,    C_LBLUE,   30,  4,  8, MF_FRAME | MF_NOEDGE,
+    {"frame",    'F', C_BLUE,    C_LBLUE,   30,  4,  8, 0, MF_FRAME | MF_NOEDGE,
         {0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24}},      /* a pillar: two lines */
-    {"conveyor", '<', C_LBLUE,   C_WHITE,   30,  8, 12, MF_SOLID,
+    {"conveyor", '<', C_LBLUE,   C_WHITE,   30,  8, 12, 70, MF_SOLID,
         {0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF}},      /* a belt: its chevrons move */
-    {"conveyor", '>', C_LBLUE,   C_WHITE,   30,  8, 12, MF_SOLID,
+    {"conveyor", '>', C_LBLUE,   C_WHITE,   30,  8, 12, 70, MF_SOLID,
         {0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF}},
     /* Reinforced concrete: nothing breaks it (no armour, like bedrock), and it spans as far
      * as anything can, so it stands while anything joins it to the ground. Its hatching,
      * as on a drawing: dots, and the little triangles of the stones in it. */
-    {"concrete", 'R', C_LBLUE,   C_WHITE,    0,  0, 200, MF_SOLID,
+    {"concrete", 'R', C_LBLUE,   C_WHITE,    0,  0, 200, 140, MF_SOLID,
         {0x08, 0x14, 0x00, 0x81, 0x00, 0x20, 0x50, 0x02}},
+    /* Mirrors (weapon.c turns the laser off them): / and \ diagonal, a line across the
+     * tile, and M flat, a silvered plate. A bullet or a blast breaks one; the laser never. */
+    {"mirror",   '/', C_LCYAN,   C_WHITE,    3,  1,  2, 0, MF_SOLID | MF_NOEDGE | MF_MIRROR,
+        {0x01, 0x03, 0x06, 0x0C, 0x18, 0x30, 0x60, 0xC0}},
+    {"mirror",   '\\', C_LCYAN,  C_WHITE,    3,  1,  2, 0, MF_SOLID | MF_NOEDGE | MF_MIRROR,
+        {0x80, 0xC0, 0x60, 0x30, 0x18, 0x0C, 0x06, 0x03}},
+    {"mirror",   'M', C_LCYAN,   C_WHITE,    3,  1,  2, 0, MF_SOLID | MF_NOEDGE | MF_MIRROR,
+        {0xFF, 0x81, 0x89, 0x91, 0xA1, 0x81, 0x81, 0xFF}},
 };
 
 /* Cracks over a damaged tile: past a third gone, then past two thirds. */
@@ -1126,7 +1135,7 @@ int world_load(const char *path)
             world_w = len;
         for (x = 0; x < len; x++) {
             char ch = line[x];
-            if ((strchr("PgbtT23456+=j", ch) != 0) && spawn_count < MAX_SPAWNS) {
+            if ((strchr("PgbtT234567+=j", ch) != 0) && spawn_count < MAX_SPAWNS) {
                 spawns[spawn_count].kind = ch;
                 spawns[spawn_count].tx = x;
                 spawns[spawn_count].ty = y;
@@ -1486,6 +1495,63 @@ int world_damage(int tx, int ty, int dmg, int kind, int ivx, int ivy)
         if (kind != DMG_FIRE)
             debris(tx, ty, 1 + (eff > 8), dvx, dvy);
     }
+    return 1;
+}
+
+/* The laser (weapon.c). A door's tiles share the cut, as they do a bullet's damage: they
+ * lose their hit points together, and the door goes all at once. */
+int world_heat_done(int tx, int ty)
+{
+    const Cell *c;
+    const Material *m;
+
+    if (tx <= 0 || ty <= 0 || tx >= world_w - 1 || ty >= world_h - 1)
+        return 0;
+    c = &world[ty][tx];
+    m = &materials[c->mat];
+    if (m->cut == 0 || m->hp == 0)
+        return 0;
+    return m->cut * (m->hp - c->hp) / m->hp;
+}
+
+int world_heat(int tx, int ty, int ticks, int ivx, int ivy)
+{
+    Cell *c;
+    const Material *m;
+    int left, k, n, i;
+    int xs[MAX_DOOR], ys[MAX_DOOR];
+
+    if (tx <= 0 || ty <= 0 || tx >= world_w - 1 || ty >= world_h - 1)
+        return 0;                               /* the edge of the world never breaks */
+    c = &world[ty][tx];
+    m = &materials[c->mat];
+    if (!(m->flags & MF_SOLID) || m->cut == 0)
+        return 0;
+    if ((m->flags & MF_BURNS) && ticks >= m->cut / 2)
+        world_ignite(tx, ty);
+    if (m->flags & MF_DOOR) {
+        n = joined_tiles(tx, ty, xs, ys);
+    } else {
+        n = 1;
+        xs[0] = tx;
+        ys[0] = ty;
+    }
+    if (ticks >= m->cut) {
+        if (m->flags & MF_DOOR)
+            break_door(n, xs, ys, ivx, ivy);
+        else
+            destroy_tile(tx, ty, ivx / 4, ivy / 4);
+        return 1;
+    }
+    left = m->hp - m->hp * ticks / m->cut;      /* at least 1: ticks is less than cut */
+    if (left < c->hp)
+        for (i = 0; i < n; i++) {
+            c = &world[ys[i]][xs[i]];
+            k = stage_of(c);
+            c->hp = (unsigned char)left;
+            if (stage_of(c) != k)
+                sheet_mark(xs[i], ys[i]);       /* cracked further: it looks it */
+        }
     return 1;
 }
 

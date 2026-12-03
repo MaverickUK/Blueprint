@@ -17,6 +17,12 @@ Gameplay and the physics engine first. The look is an annotated blueprint (docs/
 - **Deterministic.** Game logic uses `rnd()`; drawing uses `vrnd()` and never `rnd()`, so how many frames are drawn can't change the game. Never two calls of either in one expression (C leaves the order of a call's arguments open: Watcom and clang differ); draw them into locals first. `make dosshots` must match `make shots` byte for byte, and the tours must play the same in DOS as on the host.
 - **Nothing moves faster than 7 px/tick** (`MAX_SPEED`, the particle clamp): less than a tile, so nothing tunnels through walls. Projectiles step 3 px at a time.
 - **Gameplay numbers live in tables**: `materials[]` (world.c), `weapons[]` (weapon.c), `kinds[]` (body.c), `ptypes[]` (particle.c). Tune there, and keep the tables in docs/design.md matching.
+- **Every feature pays its way on a 386.** Performance is part of the design of a new weapon, material, hazard or effect, not a pass afterwards:
+  - `make bench` before and after: the standard scenes must not get slower. A feature that is unused must cost nothing.
+  - Give it a benchmark scene of its own when it is at its busiest, and run `tools/profile.sh` on that scene. Nothing new should top the profile.
+  - Do per-tile work per tile, not per pixel. Skip what's empty. Bound every loop by a pool or a table.
+  - Something that can't be made cheap enough is rated in docs/design.md as for faster machines (a 486 or better), and is kept out of the levels a 386 should play.
+  - Put the numbers in docs/design.md (Speed) and in the changelog.
 - **Pools are fixed arrays** (particles, gibs, projectiles, bodies), packed with swap-remove; when full, something old makes way.
 - **Watcom keywords:** `near`, `far`, `huge` and friends can't be names, even in a 32-bit build.
 

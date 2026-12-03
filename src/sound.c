@@ -9,16 +9,18 @@
 
 const char *const sound_device_names[SOUND_DEVICES] = { "OFF", "PC SPEAKER", "SOUND BLASTER" };
 
-/* The names in SOUNDS.DAT, in the order of the SND_ enum: a check the two agree. */
-static const char *const names[SND_COUNT] = {
+/* The names in SOUNDS.DAT, in the order of the SND_ enum: a check the two agree. Sized by
+ * its names, so one left out stops the build (below) rather than loading nothing. */
+static const char *const names[] = {
     "pistol", "shotgun", "machine gun", "rockets", "flamer", "grenades",
     "hit steel", "hit stone", "hit wood", "glass", "hit body",
     "explosion", "gas", "canister",
     "creak", "collapse", "door",
     "jetpack", "hurt", "death", "pickup weapon", "pickup health", "pickup shield",
     "walker step", "walker mortar", "walker vent",
-    "approved", "rejected"
+    "approved", "rejected", "laser"
 };
+STATIC_CHECK(sound_names, sizeof names / sizeof names[0] == SND_COUNT);
 
 typedef struct {
     int prio, gap, ticks;

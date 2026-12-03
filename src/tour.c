@@ -101,7 +101,7 @@ int tour_input(Input *in)
         case 'S': in->shield = 1; break;
         case 'D': in->crouch = 1; break;
         default:
-            if (*k >= '1' && *k <= '6' && first)
+            if (*k >= '1' && *k <= '7' && first)
                 in->weapon = *k - '0';
         }
     }

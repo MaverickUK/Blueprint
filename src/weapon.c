@@ -19,9 +19,24 @@ const Weapon weapons[WEAPON_COUNT] = {
     {"rockets",      55, 1,   0, FIX(3),            0, 160, 520, PROJ_ROCKET, 180,  0, 0,  7, 3,   5},
     {"flamer",        2, 1,  60, FIX(3) + 128,    128,   2,  22, PROJ_FLAME,   26,  0, 0,    6, 2, 140},
     {"grenades",     40, 1,   4, FIX(5),            0, 130, 300, PROJ_GRENADE,105,  0, 0,    6, 3,   5},
+    /* The laser: a beam each tick, its damage each tick (to a body; a tile's is its
+     * material's cut), its life the beam's reach in pixels, its pickup ticks of beam. */
+    {"laser",         1, 1,   0, 0,                 0,   2,   0, PROJ_LASER,  400,  0, 0,    8, 2, 210},
 };
 
 int player_ammo[WEAPON_COUNT];
+
+/* A beam, kept from the tick it's fired to be drawn, and to know the tile it's cutting. */
+typedef struct {
+    const Body *owner;
+    int life;                   /* 2 when fired, down 1 a tick: drawn while not 0 */
+    int tx, ty, heat;           /* the tile it's on, and the ticks it has had */
+    const Body *last_body;      /* the body it was last on: a hit is counted once */
+    BeamPath path;
+} Beam;
+#define MAX_BEAMS 4
+static Beam beams[MAX_BEAMS];
+static int beam_count;
 
 typedef struct {
     int x, y, vx, vy;           /* fixed point */
@@ -35,6 +50,7 @@ static int count;
 void projs_clear(void)
 {
     count = 0;
+    beam_count = 0;
 }
 
 void proj_spawn(int kind, int team, int x, int y, int vx, int vy, int life, int damage, int knock)
@@ -52,6 +68,302 @@ void proj_spawn(int kind, int team, int x, int y, int vx, int vy, int life, int 
     p->knock = knock;
 }
 
+/* ---- The laser ---- */
+
+#define BEAM_NEAR 16
+
+/* How many more steps of dv (fixed point) v can take and stay in tile t (UNFIX(v) >> 3 == t):
+ * none in the way when dv is 0. */
+static int steps_in_tile(int v, int dv, int t, int none)
+{
+    if (dv > 0)
+        return (FIX(t * TILE + TILE) - 1 - v) / dv;
+    if (dv < 0)
+        return (v - FIX(t * TILE)) / -dv;
+    return none;
+}
+
+void beam_trace(int x0, int y0, int dx, int dy, int team, int reach, int ignite, BeamPath *out)
+{
+    const Body *near_by[BEAM_NEAR], *here[BEAM_NEAR], *b;
+    int near_tx0[BEAM_NEAR], near_tx1[BEAM_NEAR], near_ty0[BEAM_NEAR], near_ty1[BEAM_NEAR];
+    int left, right, top, bottom;
+    int near_count = 0, here_count = 0, shields_here = 0, solid = 0, busy = 0;
+    int x = FIX(x0) + 128, y = FIX(y0) + 128;   /* the middle of the pixel */
+    int lastx, lasty, ox, oy, px, py, tx, ty, ctx = -1, cty = -1, d, i, m, flags, t, s, r;
+    int bounces = 0, has_boss, bx0 = 0, by0 = 0, bx1 = 0, by1 = 0, bx, tile_prop = 0, n, k;
+    int mirror_tx = -1, mirror_ty = -1, side = 0, turned = 0;
+
+    out->n = 1;
+    out->x[0] = x0;
+    out->y[0] = y0;
+    out->hit = BEAM_NOTHING;
+    out->body = 0;
+    /* The bodies it could reach, found once, with the tiles their boxes (or shields) reach
+     * into; then, for each tile it enters, those that reach into it. Whether the tile is solid, and whether anything at all is
+     * in it (a body, furniture, the boss), is worked out then too, once a tile: most tiles
+     * are empty air, and a pixel in one costs only the step. */
+    for (i = 0; i < MAX_BODIES && near_count < BEAM_NEAR; i++) {
+        b = &bodies[i];
+        if (b->active && b->team != team && ABS(UNFIX(b->x) - x0) <= reach + 16
+                && ABS(UNFIX(b->y) - y0) <= reach + 24) {
+            /* Its box, pixels: [left, right) across, [top, bottom) down; a tile reaches it
+             * if any of its 8 pixels does. (>> 3 rounds down, negatives too.) */
+            r = b->shielding ? 16 : 0;
+            left = UNFIX(b->x) - BODY_HW - r;
+            right = UNFIX(b->x) + BODY_HW + r;
+            top = UNFIX(BODY_TOP(b)) - r;
+            bottom = UNFIX(b->y) + BODY_HH + r;
+            near_tx0[near_count] = ((left - TILE) >> 3) + 1;
+            near_tx1[near_count] = (right - 1) >> 3;
+            near_ty0[near_count] = ((top - TILE) >> 3) + 1;
+            near_ty1[near_count] = (bottom - 1) >> 3;
+            near_by[near_count++] = b;
+        }
+    }
+    has_boss = team == TEAM_PLAYER && boss_box(&bx0, &by0, &bx1, &by1);
+    px = x0;
+    py = y0;
+    for (d = 0; d < reach; d++) {
+        lastx = x;
+        lasty = y;
+        ox = px;
+        oy = py;
+        x += dx;
+        y += dy;
+        px = UNFIX(x);
+        py = UNFIX(y);
+        tx = px >> 3;
+        ty = py >> 3;
+        if (tx != ctx || ty != cty) {
+            ctx = tx;
+            cty = ty;
+            here_count = shields_here = 0;
+            for (i = 0; i < near_count; i++)
+                if (tx >= near_tx0[i] && tx <= near_tx1[i] && ty >= near_ty0[i] && ty <= near_ty1[i]) {
+                    here[here_count++] = near_by[i];
+                    shields_here |= near_by[i]->shielding;
+                }
+            tile_prop = prop_cell(tx, ty);
+            solid = world_solid(tx, ty);
+            busy = here_count || tile_prop || (has_boss && tx * TILE + TILE > bx0 && tx * TILE <= bx1
+                                               && ty * TILE + TILE > by0 && ty * TILE <= by1);
+            if (ignite && world_gas_px(px, py) >= GAS_IGNITE && world_fire_px(px, py) == 0)
+                world_ignite(tx, ty);
+        }
+        if (solid) {
+            if ((unsigned)tx >= (unsigned)world_w || (unsigned)ty >= (unsigned)world_h) {
+                px = ox;                        /* off the map: it ends at the edge */
+                py = oy;
+                break;
+            }
+            m = world[ty][tx].mat;
+            flags = materials[m].flags;
+            if (flags & MF_PANE)
+                continue;                       /* glass: on through it */
+            if (!(flags & MF_MIRROR)) {
+                out->hit = BEAM_TILE;
+                out->tx = tx;
+                out->ty = ty;
+                break;
+            }
+            if (bounces == BEAM_BOUNCES) {      /* turned enough: it ends at this one */
+                px = ox;
+                py = oy;
+                break;
+            }
+            if (m == M_MIRROR) {
+                /* Flat: back off the face it met, from the pixel before. */
+                if ((ox >> 3) != tx && (oy >> 3) == ty)
+                    dx = -dx;
+                else if ((oy >> 3) != ty && (ox >> 3) == tx)
+                    dy = -dy;
+                else {                          /* a corner: straight back */
+                    dx = -dx;
+                    dy = -dy;
+                }
+                x = lastx;
+                y = lasty;
+                px = ox;
+                py = oy;
+                out->x[out->n] = px;
+                out->y[out->n] = py;
+                out->n++;
+                bounces++;
+                continue;
+            }
+            /* Diagonal: on into the tile, turning where it crosses the line from corner to
+             * corner, which side of it is (px & 7) + (py & 7) - 7 for /, and
+             * (px & 7) - (py & 7) for \. */
+            s = m == M_MIRROR_UP ? (px & 7) + (py & 7) - 7 : (px & 7) - (py & 7);
+            if (tx != mirror_tx || ty != mirror_ty) {
+                mirror_tx = tx;
+                mirror_ty = ty;
+                side = s;
+                turned = 0;
+            }
+            if (!turned && (s == 0 || (s > 0) != (side > 0))) {
+                if (m == M_MIRROR_UP) {
+                    t = dx; dx = -dy; dy = -t;
+                } else {
+                    t = dx; dx = dy; dy = t;
+                }
+                turned = 1;                     /* back the way it came, on this side */
+                out->x[out->n] = px;
+                out->y[out->n] = py;
+                out->n++;
+                bounces++;
+            }
+            continue;
+        }
+        if (!busy) {
+            /* Nothing in this tile to stop it: on to its last pixel in the tile at once, as
+             * stepping there would (nothing it passes does anything), so the next step is
+             * into the next tile. */
+            k = MIN(steps_in_tile(x, dx, tx, reach), steps_in_tile(y, dy, ty, reach));
+            k = MIN(k, reach - 1 - d);
+            if (k > 0) {
+                x += k * dx;
+                y += k * dy;
+                d += k;
+                px = UNFIX(x);
+                py = UNFIX(y);
+            }
+            continue;
+        }
+        if (shields_here && (b = body_shield_at(x, y, team)) != 0) {
+            out->hit = BEAM_SHIELD;
+            out->body = (Body *)b;
+            break;
+        }
+        for (i = 0; i < here_count; i++) {
+            b = here[i];
+            bx = UNFIX(b->x);
+            if (px >= bx - BODY_HW && px < bx + BODY_HW && py >= UNFIX(BODY_TOP(b))
+                    && py < UNFIX(b->y) + BODY_HH)
+                break;
+        }
+        if (i < here_count) {
+            out->hit = BEAM_BODY;
+            out->body = (Body *)here[i];
+            break;
+        }
+        if (has_boss && px >= bx0 && px <= bx1 && py >= by0 && py <= by1
+                && (n = boss_part_in_box(px, py)) >= 0) {
+            out->hit = BEAM_BOSS;
+            out->part = n;
+            break;
+        }
+        if (tile_prop && (n = prop_at(px, py)) != 0) {
+            out->hit = BEAM_PROP;
+            out->prop = n - 1;
+            break;
+        }
+    }
+    out->x[out->n] = px;
+    out->y[out->n] = py;
+    out->n++;
+    out->dx = dx;
+    out->dy = dy;
+}
+
+void weapon_muzzle(const Body *b, int *x, int *y)
+{
+    int i, len = 5 + weapons[b->weapon].gun_len;
+
+    /* The muzzle reaches further from the shoulder than a tile is wide, so with a door or
+     * a pane right beside you it would be past it, and the shot would start on the far side.
+     * So if anything solid is on the way out to it, the shot starts just short of that, and
+     * its first step hits it. */
+    for (i = 1; i <= len; i++)
+        if (world_solid_px(UNFIX(b->x + b->aim_x * i), UNFIX(SHOULDER_Y(b) + b->aim_y * i)))
+            break;
+    *x = b->x + b->aim_x * (i - 1);
+    *y = SHOULDER_Y(b) + b->aim_y * (i - 1);
+}
+
+static Beam *beam_of(const Body *b)
+{
+    int i;
+
+    for (i = 0; i < beam_count; i++)
+        if (beams[i].owner == b)
+            return &beams[i];
+    if (beam_count == MAX_BEAMS)
+        beams[0] = beams[--beam_count];         /* full: the oldest makes way */
+    beams[beam_count].owner = b;
+    beams[beam_count].life = 0;
+    return &beams[beam_count++];
+}
+
+const BeamPath *weapon_beam_path(const Body *b)
+{
+    int i;
+
+    for (i = 0; i < beam_count; i++)
+        if (beams[i].owner == b && beams[i].life > 0)
+            return &beams[i].path;
+    return 0;
+}
+
+/* A tick of b's beam: traced from the muzzle (mx, my), fixed point, and what it ends on
+ * hurt. */
+static void fire_beam(Body *b, const Weapon *w, int mx, int my)
+{
+    Beam *bm = beam_of(b);
+    BeamPath *path = &bm->path;
+    int first = bm->life == 0, ex, ey, dx, dy;
+
+    beam_trace(UNFIX(mx), UNFIX(my), b->aim_x, b->aim_y, b->team, w->life, 1, path);
+    bm->life = 2;
+    ex = FIX(path->x[path->n - 1]) + 128;
+    ey = FIX(path->y[path->n - 1]) + 128;
+    dx = path->dx;
+    dy = path->dy;
+    if (b == player && first)
+        stats.shots++;
+    if (path->hit != BEAM_BODY)
+        bm->last_body = 0;
+    switch (path->hit) {
+    case BEAM_TILE:
+        if (first || path->tx != bm->tx || path->ty != bm->ty) {
+            bm->tx = path->tx;                  /* a new tile: from what it has had already */
+            bm->ty = path->ty;
+            bm->heat = world_heat_done(path->tx, path->ty);
+        }
+        if (world_heat(path->tx, path->ty, ++bm->heat, dx * 2, dy * 2)) {
+            if (rnd(2) == 0)
+                fx_sparks(ex - dx * 2, ey - dy * 2, -dx * 2, -dy * 2, 1, C_LRED);
+        } else if (rnd(4) == 0) {               /* bedrock: it only glows */
+            fx_sparks(ex - dx * 2, ey - dy * 2, -dx, -dy, 1, C_YELLOW);
+        }
+        break;
+    case BEAM_BODY:
+        if (b == player && path->body != bm->last_body)
+            stats.hits++;
+        bm->last_body = path->body;
+        body_hit(path->body, w->damage, ex, ey, 0, 0, DMG_BULLET);
+        if (rnd(3) == 0)
+            fx_blood(ex, ey, -dx, -dy, 2);
+        break;
+    case BEAM_SHIELD:
+        body_shield_hit(path->body, w->damage, 0, 0);
+        if (rnd(2) == 0)
+            fx_sparks(ex - dx * 2, ey - dy * 2, -dx * 2, -dy * 2, 1, C_YELLOW);
+        break;
+    case BEAM_BOSS:
+        if (b == player && first)
+            stats.hits++;
+        boss_hit(path->part, PROJ_LASER, w->damage, ex, ey, dx, dy);
+        break;
+    case BEAM_PROP:
+        prop_damage(path->prop, w->damage, 0, 0);
+        if (rnd(16) == 0)
+            prop_ignite(path->prop);
+        break;
+    }
+}
+
 void weapon_fire(Body *b)
 {
     const Weapon *w;
@@ -66,15 +378,15 @@ void weapon_fire(Body *b)
 
     if (one_arm)
         spread = spread * 3 + 24;               /* fired from the hip by the other hand */
-    /* The muzzle: it reaches further from the shoulder than a tile is wide, so with a door or
-     * a pane right beside you it would be past it, and the shot would start on the far side.
-     * So if anything solid is on the way out to it, the shot starts just short of that, and
-     * its first step hits it. */
-    for (i = 1; i <= 5 + w->gun_len; i++)
-        if (world_solid_px(UNFIX(b->x + b->aim_x * i), UNFIX(SHOULDER_Y(b) + b->aim_y * i)))
-            break;
-    mx = b->x + b->aim_x * (i - 1);
-    my = SHOULDER_Y(b) + b->aim_y * (i - 1);
+    weapon_muzzle(b, &mx, &my);
+    if (w->proj == PROJ_LASER) {
+        fire_beam(b, w, mx, my);
+        b->cooldown = w->cooldown;              /* every tick: one arm or two */
+        sound_play(SND_LASER, UNFIX(b->x), UNFIX(b->y));
+        if (b == player && player_ammo[b->weapon] > 0 && --player_ammo[b->weapon] == 0)
+            b->weapon = W_PISTOL;
+        return;
+    }
     for (i = 0; i < w->pellets; i++) {
         s = rnd_pm(spread);
         speed = w->speed + rnd_pm(w->speed_var);
@@ -120,6 +432,7 @@ static int hit_sound(int m)
     case M_STEEL: case M_ALUMINIUM: return SND_HIT_STEEL;
     case M_WOOD: case M_DOOR: return SND_HIT_WOOD;
     case M_GLASS: case M_PANE: case M_THICK_GLASS: case M_CANISTER: return -1;
+    case M_MIRROR_UP: case M_MIRROR_DOWN: case M_MIRROR: return SND_GLASS;
     }
     return SND_HIT_STONE;
 }
@@ -326,6 +639,14 @@ void projs_update(void)
 {
     int i = 0;
 
+    while (i < beam_count) {                    /* a beam not fired again this tick goes */
+        if (--beams[i].life > 0 && beams[i].owner->active)
+            i++;
+        else
+            beams[i] = beams[--beam_count];
+    }
+    i = 0;
+
     while (i < count) {
         if (update_one(&projs[i]))
             i++;
@@ -334,10 +655,39 @@ void projs_update(void)
     }
 }
 
+/* A beam: a yellow line, a white point at each turn, and where it ends a flare that
+ * flickers (drawing's own random numbers), ringed light red on what it's cutting. */
+static void draw_beam(const Beam *bm, int camx, int camy)
+{
+    const BeamPath *path = &bm->path;
+    int k, x, y, r;
+
+    for (k = 1; k < path->n; k++)
+        gfx_line(path->x[k - 1] - camx, path->y[k - 1] - camy, path->x[k] - camx,
+                 path->y[k] - camy, C_YELLOW);
+    for (k = 1; k < path->n - 1; k++) {
+        x = path->x[k] - camx;
+        y = path->y[k] - camy;
+        gfx_rect(x - 1, y, 3, 1, C_WHITE);
+        gfx_rect(x, y - 1, 1, 3, C_WHITE);
+    }
+    if (path->hit == BEAM_NOTHING)
+        return;
+    x = path->x[path->n - 1] - camx;
+    y = path->y[path->n - 1] - camy;
+    r = 1 + vrnd(2);
+    gfx_disc(x, y, r, C_WHITE);
+    if (path->hit == BEAM_TILE)
+        gfx_circle(x, y, r + 2, C_LRED);
+}
+
 void projs_draw(int camx, int camy, int frame)
 {
     int i, sx, sy;
     const Proj *p;
+
+    for (i = 0; i < beam_count; i++)
+        draw_beam(&beams[i], camx, camy);
 
     for (i = 0; i < count; i++) {
         p = &projs[i];

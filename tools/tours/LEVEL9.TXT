@@ -1,0 +1,87 @@
+; Level 9, the optics lab: ticks keys aim-x aim-y (see src/tour.h)
+; the title block, then the laser, and on to the samples
+90  -    80   0
+10  7    80   0
+45  R    80   0
+; the samples, softest first, each cut through: the top tile standing, the bottom one
+; ducking. The wood from a step back: it catches fire.
+20  F    80   0
+20  DF   80   0
+40  R    80   0
+40  F    80   0
+40  DF   80   0
+40  R    80   0
+45  F    80   0
+45  DF   80   0
+40  R    80   0
+55  F    80   0
+55  DF   80   0
+40  R    80   0
+85  F    80   0
+85  DF   80   0
+40  R    80   0
+; concrete: the top tile, then over the bottom one; bedrock only glows
+150 F    80   0
+12  RJ   80 -20
+30  -    80   0
+40  F    80   0
+20  RJ   80 -20
+36  R    80   0
+30  -    80   0
+; under the first mirror: aim straight up, and the beam goes over the wall and down into
+; the gas store
+90  F     0 -100
+50  -     0 -100
+; on through the doors, cut down, into the store and out
+60  R    80   0
+45  F    80   0
+80  R    80   0
+45  F    80   0
+60  R    80   0
+; the glass hall: the trooper through the thick glass, shield and all, then the brute
+140 F    80   0
+40  -    80   0
+; the flat mirror sends the beam back
+70  F    80 -30
+70  F    80 -60
+; the thick glass is in the way: the laser goes through it, so the pistol, five shots
+10  1    80   0
+85  F    80   0
+10  7    80   0
+; on to the door under the mirror wall, and through it
+60  R    80   0
+45  F    80   0
+40  R    80   0
+; the bank shot: off the mirrored ceiling, over the wall, onto what's behind it
+20  R    80   0
+15  -    80 -59
+60  F    80 -59
+50  F    80 -54
+50  F    80 -50
+50  F    80 -64
+; over the wall on the jetpack (jump, and jump again in the air), to the vault's window
+5   RJ   80   0
+3   R    80   0
+30  RJ   80   0
+40  R    80   0
+22  R    80   0
+; through the vault's window: the guard
+60  F    80   0
+; up over the vault on the jetpack, to the watchtower
+5   RJ   80   0
+3   R    80   0
+60  RJ   80   0
+40  R    80   0
+10  R    80   0
+30  -    80  20
+25  L    80  20
+20  -    80  20
+; the watchtower: a leg cut, and half the platform goes; then the other
+60  F    80  20
+40  -    80  20
+90  F    80   8
+80  -    80   8
+; whoever's left, and on to the far wall
+60  AF   80   0
+150 R    80   0
+60  -    80   0

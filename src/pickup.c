@@ -39,15 +39,15 @@ static void add(int kind, int weapon, int tx, int ty)
     p->taken = 0;
 }
 
-/* Which weapons this game has: WEAPON_KINDS of the five, at random, at least one of them
- * explosive (for steel, and the walker). */
+/* Which weapons this game has: WEAPON_KINDS of the five (RANDOM_WEAPONS, from the shotgun),
+ * at random, at least one of them explosive (for steel, and the walker). */
 static void choose_weapons(int *chosen)
 {
-    int i, j, t, all[WEAPON_COUNT - 1];
+    int i, j, t, all[RANDOM_WEAPONS];
 
-    for (i = 0; i < WEAPON_COUNT - 1; i++)
+    for (i = 0; i < RANDOM_WEAPONS; i++)
         all[i] = W_SHOTGUN + i;
-    for (i = WEAPON_COUNT - 2; i > 0; i--) {    /* shuffle */
+    for (i = RANDOM_WEAPONS - 1; i > 0; i--) {    /* shuffle */
         j = rnd(i + 1);
         t = all[i]; all[i] = all[j]; all[j] = t;
     }
@@ -55,7 +55,7 @@ static void choose_weapons(int *chosen)
         if (all[i] == W_ROCKET || all[i] == W_GRENADE)
             break;
     if (i == WEAPON_KINDS)                      /* none explosive: swap the first one in */
-        for (j = WEAPON_KINDS; j < WEAPON_COUNT - 1; j++)
+        for (j = WEAPON_KINDS; j < RANDOM_WEAPONS; j++)
             if (all[j] == W_ROCKET || all[j] == W_GRENADE) {
                 t = all[WEAPON_KINDS - 1]; all[WEAPON_KINDS - 1] = all[j]; all[j] = t;
                 break;
@@ -75,6 +75,8 @@ void pickups_reset(void)
         s = &spawns[i];
         if (s->kind >= '2' && s->kind <= '6')
             spots[n++] = i;                     /* weapons: below */
+        else if (s->kind == '7' && mode != MISSION_FREE)
+            add(PK_WEAPON, W_LASER, s->tx, s->ty);      /* always the laser */
         else if (s->kind == '+')
             add(PK_HEALTH, 0, s->tx, s->ty);
         else if (s->kind == '=')

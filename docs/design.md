@@ -70,22 +70,26 @@ Labels move up out of each other's way, and out of the exploded view's, which is
 
 The level is a grid of 8x8 tiles, read from a text file: one character a tile, with comment lines starting `;` and title block lines starting `@` (`@TITLE`, `@NUMBER`, `@SHEET`, `@SCALE`, `@RULER`, `@REV`, `@DATE`, each followed by its value). Each cell has a material, hit points, fire and gas, which of its sides face air (cached, for the outlines), and whether it's creaking.
 
-| | material | hit points | armour | span | |
-|---|---|---|---|---|---|
-| `#` | bedrock | | indestructible | | holds everything up |
-| `R` | concrete | | indestructible | 200 | the fortress: nothing breaks it, and with that span it stands while anything joins it to the ground |
-| `S` | steel | 30 | 16 | 12 | bullets do nothing; about 4 rockets |
-| `s` | stone | 120 | 4 | 6 | |
-| `B` | brick | 40 | 2 | 4 | a rocket blows a hole |
-| `W` | wood | 24 | 1 | 3 | burns |
-| `\|` | pane | 1 | 1 | | a thin pane of glass: any hit |
-| `G` | glass | 4 | 1 | | double glazed: one shot |
-| `H` | thick glass | 30 | 2 | | laminated: five pistol shots |
-| `A` | aluminium | 30 | 2 | 8 | riveted plate: an airliner's skin, a yacht's upper decks |
-| `F` | frame | 30 | 4 | 8 | structure you pass through: ring frames in the jumbo, the yacht's frames. Only blasts break it |
-| `<` `>` | conveyor | 30 | 8 | 12 | a belt, carrying whoever stands on it that way at 0.55 px/tick (`BELT_SPEED`), on top of their own walking. Its chevrons move |
-| `D` | door | 90 | 2 | 2 | the whole door shares the damage, and bursts into chunks |
-| `C` | canister | 6 | 1 | 1 | lets out gas |
+| | material | hit points | armour | span | laser | |
+|---|---|---|---|---|---|---|
+| `#` | bedrock | | indestructible | | never | holds everything up |
+| `R` | concrete | | indestructible | 200 | 2 s | the fortress: nothing breaks it, and with that span it stands while anything joins it to the ground |
+| `S` | steel | 30 | 16 | 12 | 1 s | bullets do nothing; about 4 rockets |
+| `s` | stone | 120 | 4 | 6 | 0.6 s | |
+| `B` | brick | 40 | 2 | 4 | 0.4 s | a rocket blows a hole |
+| `W` | wood | 24 | 1 | 3 | 0.14 s | burns |
+| `\|` | pane | 1 | 1 | | through | a thin pane of glass: any hit |
+| `G` | glass | 4 | 1 | | through | double glazed: one shot |
+| `H` | thick glass | 30 | 2 | | through | laminated: five pistol shots |
+| `A` | aluminium | 30 | 2 | 8 | 0.5 s | riveted plate: an airliner's skin, a yacht's upper decks |
+| `F` | frame | 30 | 4 | 8 | through | structure you pass through: ring frames in the jumbo, the yacht's frames. Only blasts break it |
+| `<` `>` | conveyor | 30 | 8 | 12 | 1 s | a belt, carrying whoever stands on it that way at 0.55 px/tick (`BELT_SPEED`), on top of their own walking. Its chevrons move |
+| `D` | door | 90 | 2 | 2 | 0.5 s | the whole door shares the damage, and bursts into chunks |
+| `C` | canister | 6 | 1 | 1 | 0.09 s | lets out gas |
+| `/` `\` | mirror | 3 | 1 | 2 | never | turns the laser as a mirror at 45° would; a bullet or a blast breaks it |
+| `M` | flat mirror | 3 | 1 | 2 | never | sends the laser back off whichever face it meets; a bullet breaks it |
+
+**The laser** cuts by time, not by damage: `cut` in `materials[]` is the ticks of beam a whole tile takes (70 is a second), armour or not, so steel and concrete go too, given time; bedrock never. The tile loses its hit points in step, so its cracks and the aim line's label show the cut going in, and a beam that comes back to a tile carries on from what it has left. A door's tiles share the cut, as they share a bullet's damage: they all lose their hit points together, and the door bursts when the cut is through. Wood catches fire halfway through. Glass and frames let the beam through; mirrors turn it (see Weapons).
 
 **Glass** is drawn as it is on a section drawing: its panes as fine lines across the opening, with the paper showing either side, upright in a window (a wall above and below) and flat in a skylight (air above and below). Thin glass is one line, double glazing two, thick glass three with the middle one white. Damaged, the lines break up. Glass breaks a pane at a time: the damage is shared by every glass tile of the same kind joined to the one hit, as a door's is, and when it goes the whole pane shatters into shards that fly on the way the shot went. Glass bears no load: a window in a one-tile wall cuts it right through, so if glass carried the wall above, every window shot out would bring a floor down. It holds nothing up, and nothing but its frame holds it, so it never falls; it can only be broken.
 
@@ -157,7 +161,7 @@ A level without a place to reach or an item falls back to clearing the sheet. Th
 **The notes.** The objectives are the drawing's numbered notes, in a box in the bottom left: what to do, and how it stands (enemies left, time left, the distance in the level's units). A done note is struck through in red. A place to go has a mark in the level, a survey target on a flag, and an arrow at the edge of the screen when it's off it.
 
 **Pickups** ([pickup.c](../src/pickup.c)) are taken by walking into them. Each is drawn as a part on a leader line with its name.
-- *Weapons:* '2' to '6' in a level file is a spot for a weapon (outside free play). With `@WEAPONS FIXED` in its header, each spot holds the weapon its digit names (2 the shotgun, 3 the machine gun, 4 rockets, 5 the flamer, 6 grenades), so a level can hand them out in order; the first level does, a weapon at each of its lessons. Otherwise, each game, three of the five are chosen at random, at least one of them rockets or grenades (for steel, and the walker). Each of the three is put in a spot of its own, chosen at random, and each spot left over holds one of them, or nothing, at even odds. The generator is seeded from the clock when a level is opened from the register, so every game differs; the scripted scenes and tours keep their fixed seed.
+- *Weapons:* '2' to '6' in a level file is a spot for a weapon (outside free play); '7' is always the laser. With `@WEAPONS FIXED` in its header, each spot holds the weapon its digit names (2 the shotgun, 3 the machine gun, 4 rockets, 5 the flamer, 6 grenades), so a level can hand them out in order; the first level does, a weapon at each of its lessons. Otherwise, each game, three of the five are chosen at random, at least one of them rockets or grenades (for steel, and the walker). Each of the three is put in a spot of its own, chosen at random, and each spot left over holds one of them, or nothing, at even odds. The generator is seeded from the clock when a level is opened from the register, so every game differs; the scripted scenes and tours keep their fixed seed.
 - *Ammo:* a weapon pickup gives its *pickup* shots, a column of the weapon table; picking up more of one you have adds to it, up to three pickups' worth. A shot is a pull of the trigger, so a shotgun shell is all its pellets. The pistol never runs out. When a weapon runs dry the pistol goes back in your hands, and the weapon leaves the HUD, which shows the shots left of the one you hold (in white, after its number and name in yellow). A new weapon goes straight into your hands, and the number keys only choose weapons you have shots for; so does the mouse wheel, a notch to the next or the previous one, with a driver that has CuteMouse's Wheel API (INT 33h AX=11h answers 574Dh; the wheel's turn comes back in BH). What you have stays yours when you die.
 - *Health and shield:* '+' gives back 35 HP, and '=' 50 of the shield's strength, mending it if it was broken. Each is left alone while you're full.
 - *Fuel:* 'j' is a jerrycan of jetpack fuel, 3 seconds of thrust (`FUEL_PICKUP`), up to the tank's *fuel*. You start with none, and it stays yours when you die. It's left alone while the tank is full. Free play has none in the level, as its fuel never runs out.
@@ -319,6 +323,9 @@ A weapon is a row of numbers in [weapon.c](../src/weapon.c), the *profile*:
 | rockets | 55 | 1 | none | 3, speeding up to 6 | 160 at the centre | 2.0 | 5 | blast radius 30 px |
 | flamer | 2 | 1 | wide | 3.5, slowing | 2, and sets things alight | 0.1 | 140 (4 s) | floats up |
 | grenades | 40 | 1 | tiny | 5, in an arc | 130 at the centre | 1.2 | 5 | blast radius 26 px; bounces; a 1.5 s fuse |
+| laser | every tick, held | a beam | none | at once, 400 px | 2 a tick to a body; tiles by their cut | 0 | 210 ticks (3 s) of beam | through glass, turned by mirrors |
+
+**The laser** (since 0.23.0) is a beam, not a projectile: each tick the trigger's held, `beam_trace` (weapon.c) walks it from the muzzle a pixel at a time, up to 400 pixels, to the first solid tile, body, raised shield, part of the boss or furniture, and that takes the tick's damage. Its charge is ticks: one a tick it's on. Nothing travels, so `MAX_SPEED` doesn't come into it. To keep the walk cheap: the bodies it could reach are found once, with the range of tiles each one's box (or shield) covers; whether a tile is solid, and whether anything at all is in it (a body, furniture, the boss), is worked out once, as the beam enters it; and across a tile with nothing in it, the beam jumps straight to its last pixel there (a division each way), as stepping would have, so only the pixels of tiles with something in them are walked one by one. While it's on, the aim line uses the path the game traced, not a trace of its own. Measured at 386 speed in DOSBox-X, that took `beam_trace` from the busiest function in the bank-shot scene (10.8% of the time) to 3.1%, and the scene from 22.0 to 19.3 ms a frame; scenes without the laser cost exactly what they did. Glass and frames let it through, and it lights any gas it passes. **Mirrors** turn it: `/` and `\` where it crosses their diagonal, as a mirror at 45° would ((dx, dy) becomes (-dy, -dx), or (dy, dx)), and `M` off whichever face it meets, back from the pixel before; at most eight turns. It's drawn in yellow, a white point at each turn and a flickering flare where it ends, ringed light red on a tile it's cutting. With the laser in hand, the aim line is the same trace, dashed, so you can see where the mirrors will send it before you fire. On a body it's 2 a tick as a bullet hits, so each tick it has the small chance a bullet has of taking off the limb it's on. It isn't one of the five chosen at random each game: a `7` in a level file is always the laser, so a level has it only where it says so. The optics lab (level 9, made by `tools/levelgen/level9.py`) is its test sheet: lessons first (cutting, mirrors, gas, glass), then a bank shot off a mirrored ceiling, a concrete vault with a window, and a wooden watchtower to cut down.
 
 **Grenades** fly under gravity (`GRENADE_GRAVITY`, a little less than a body's, so they carry), bounce off walls and floors keeping 43% of their speed, roll to a stop, and go off when the fuse runs out, or at once if they touch an enemy. Lobbed, they reach over walls and onto platforms that a straight shot can't.
 

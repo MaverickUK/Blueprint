@@ -7,8 +7,8 @@
 #ifndef WEAPON_H
 #define WEAPON_H
 
-enum { W_PISTOL, W_SHOTGUN, W_MACHINEGUN, W_ROCKET, W_FLAMER, W_GRENADE, WEAPON_COUNT };
-enum { PROJ_BULLET, PROJ_ROCKET, PROJ_FLAME, PROJ_GRENADE };
+enum { W_PISTOL, W_SHOTGUN, W_MACHINEGUN, W_ROCKET, W_FLAMER, W_GRENADE, W_LASER, WEAPON_COUNT };
+enum { PROJ_BULLET, PROJ_ROCKET, PROJ_FLAME, PROJ_GRENADE, PROJ_LASER };
 
 /* A grenade flies in an arc: gravity pulls it down by this much each tick (fixed point),
  * a little less than a body's, so it carries. It bounces off what it hits, keeping
@@ -28,11 +28,12 @@ typedef struct {
     int damage;         /* a bullet's, or a rocket's at the centre of its blast */
     int recoil;         /* fixed px/tick pushed back a shot */
     int proj;           /* PROJ_ */
-    int life;           /* ticks a projectile lasts: the range */
+    int life;           /* ticks a projectile lasts: the range (the laser's: pixels) */
     int knock;          /* of a bullet's velocity, out of 256, given to what it hits */
     int shells;         /* throws out a cartridge */
     unsigned char gun_len, gun_thick;   /* how it's drawn */
-    int pickup;         /* shots a pickup of it gives you (pickup.h); the pistol's never run out */
+    int pickup;         /* shots a pickup of it gives you (pickup.h); the pistol's never run out.
+                         * The laser's are ticks of beam: it takes one each tick it's on */
 } Weapon;
 
 extern const Weapon weapons[WEAPON_COUNT];
@@ -45,7 +46,36 @@ extern const Weapon weapons[WEAPON_COUNT];
 #define AMMO_INFINITE -1
 extern int player_ammo[WEAPON_COUNT];
 
+/* The laser is a beam, not a projectile: there at once, from the muzzle to what stops it,
+ * each tick the trigger's held. It's traced a pixel at a time, turned by mirrors (MF_MIRROR),
+ * through glass and frames, to the first solid tile, body, raised shield, part of the boss
+ * or furniture; it goes no further than the weapon's life in pixels, and turns at most
+ * BEAM_BOUNCES times. */
+#define BEAM_BOUNCES 8
+enum { BEAM_NOTHING, BEAM_TILE, BEAM_BODY, BEAM_SHIELD, BEAM_BOSS, BEAM_PROP };
+
 struct Body;
+typedef struct {
+    int n;                          /* points: the muzzle, each turn, the end */
+    int x[BEAM_BOUNCES + 2], y[BEAM_BOUNCES + 2];      /* world pixels */
+    int hit;                        /* BEAM_: what stopped it */
+    int tx, ty;                     /* the tile, for BEAM_TILE */
+    struct Body *body;              /* BEAM_BODY, BEAM_SHIELD */
+    int part;                       /* BEAM_BOSS: which */
+    int prop;                       /* BEAM_PROP: which, from 0 */
+    int dx, dy;                     /* its way at the end, a unit vector (256) */
+} BeamPath;
+
+/* The beam from (x, y), world pixels, along the unit vector (dx, dy) (256 long), fired by
+ * team, as far as reach pixels. Only looks: what it does is weapon_fire's. ignite: light
+ * the gas it passes through (the game's; the aim line's look mustn't). */
+void beam_trace(int x, int y, int dx, int dy, int team, int reach, int ignite, BeamPath *out);
+/* Where a body's shots start, world pixels: short of anything solid in the way. */
+void weapon_muzzle(const struct Body *b, int *x, int *y);
+/* b's beam, if it's on (fired this tick or the last): the path the game traced, which the
+ * aim line uses then rather than tracing it again. 0 if it's off. */
+const BeamPath *weapon_beam_path(const struct Body *b);
+
 void weapon_fire(struct Body *b);
 /* A projectile of a team (body.h) at (x, y), moving (vx, vy), all fixed point: what
  * weapon_fire makes, for things that aren't bodies (the boss) to fire too. */

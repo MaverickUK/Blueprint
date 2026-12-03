@@ -2,6 +2,18 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.23.0-alpha.1] - 2026-12-03
+
+The first of the ideas from a player's feedback (roadmap, "Weapons"): a laser, and mirrors to turn it, with a test sheet to play with them.
+
+### Added
+- **The laser** (weapon 7). Held, it's a beam, there at once from the muzzle to whatever stops it, its charge running down a tick at a time (a pickup is 3 seconds of it): high power, little of it. It cuts anything but bedrock, by time rather than damage: a tile goes when the beam has been on it for its material's `cut` ticks (a new column in `materials[]`), wood in a moment, steel in a second, concrete in two, with its cracks and the aim line's label showing the cut go in. A door's tiles share the cut, as they share a bullet's damage, and the door bursts when it's through. It goes through glass, lights the gas it passes through, and on a body does 2 a tick, with a bullet's chance each tick of taking a limb off. Drawn in yellow, with a flare where it ends.
+- **Mirrors:** `/` and `\` turn the beam as a mirror at 45 degrees would, and `M`, a flat mirror, sends it back off whichever face it meets, up to eight turns. The laser never hurts them; a bullet or a blast breaks them.
+- **The aim line** with the laser in hand is the beam's path, dashed, turns and all, so you can see where the mirrors will send it before you fire.
+- **Level 9, the optics lab** (`tools/levelgen/level9.py`): a test sheet for the laser. The first half teaches, a lesson each: samples of each material to cut, a mirror course that takes the beam over a wall into a gas store, and a trooper behind thick glass in front of a wall of flat mirror. The second half puts them together: a bank shot off a mirrored ceiling onto enemies behind a wall too high to jump; a vault of concrete with a steel roof, a window to shoot its guard through, and the prism inside (the Retrieve mission's item); and a wooden watchtower to bring down by cutting its legs. Seven scenes from it for the screenshots, and a tour of it (`tools/tours/LEVEL9.TXT`) for its video.
+- `7` in a level file is always the laser. It isn't one of the five weapons chosen at random each game, so every level there was plays as it did.
+- A sound for the laser.
+
 ## [0.22.5] - 2026-12-02
 
 **Much faster on a 386.** On the owner's real 386, every benchmark scene takes 26-39% less time a frame than 0.20, and gas burning's worst frame less than half (271 ms to 130); most quiet scenes now draw 26-33 frames a second, where they drew 17-20.

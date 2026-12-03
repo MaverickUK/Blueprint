@@ -147,6 +147,10 @@ def b_approved(a, r):
     add_tone(a, 0.3, 0.6, (523, 523), 0.18, 0.003, 0.25, 'tri')
     thud(a, r, 1.15, 0.9, 110)
     add_noise(a, 1.15, 0.12, 0.5, 0.001, 0.03, (0.5, 0.3), r)
+def b_laser(a, r):
+    add_tone(a, 0, 1, (180, 180), 0.35, 0.01, 3, 'saw', mod=lambda t: 0.8 + 0.2 * math.sin(t * 113))
+    add_tone(a, 0, 1, (2200, 2200), 0.12, 0.01, 3, 'sine', vib=lambda t: 0.04 * math.sin(t * 31))
+    add_noise(a, 0, 1, 0.12, 0.01, 3, (0.5, 0.4), r)
 def b_rejected(a, r):
     for i, f in enumerate((392, 370, 349)):
         add_tone(a, i * 0.16, 0.15, (f, f), 0.3, 0.003, 0.1, 'saw')
@@ -188,6 +192,8 @@ SOUNDS = [
     ('walker vent', 4, 30, lambda r: hold(70, 2) + noise(50, 2800, 5500, r, 0.4), lambda: blaster(1.1, 26, b_vent)),
     ('approved', 10, 0, lambda r: notes([523, 659, 784, 1047], 6, 1) + hold(1047, 10) + rest(14) + sweep(150, 45, 5), lambda: blaster(1.6, 27, b_approved)),
     ('rejected', 10, 0, lambda r: notes([392, 370, 349], 9, 2) + hold(330, 24), lambda: blaster(1.4, 28, b_rejected)),
+    ('laser', 3, 60, lambda r: [f if i % 3 else f * 1.5 for i, f in enumerate(wobble(1400, 90, 70, 0.7))],
+     lambda: blaster(1.0, 29, b_laser)),
 ]
 
 

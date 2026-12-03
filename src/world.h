@@ -14,7 +14,8 @@
 
 enum {
     M_EMPTY, M_BEDROCK, M_STEEL, M_STONE, M_BRICK, M_WOOD, M_GLASS, M_DOOR, M_CANISTER,
-    M_PANE, M_THICK_GLASS, M_ALUMINIUM, M_FRAME, M_BELT_LEFT, M_BELT_RIGHT, M_CONCRETE, M_COUNT
+    M_PANE, M_THICK_GLASS, M_ALUMINIUM, M_FRAME, M_BELT_LEFT, M_BELT_RIGHT, M_CONCRETE,
+    M_MIRROR_UP, M_MIRROR_DOWN, M_MIRROR, M_COUNT
 };
 
 #define MF_SOLID  1
@@ -26,6 +27,7 @@ enum {
 #define MF_FRAME  64    /* structure you pass through: it bears load (as a ring frame in a
                          * fuselage holds the roof up), but bodies, bullets and gas go
                          * through it, and only a blast breaks it. Drawn as a pillar */
+#define MF_MIRROR 128   /* turns the laser (weapon.c): never cut by it, but a bullet breaks it */
 
 typedef struct {
     const char *name;
@@ -34,6 +36,7 @@ typedef struct {
     unsigned char hp;               /* hit points of a whole tile */
     unsigned char armour;           /* 0: indestructible; else bullet and blast damage / armour */
     unsigned char span;             /* how many tiles it reaches out (or hangs down) from support */
+    unsigned char cut;              /* ticks of laser a whole tile takes to cut through; 0: never */
     unsigned char flags;
     unsigned char pattern[8];       /* 8x8 bits: 1 is the detail colour; for glass, pattern[0]
                                      * is which of the 8 columns (or rows) are its panes */
@@ -77,7 +80,7 @@ enum { DMG_BULLET, DMG_BLAST, DMG_FIRE };
 #define GAS_KILL        200
 
 typedef struct { char kind; int tx, ty; } Spawn;    /* 'P' player, 'g' grunt, 'b' brute, 'T' the walker, TW-1,
-                                                     * '2'-'6' a weapon, '+' health, '=' shield, 'j' fuel (pickup.h) */
+                                                     * '2'-'6' a weapon, '7' the laser, '+' health, '=' shield, 'j' fuel (pickup.h) */
 #define MAX_SPAWNS 64
 extern Spawn spawns[MAX_SPAWNS];
 extern int spawn_count;
@@ -169,6 +172,13 @@ int  world_move_box(int *x, int *y, int *vx, int *vy, int hw, int hh);
  * Returns 1 if it did any damage. */
 int  world_damage(int tx, int ty, int dmg, int kind, int ivx, int ivy);
 void world_ignite(int tx, int ty);
+/* The laser on tile (tx, ty), for the ticks'th tick (counting from 1): armour or not, the
+ * tile loses hit points in step, and goes when ticks reaches its material's cut. Wood
+ * catches fire halfway. (ivx, ivy) is the beam's way, for the debris. Returns 0 if it's
+ * nothing the laser cuts. world_heat_done says how many ticks a tile has had, from what
+ * it has left, so a beam coming back to a tile carries on where it left off. */
+int  world_heat(int tx, int ty, int ticks, int ivx, int ivy);
+int  world_heat_done(int tx, int ty);
 void world_add_gas(int tx, int ty, int amount);
 int  world_fire_px(int px, int py);  /* the fire in the cell at a pixel */
 int  world_gas_px(int px, int py);   /* the gas in the cell at a pixel: how dense */

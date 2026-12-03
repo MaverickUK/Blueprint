@@ -490,6 +490,11 @@ void boss_hit(int n, int kind, int dmg, int x, int y, int vx, int vy)
         damage(n, dmg, DMG_BULLET, vx, vy, 1);
         fx_sparks(x, y, -vx / 3, -vy / 3, 2, C_YELLOW);
         break;
+    case PROJ_LASER:                            /* each tick it's on: (vx, vy) its way */
+        damage(n, dmg, DMG_BULLET, 0, 0, 1);
+        if (rnd(2) == 0)
+            fx_sparks(x - vx * 2, y - vy * 2, -vx * 2, -vy * 2, 1, C_LRED);
+        break;
     case PROJ_ROCKET:
     case PROJ_GRENADE:
         damage(n, dmg, DMG_BLAST, vx, vy, 1);
