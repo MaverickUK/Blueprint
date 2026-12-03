@@ -15,7 +15,9 @@
 enum {
     M_EMPTY, M_BEDROCK, M_STEEL, M_STONE, M_BRICK, M_WOOD, M_GLASS, M_DOOR, M_CANISTER,
     M_PANE, M_THICK_GLASS, M_ALUMINIUM, M_FRAME, M_BELT_LEFT, M_BELT_RIGHT, M_CONCRETE,
-    M_MIRROR_UP, M_MIRROR_DOWN, M_MIRROR, M_COUNT
+    M_MIRROR_UP, M_MIRROR_DOWN, M_MIRROR,
+    M_LEVER, M_LEVER_ON, M_BUTTON, M_BUTTON_ON, M_GATE,    /* control.h: placed by @ lines */
+    M_COUNT
 };
 
 #define MF_SOLID  1
@@ -28,6 +30,9 @@ enum {
                          * fuselage holds the roof up), but bodies, bullets and gas go
                          * through it, and only a blast breaks it. Drawn as a pillar */
 #define MF_MIRROR 128   /* turns the laser (weapon.c): never cut by it, but a bullet breaks it */
+#define MF_CONTROL 256  /* a lever or a button (control.h): a hit works it, and nothing breaks it */
+#define MF_GATE   512   /* a powered door or hatch (control.h): it opens and shuts, nothing breaks
+                         * it, and it bears no load, so opening it never moves the structure */
 
 typedef struct {
     const char *name;
@@ -39,7 +44,7 @@ typedef struct {
     unsigned char cut;              /* ticks of laser a whole tile takes to cut through; 0: never */
     unsigned short acid;            /* ticks a cell of acid touching it takes to eat a whole
                                      * tile away; 0: it resists acid (world.h, Acid) */
-    unsigned char flags;
+    unsigned short flags;
     unsigned char pattern[8];       /* 8x8 bits: 1 is the detail colour; for glass, pattern[0]
                                      * is which of the 8 columns (or rows) are its panes */
 } Material;
@@ -247,8 +252,10 @@ int  world_belt_px(int px, int py);
  *   @LEAK x y         a broken pipe at tile (x, y), letting out gas, all the time
  *   @FURNACE x y      a furnace's mouth, tiles (x, y) to (x+1, y+1): fire, all the time
  *   @TAP x y          a pipe at tile (x, y), pouring water into it, all the time
- *   @DRAIN x y        a drain in tile (x, y): water that reaches it goes */
-typedef struct { char kind; int tx, ty, a; } MachineSpec;
+ *   @DRAIN x y        a drain in tile (x, y): water that reaches it goes
+ * Each may end with a channel (control.h), "@TAP 45 10 D": then it only works while D is on
+ * ("!D": while it's off). */
+typedef struct { char kind; int tx, ty, a; int channel, invert; } MachineSpec;
 #define MAX_MACHINES 16
 extern MachineSpec machine_specs[MAX_MACHINES];
 extern int machine_count;
@@ -258,6 +265,11 @@ extern int machine_count;
 int  world_stressed(int tx, int ty);
 /* A body's foot is on pixel (px, py): if the span under it is in danger, it gives way. */
 void world_stand(int px, int py);
+
+/* Tile (tx, ty) made material m, quietly: not broken or built, so the structure isn't asked
+ * (only for materials that bear no load: gates, and controls changing their look). Its
+ * outline, the sheet and any water there are kept in step. */
+void world_set_tile(int tx, int ty, int m);
 
 /* A falling block of material m landing at (x, y), fixed point: it shatters. */
 void world_shatter(int x, int y, int m, int vx);

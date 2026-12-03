@@ -17,6 +17,7 @@
 #include "pickup.h"
 #include "sound.h"
 #include "machine.h"
+#include "control.h"
 #include "sheet.h"
 #include "screen.h"
 #include "game.h"
@@ -112,6 +113,7 @@ void game_restart(void)
     }
     next_wanted = 0;
     world_reset();
+    controls_reset();                           /* levers and gates: before the sheet */
     spawn_everyone();
     sheet_build();                              /* after the props: they're drawn into it */
     centre_camera();
@@ -242,6 +244,7 @@ void game_tick(const Input *in)
     control_player(in);
     bodies_update();
     boss_update();
+    controls_update();                          /* before the machines that follow them */
     machines_update();
     projs_update();
     particles_update();
@@ -523,6 +526,7 @@ void game_render(void)
     props_draw(cx, cy, PROPS_FRONT, (int)game_ticks);   /* furniture in front of the walls */
     boss_draw(cx, cy, (int)game_ticks);
     machines_draw(cx, cy, (int)game_ticks);
+    controls_draw(cx, cy, (int)game_ticks);
     prof_mark(PROF_WORLD);
     gibs_draw(cx, cy, (int)game_ticks);
     bodies_draw(cx, cy, (int)game_ticks);

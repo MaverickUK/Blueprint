@@ -92,6 +92,9 @@ void weapon_fire(struct Body *b);
 /* A projectile of a team (body.h) at (x, y), moving (vx, vy), all fixed point: what
  * weapon_fire makes, for things that aren't bodies (the boss) to fire too. */
 void proj_spawn(int kind, int team, int x, int y, int vx, int vy, int life, int damage, int knock);
+/* Are there charges of TNT in the box (x0, y0) to (x1, y1), world pixels (control.h: one
+ * weighs down a plate, or keeps a gate from shutting)? */
+int charges_in(int x0, int y0, int x1, int y1);
 /* A blast at (x, y), fixed, of radius pixels: the charges inside it go off soon after. */
 void charges_blast(int x, int y, int radius);
 void projs_clear(void);

@@ -7,6 +7,7 @@
 #include "prop.h"
 #include "sheet.h"
 #include "screen.h"
+#include "control.h"
 
 #define CHUNK_TX (SCREEN_W / TILE)      /* the sheet is redrawn a screenful at a time */
 #define CHUNK_TY (SCREEN_H / TILE)
@@ -34,6 +35,7 @@ static void draw_static(int camx, int camy)
 {
     screen_marking(0);
     world_draw_paper(camx, camy);
+    controls_draw_static(camx, camy);   /* the wiring, under the tiles: services in the walls */
     props_draw(camx, camy, PROPS_STATIC, 0);
     world_draw_tiles(camx, camy);
     props_draw(camx, camy, PROPS_FURNITURE, 0);

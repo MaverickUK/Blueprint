@@ -31,7 +31,7 @@ export INCLUDE := $(WATCOM)/h
 # don't belong in interrupt handlers); -w4: all warnings; -zq: quiet.
 CFLAGS = -bt=dos -mf -3r -ox -s -w4 -zq
 
-SRC = main.c common.c gfx.c world.c particle.c gib.c fx.c body.c weapon.c prop.c annotate.c boss.c pickup.c mission.c sound.c machine.c sheet.c screen.c settings.c game.c demo.c menu.c tour.c plat_dos.c
+SRC = main.c common.c gfx.c world.c particle.c gib.c fx.c body.c weapon.c prop.c annotate.c boss.c pickup.c mission.c sound.c machine.c control.c sheet.c screen.c settings.c game.c demo.c menu.c tour.c plat_dos.c
 OBJ = $(patsubst %.c,build/%.obj,$(SRC)) build/planar.obj build/particles.obj
 HDR = $(wildcard src/*.h)
 

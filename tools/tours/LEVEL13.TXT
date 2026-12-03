@@ -1,0 +1,58 @@
+; Level 13, the control room: ticks keys aim-x aim-y (see src/tour.h). The title block;
+; the lever, and through its gate
+90  -    80   0
+10  F    80 -35
+30  -    80   0
+; the button, and a run for its gate before it shuts
+75  R    80   0
+10  F    60 -80
+70  R    80   0
+; onto the pressure plate: the hatch opens under the grunt, into the acid; off it, and the
+; hatch shuts to cross
+25  R    80   0
+150 -    80   0
+20  L    80   0
+60  -    80   0
+; into the lift's pit; the button for the tap's valve; swim up with the water, and out
+120 R    80   0
+40  -    80   0
+10  F   -80 -45
+200 -    80   0
+420 J    80   0
+30  RJ   80   0
+40  R    80   0
+; the gas lever; a wait while the room fills; the furnace lever; the gas lever again to
+; shut it; the doors' lever
+30  -    80   0
+30  L    80   0
+20  -    80 -58
+10  F    80 -58
+400 -    80   0
+10  F    80 -32
+250 -    80   0
+10  F    80 -58
+300 -    80   0
+10  F    80 -22
+60  -    80   0
+; under the mirror: the laser, a short burst up, off the mirror, through the glass, onto
+; the lever; and through its gate
+181 R    80   0
+20  -    80   0
+5   7     0 -80
+15  F     0 -80
+60  -     0 -80
+5   1    80   0
+150 R    80   0
+; the vat's lever: its floor opens on the yard; the drains' lever when it's done; over the
+; curb, out of the sump, and on to the far wall
+10  F   -38 -80
+20  L    80   0
+350 -    80   0
+10  F   -21 -80
+250 -    80   0
+30  L    80   0
+36  R    80   0
+25  RJ   80   0
+100 R    80   0
+20  RJ   80   0
+120 R    80   0

@@ -2,6 +2,24 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.23.0-alpha.6] - 2026-12-03
+
+The last of the player's ideas for now: controls, with a test sheet of their own.
+
+### Added
+- **Controls** (`control.c`), wired by channels, the letters A to Z, in a level's @ lines. Levers (`@LEVER x y A`): shot (a bullet, a blast, the laser), each flips its channel. Buttons (`@BUTTON x y seconds A`): shot, they hold it on for their seconds, counted down over them. Pressure plates (`@PLATE x y width A`): on while anything with weight is on them, a body, a gib or a stuck charge of TNT. Levers and buttons are tiles that nothing breaks.
+- **Gates and hatches** (`@GATE x y height A`, `@HATCH x y width A`): powered doors, standing or lying flat, that slide open a tile at a time while their channel is on and shut while it's off, waiting for anyone in the way; `!A` the other way round. They bear no load, so opening one never moves the structure.
+- **Valves:** a tap, drain, leak, furnace or press with a channel at the end of its line works only while that channel is on, and has a valve drawn on it, white open, light red shut.
+- **The wiring,** drawn on the sheet as services are: a dashed line from each control to each device on its channel, with its letter, each channel's at a height of its own, so wires from controls side by side don't overlap. A lever is drawn mounted on a wall, its handle down off and up on, and a word after a control's channel is written under it (`@LEVER 72 31 F GAS`).
+- **Level 13, the control room** (`tools/levelgen/level13.py`): a lever and its gate; a button and three seconds; a plate that opens a hatch under a grunt, over acid; a pit to swim up out of when a button opens a tap's valve; a boiler room with levers for its gas, its furnace and its doors; a lever behind glass, reached with the laser off a mirror; and a vat of acid over a yard of guards, its floor a hatch on one lever and the drains on another. Five scenes from it for the screenshots and the benchmark, and a tour (`tools/tours/LEVEL13.TXT`) for its video.
+
+### Changed
+- A tap pours three times as hard: poured slower, the edges of the puddle it made dried as fast as it spread, and a pit never filled. (No level had a tap before.)
+- `materials[]`'s flags are 16 bits, for two more.
+
+### Speed
+- At 386 speed in DOSBox-X, the ten benchmark scenes cost what they did (within 0.1 ms). The control room's vat opening on the yard, its busiest, averages 20.1 ms a frame; the controls' own work is under 1%, their wiring in the sheet 4% when water redraws it.
+
 ## [0.23.0-alpha.5] - 2026-12-03
 
 The fourth of the player's ideas: acid, with a test sheet of its own.

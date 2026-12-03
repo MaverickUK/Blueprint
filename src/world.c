@@ -12,6 +12,7 @@
 #include "body.h"
 #include "sheet.h"
 #include "weapon.h"
+#include "control.h"
 
 static int stage_of(const Cell *c);
 #include "particle.h"
@@ -66,6 +67,20 @@ const Material materials[M_COUNT] = {
         {0x80, 0xC0, 0x60, 0x30, 0x18, 0x0C, 0x06, 0x03}},
     {"mirror",   'M', C_LCYAN,   C_WHITE,    3,  1,  2, 0, 0, MF_SOLID | MF_NOEDGE | MF_MIRROR,
         {0xFF, 0x81, 0x89, 0x91, 0xA1, 0x81, 0x81, 0xFF}},
+    /* Controls and gates (control.h), placed by @ lines, so their symbols are never in a
+     * map. A lever, mounted on a wall: its plate, and the handle through its slot, down off
+     * and up on; a button, out, and pushed in; yellow, as a door is: shoot it. A gate is a
+     * shutter, rails and slats. */
+    {"lever",    '\1', C_YELLOW, C_BLUE,   0,  0,  0, 0, 0, MF_SOLID | MF_NOEDGE | MF_CONTROL,
+        {0x7E, 0x42, 0x42, 0x5A, 0x5A, 0x7E, 0x18, 0x18}},
+    {"lever",    '\2', C_WHITE,  C_BLUE,     0,  0,  0, 0, 0, MF_SOLID | MF_NOEDGE | MF_CONTROL,
+        {0x18, 0x18, 0x7E, 0x5A, 0x5A, 0x42, 0x42, 0x7E}},
+    {"button",   '\3', C_YELLOW, C_BLUE,   0,  0,  0, 0, 0, MF_SOLID | MF_NOEDGE | MF_CONTROL,
+        {0x7E, 0x42, 0x5A, 0x7E, 0x7E, 0x5A, 0x42, 0x7E}},
+    {"button",   '\4', C_WHITE,  C_BLUE,     0,  0,  0, 0, 0, MF_SOLID | MF_NOEDGE | MF_CONTROL,
+        {0x7E, 0x42, 0x42, 0x42, 0x5A, 0x7E, 0x42, 0x7E}},
+    {"gate",     '\5', C_LBLUE,  C_WHITE,    0,  0,  0, 0, 0, MF_SOLID | MF_GATE,
+        {0xFF, 0x81, 0x81, 0xFF, 0x81, 0x81, 0xFF, 0x81}},
 };
 
 /* Cracks over a damaged tile: past a third gone, then past two thirds. */
@@ -120,6 +135,7 @@ static struct { short tx, ty, ticks; } falling[MAX_FALLING];
 static int falling_count;
 
 static void water_wake(int tx, int ty);      /* water: below, with fire and gas */
+static void wet_round(int tx, int ty);
 static void reset_water(void);
 
 static void activate(int tx, int ty)
@@ -951,6 +967,28 @@ static void let_fall(int tx, int ty)
         g->block = m;
 }
 
+void world_set_tile(int tx, int ty, int m)
+{
+    Cell *c = &world[ty][tx];
+
+    if (c->mat == m)
+        return;
+    c->mat = (unsigned char)m;
+    c->hp = materials[m].hp;
+    c->fire = c->creaking = c->anchor = 0;
+    world_solid_at[ty][tx] = world_solid_mat[m];
+    if (world_solid_mat[m]) {
+        c->gas = 0;
+        if (world_water[ty][tx]) {              /* a gate shutting on water: it's put out */
+            world_water[ty][tx] = 0;
+            wet_round(tx, ty);
+        }
+    }
+    set_edges_around(tx, ty);
+    water_wake(tx, ty);
+    world_version++;
+}
+
 void world_shatter(int x, int y, int m, int vx)
 {
     int q, tx = UNFIX(x) >> 3, ty = UNFIX(y) >> 3;
@@ -974,6 +1012,17 @@ void world_shatter(int x, int y, int m, int vx)
 }
 
 /* ---- Loading ---- */
+
+/* The channel at the end of an @ line, if there is one (control.h): a letter, A to Z,
+ * after a '!' if it's to work the other way round. 0 if there's none. */
+static int read_channel(const char *v, int *invert)
+{
+    v += strspn(v, " \t");
+    *invert = *v == '!';
+    if (*invert)
+        v++;
+    return *v >= 'A' && *v <= 'Z' ? *v - 'A' + 1 : 0;
+}
 
 /* Copies at most n - 1 characters of src, and ends it. */
 static void copy_field(char *dst, const char *src, int n)
@@ -1074,6 +1123,20 @@ static void read_info(char *line, LevelInfo *li, int with_captions)
         m->tx = (int)strtol(value, &value, 10);
         m->ty = (int)strtol(value, &value, 10);
         m->a = (int)strtol(value, &value, 10);
+        m->channel = read_channel(value, &m->invert);
+    } else if ((strcmp(line, "LEVER") == 0 || strcmp(line, "BUTTON") == 0
+                || strcmp(line, "PLATE") == 0 || strcmp(line, "GATE") == 0
+                || strcmp(line, "HATCH") == 0) && with_captions) {
+        int x, y, n, channel, invert;                           /* "30 20 4 A": x, y, n, channel */
+        x = (int)strtol(value, &value, 10);
+        y = (int)strtol(value, &value, 10);
+        n = (int)strtol(value, &value, 10);
+        channel = read_channel(value, &invert);
+        value += strspn(value, " \t!");            /* past the channel, to its label, if any */
+        if (*value >= 'A' && *value <= 'Z')
+            value++;
+        value += strspn(value, " \t");
+        control_add(line[0], x, y, n, channel, invert, value);
     } else if (strcmp(line, "CLOCK") == 0) {
         li->clock = atoi(value);
     } else if (strcmp(line, "RULER") == 0) {      /* "12 M": 12 pixels to a metre */
@@ -1147,6 +1210,7 @@ int world_load(const char *path)
     caption_count = 0;
     level_note_count = 0;
     machine_count = 0;
+    controls_forget();
     while (fgets(line, sizeof line, f) != 0) {
         if (line[0] == ';')                 /* a comment */
             continue;
@@ -1225,7 +1289,7 @@ void world_reset(void)
         for (y = 0; y < 256; y++)
             armoured[x][y] = (unsigned char)(materials[x].armour ? y / materials[x].armour : 0);
         bears[x] = (unsigned char)((materials[x].flags & (MF_SOLID | MF_FRAME))
-                                   && !(materials[x].flags & MF_PANE));
+                                   && !(materials[x].flags & (MF_PANE | MF_GATE | MF_CONTROL)));
         world_solid_mat[x] = (unsigned char)((materials[x].flags & MF_SOLID) != 0);
     }
     memcpy(world, original, sizeof world);
@@ -1496,6 +1560,10 @@ int world_damage(int tx, int ty, int dmg, int kind, int ivx, int ivy)
         return 0;                               /* the edge of the world never breaks */
     c = &world[ty][tx];
     m = &materials[c->mat];
+    if (m->flags & MF_CONTROL) {                /* a lever or a button: a hit works it */
+        control_hit(tx, ty);
+        return 1;
+    }
     if (!(m->flags & (MF_SOLID | MF_FRAME)) || m->armour == 0)
         return 0;
     if ((m->flags & MF_FRAME) && kind != DMG_BLAST)
@@ -1569,6 +1637,10 @@ int world_heat(int tx, int ty, int ticks, int ivx, int ivy)
         return 0;                               /* the edge of the world never breaks */
     c = &world[ty][tx];
     m = &materials[c->mat];
+    if (m->flags & MF_CONTROL) {                /* a lever or a button: the beam works it */
+        control_hit(tx, ty);
+        return 1;
+    }
     if (!(m->flags & MF_SOLID) || m->cut == 0)
         return 0;
     if ((m->flags & MF_BURNS) && ticks >= m->cut / 2)

@@ -629,6 +629,19 @@ static int shoot_charge(int px, int py)
     return 0;
 }
 
+int charges_in(int x0, int y0, int x1, int y1)
+{
+    int i, x, y;
+
+    for (i = 0; i < charge_count; i++) {
+        x = UNFIX(charges[i].x);
+        y = UNFIX(charges[i].y);
+        if (x >= x0 && x < x1 && y >= y0 && y < y1)
+            return 1;
+    }
+    return 0;
+}
+
 void charges_blast(int x, int y, int radius)
 {
     int i, dx, dy, d;

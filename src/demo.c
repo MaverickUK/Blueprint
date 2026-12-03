@@ -159,6 +159,20 @@ static const Demo demos[DEMO_COUNT] = {
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL12.TXT"},
     {"acid-house",  70, 35, W_PISTOL,     655, 170,   5,   6, 330,
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL12.TXT"},
+    /* Level 13: the control room. The lever shot, and its gate opening; standing on the
+     * plate, the hatch open under the grunt; the lift's button shot, the water rising; the gas
+     * let into the boiler room, then the furnace lit; and the vat's floor opened on the yard
+     * (the busiest: for /BENCH). */
+    {"control-lever",  4, 35, W_PISTOL,    84, 252,   5,   6,  40,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL13.TXT"},
+    {"control-plate", 37, 35, W_PISTOL,   400, 270,   0,   0,  80,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL13.TXT"},
+    {"control-lift",  60, 41, W_PISTOL,   452, 300,   5,   6, 200,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL13.TXT"},
+    {"control-boiler", 68, 35, W_PISTOL,  580, 252,   5,   6, 330,
+                    W_PISTOL, 260, 261, 604, 252,   0,  0,  0,   0,  0,   0,   0, "LEVEL13.TXT"},
+    {"control-vat",  123, 35, W_PISTOL,   996, 220,   5,   6, 150,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL13.TXT"},
 };
 
 const char *demo_name(int n)

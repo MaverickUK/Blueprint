@@ -8,6 +8,7 @@
 #include "body.h"
 #include "sound.h"
 #include "machine.h"
+#include "control.h"
 
 typedef struct {
     int wait;               /* a press: ticks at the top */
@@ -19,14 +20,15 @@ typedef struct {
     int crush;              /* damage to whatever it comes down on */
     int leak_every, leak;   /* a leak: gas let out, every so many ticks */
     int hiss_every;         /* ticks between its hisses */
-    int tap_every, tap;     /* a tap: water poured in, every so many ticks */
+    int tap_every, tap;     /* a tap: water poured in, every so many ticks (hard: poured
+                             * slower, the edges of the puddle it makes dry as it spreads) */
 } MachineNumbers;
 
 static const MachineNumbers machine_spec = {
     120, 35, FIX(6), 30, FIX(1) / 2, 50, 200,
     6, 45,
     210,
-    2, 40,
+    2, 120,
 };
 #define SPEC machine_spec
 
@@ -38,6 +40,7 @@ typedef struct {
     int tx, ty, a;
     int state, timer;
     int pos;                /* a press: how far the ram has come down, fixed point */
+    int channel, invert;    /* its channel (control.h): it works only while that's on */
 } Machine;
 
 static Machine machines[MAX_MACHINES];
@@ -58,6 +61,8 @@ void machines_reset(void)
         m->tx = machine_specs[i].tx;
         m->ty = machine_specs[i].ty;
         m->a = machine_specs[i].a;
+        m->channel = machine_specs[i].channel;
+        m->invert = machine_specs[i].invert;
         if (m->kind == 'P') {               /* out of step with the ones before */
             m->state = P_WAIT;
             m->timer = SPEC.wait + (presses++ * SPEC.stagger) % (SPEC.wait + 60);
@@ -140,6 +145,8 @@ void machines_update(void)
     clock_++;
     for (i = 0; i < count; i++) {
         m = &machines[i];
+        if (!control_on(m->channel, m->invert))
+            continue;                       /* its valve's shut, or its switch off */
         switch (m->kind) {
         case 'P':
             press_update(m);
@@ -240,10 +247,36 @@ static void draw_furnace(const Machine *m, int cx, int cy)
     gfx_text(x - 2, y - 10, "FURNACE", C_LBLUE);
 }
 
+/* A valve, as a piping diagram draws one: two triangles point to point, across the line
+ * at (x, y), screen pixels; white open, light red shut. */
+static void draw_valve(const Machine *m, int x, int y)
+{
+    int c = control_on(m->channel, m->invert) ? C_WHITE : C_LRED;
+
+    gfx_line(x - 3, y - 2, x - 3, y + 2, c);
+    gfx_line(x + 3, y - 2, x + 3, y + 2, c);
+    gfx_line(x - 3, y - 2, x + 3, y + 2, c);
+    gfx_line(x - 3, y + 2, x + 3, y - 2, c);
+}
+
 void machines_draw(int camx, int camy, int frame)
 {
-    int i;
+    int i, x, y;
+    const Machine *m;
 
+    for (i = 0; i < count; i++) {
+        m = &machines[i];
+        if (m->channel == 0)
+            continue;
+        x = m->tx * TILE - camx;
+        y = m->ty * TILE - camy;
+        switch (m->kind) {                  /* on its pipe, or by it */
+        case 'T': draw_valve(m, x + 4, y - 11); break;
+        case 'D': draw_valve(m, x + 4, y + TILE + 6); break;
+        case 'L': draw_valve(m, x - 10, y + 4); break;
+        default:  draw_valve(m, x - 6, y - 6); break;
+        }
+    }
     for (i = 0; i < count; i++) {
         switch (machines[i].kind) {
         case 'P': draw_press(&machines[i], camx, camy, frame); break;
