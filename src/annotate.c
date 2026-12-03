@@ -174,6 +174,27 @@ static void draw_aim(int camx, int camy)
         case BEAM_BOSS: hit = 4; boss = path->part; break;
         default: return;
         }
+    } else if (w->proj == PROJ_TNT) {
+        /* A charge's arc, as update_charge will move it, to where it will stick (it goes
+         * through bodies): a dot every other tick, and there, the reach of its blast. */
+        int x = FIX(mx), y = FIX(my), t;
+        int vx = player->aim_x * w->speed / 256, vy = player->aim_y * w->speed / 256;
+
+        px = mx;
+        py = my;
+        for (t = 0; t < w->life; t++) {
+            vy = MIN(vy + GRENADE_GRAVITY, FIX(6));
+            if (world_solid_px(UNFIX(x + vx), UNFIX(y)) || world_solid_px(UNFIX(x + vx), UNFIX(y + vy)))
+                break;
+            x += vx;
+            y += vy;
+            px = UNFIX(x);
+            py = UNFIX(y);
+            if (t % 2 == 0)
+                gfx_pixel(px - camx, py - camy, C_YELLOW);
+        }
+        gfx_dotted_circle(px - camx, py - camy, TNT_RING, C_LBLUE);
+        return;
     } else if (w->proj == PROJ_GRENADE) {
         /* A grenade's arc, ticked through as update_grenade will move it, to the first
          * thing it hits: a dot every other tick. If the fuse runs out first, the circle

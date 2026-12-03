@@ -151,6 +151,10 @@ def b_laser(a, r):
     add_tone(a, 0, 1, (180, 180), 0.35, 0.01, 3, 'saw', mod=lambda t: 0.8 + 0.2 * math.sin(t * 113))
     add_tone(a, 0, 1, (2200, 2200), 0.12, 0.01, 3, 'sine', vib=lambda t: 0.04 * math.sin(t * 31))
     add_noise(a, 0, 1, 0.12, 0.01, 3, (0.5, 0.4), r)
+def b_tnt(a, r):                       # a fuse lit: a strike, then its hiss, and the throw
+    add_noise(a, 0, 0.06, 0.6, 0.002, 0.03, (0.7, 0.6), r)
+    add_noise(a, 0.04, 0.7, 0.25, 0.02, 0.5, (0.85, 0.75), r, mod=lambda t: 0.7 + 0.3 * math.sin(t * 90))
+    thud(a, r, 0, 0.3, 140)
 def b_rejected(a, r):
     for i, f in enumerate((392, 370, 349)):
         add_tone(a, i * 0.16, 0.15, (f, f), 0.3, 0.003, 0.1, 'saw')
@@ -194,6 +198,7 @@ SOUNDS = [
     ('rejected', 10, 0, lambda r: notes([392, 370, 349], 9, 2) + hold(330, 24), lambda: blaster(1.4, 28, b_rejected)),
     ('laser', 3, 60, lambda r: [f if i % 3 else f * 1.5 for i, f in enumerate(wobble(1400, 90, 70, 0.7))],
      lambda: blaster(1.0, 29, b_laser)),
+    ('tnt', 3, 0, lambda r: noise(3, 3000, 6000, r) + noise(30, 4000, 7000, r, 0.6), lambda: blaster(0.8, 30, b_tnt)),
 ]
 
 

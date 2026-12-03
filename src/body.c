@@ -91,6 +91,8 @@ Body *body_spawn(int kind, int x, int y)
     b->aim_x = 256;
     b->aim_y = 0;
     b->weapon = k->weapon;
+    if (kind == KIND_PLAYER && level_info.sole_weapon)
+        b->weapon = level_info.sole_weapon - 1; /* a level for one weapon */
     b->cooldown = 0;
     b->burn = b->bleed = b->walk = b->hurt = 0;
     b->ai_state = AI_PATROL;

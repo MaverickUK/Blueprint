@@ -18,7 +18,7 @@ static const char *const names[] = {
     "creak", "collapse", "door",
     "jetpack", "hurt", "death", "pickup weapon", "pickup health", "pickup shield",
     "walker step", "walker mortar", "walker vent",
-    "approved", "rejected", "laser"
+    "approved", "rejected", "laser", "tnt"
 };
 STATIC_CHECK(sound_names, sizeof names / sizeof names[0] == SND_COUNT);
 

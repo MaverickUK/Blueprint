@@ -105,6 +105,9 @@ void game_restart(void)
 
         for (i = 0; i < WEAPON_COUNT; i++)   /* free play: everything, for ever */
             player_ammo[i] = i == W_PISTOL || mission_mode() == MISSION_FREE ? AMMO_INFINITE : 0;
+        if (level_info.sole_weapon)         /* a level for one weapon: only it, for ever */
+            for (i = 0; i < WEAPON_COUNT; i++)
+                player_ammo[i] = i == level_info.sole_weapon - 1 ? AMMO_INFINITE : 0;
         player_fuel = mission_mode() == MISSION_FREE ? FUEL_INFINITE : 0;   /* else: find it */
     }
     next_wanted = 0;
@@ -180,7 +183,8 @@ static void control_player(const Input *in)
     if (in->weapon >= 1 && in->weapon <= WEAPON_COUNT && player_ammo[in->weapon - 1] != 0)
         player->weapon = in->weapon - 1;
     /* The mouse wheel: towards you, the next weapon you have shots for; away, the one
-     * before. The pistol always has some, so the search always ends. */
+     * before. The pistol always has some (or, on a level for one weapon, that one), so the
+     * search always ends. */
     for (i = 0; i < ABS(in->wheel); i++) {
         w = player->weapon;
         do

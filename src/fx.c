@@ -9,6 +9,7 @@
 #include "prop.h"
 #include "boss.h"
 #include "sound.h"
+#include "weapon.h"
 
 #define MAX_FLASHES 12
 typedef struct { int x, y, r, life, max; } Flash;
@@ -78,6 +79,7 @@ void fx_explode(int x, int y, int radius, int damage, int force, int sparks)
     boss_blast(x, y, radius, damage);
     props_blast(x, y, radius, damage);
     gibs_push(x, y, radius * 2, force);
+    charges_blast(x, y, radius);
 
     for (i = 0; i < sparks; i++) {
         a = rnd(256);

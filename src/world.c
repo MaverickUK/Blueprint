@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <ctype.h>
 #include "common.h"
 #include "gfx.h"
 #include "world.h"
@@ -10,6 +11,7 @@
 #include "sound.h"
 #include "body.h"
 #include "sheet.h"
+#include "weapon.h"
 
 static int stage_of(const Cell *c);
 #include "particle.h"
@@ -1017,6 +1019,17 @@ static void read_info(char *line, LevelInfo *li, int with_captions)
         copy_field(n->text, value, sizeof n->text);
     } else if (strcmp(line, "WEAPONS") == 0) {
         li->fixed_weapons = strcmp(value, "FIXED") == 0;
+        if (strncmp(value, "ONLY ", 5) == 0) {  /* "ONLY TNT": the weapon by name */
+            int w, k;
+            const char *name;
+            for (w = 0; w < WEAPON_COUNT; w++) {
+                name = weapons[w].name;         /* lower case; the file's, upper */
+                for (k = 0; name[k] != 0 && toupper((unsigned char)name[k]) == value[5 + k]; k++)
+                    ;
+                if (name[k] == 0 && value[5 + k] == 0)
+                    li->sole_weapon = w + 1;
+            }
+        }
     } else if (strcmp(line, "REACH") == 0 || strcmp(line, "ITEM") == 0) {  /* "45 13 THE ROOF" */
         int x = atoi(value), y;
         value += strspn(value, "0123456789");
@@ -1135,7 +1148,7 @@ int world_load(const char *path)
             world_w = len;
         for (x = 0; x < len; x++) {
             char ch = line[x];
-            if ((strchr("PgbtT234567+=j", ch) != 0) && spawn_count < MAX_SPAWNS) {
+            if ((strchr("PgbtT2345678+=j", ch) != 0) && spawn_count < MAX_SPAWNS) {
                 spawns[spawn_count].kind = ch;
                 spawns[spawn_count].tx = x;
                 spawns[spawn_count].ty = y;

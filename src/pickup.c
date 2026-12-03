@@ -77,6 +77,8 @@ void pickups_reset(void)
             spots[n++] = i;                     /* weapons: below */
         else if (s->kind == '7' && mode != MISSION_FREE)
             add(PK_WEAPON, W_LASER, s->tx, s->ty);      /* always the laser */
+        else if (s->kind == '8' && mode != MISSION_FREE && !level_info.sole_weapon)
+            add(PK_WEAPON, W_TNT, s->tx, s->ty);        /* always TNT */
         else if (s->kind == '+')
             add(PK_HEALTH, 0, s->tx, s->ty);
         else if (s->kind == '=')

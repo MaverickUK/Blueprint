@@ -79,6 +79,7 @@ void gfx_line(int x0, int y0, int x1, int y1, int c);
 void gfx_dashed_line(int x0, int y0, int x1, int y1, int c, int on, int off);
 void gfx_box(int x, int y, int w, int h, int c);                     /* an outline */
 void gfx_circle(int cx, int cy, int r, int c);                       /* an outline */
+void gfx_dotted_circle(int cx, int cy, int r, int c);  /* one point in three */
 void gfx_thick_line(int x0, int y0, int x1, int y1, int thick, int c);
 void gfx_disc(int cx, int cy, int r, int c);
 void gfx_tile(int x, int y, const unsigned char *src);  /* an 8x8 block of colours */

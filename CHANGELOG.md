@@ -2,6 +2,24 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.23.0-alpha.2] - 2026-12-03
+
+The second of the player's ideas: TNT, with a test sheet where it's the only weapon.
+
+### Added
+- **TNT** (weapon 8). Fire throws a charge in a short arc (aim down to drop it at your feet). It sticks to the first thing it touches, floor, wall or ceiling, falls again if that goes, and goes off three seconds later in a blast of 40 px, 600 at the centre: brick and wood go for most of that, stone and steel only beside it, concrete never. Beside each charge, its seconds counting down; round it, the reach of its blast, flashing light red in the last second: outside it you're safe. A blast sets off the charges it reaches a moment later, the nearer the sooner, so a row of them goes off one after another; a bullet sets one off at once. Six can be out at a time. A pickup is 5 charges.
+- **The aim line** with TNT in hand is the arc a charge will fly, to where it will stick, with the reach of its blast drawn there.
+- **`@WEAPONS ONLY TNT`** in a level's header: that weapon, by name, is the only one, not even the pistol, and it never runs out. `8` in a level file is always TNT.
+- **Level 10, the blasting range** (`tools/levelgen/level10.py`), TNT's test sheet, with TNT the only weapon: a brick wall to bring down from its foot, a stone wall that takes a row of charges, grunts behind cover to throw over, a steel deck on a single stone pillar, a gas store, a concrete bunker to get onto, blow a way into through its steel roof and out through its door, and a chimney to fell. Four scenes from it for the screenshots and the benchmark, and a tour of it (`tools/tours/LEVEL10.TXT`) for its video.
+- A sound for a fuse lit.
+
+### Changed
+- `gfx_circle` tests each point inline when the circle is partly off the screen, rather than calling `gfx_pixel` for it.
+- CLAUDE.md: every feature pays its way on a 386 (bench before and after, a scene of its own at its busiest, profiled).
+
+### Speed
+- At 386 speed in DOSBox-X, the ten benchmark scenes are unchanged (within 0.1 ms). TNT's own: three charges against stone, 18.3 ms a frame on average; the chimney coming down, 25.7; the frame a big blast goes off in, about 90-100 ms.
+
 ## [0.23.0-alpha.1] - 2026-12-03
 
 The first of the ideas from a player's feedback (roadmap, "Weapons"): a laser, and mirrors to turn it, with a test sheet to play with them.

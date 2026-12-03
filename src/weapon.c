@@ -1,4 +1,5 @@
 /* weapon.c: the weapon profiles, firing, and projectiles in flight. */
+#include <stdio.h>
 #include "common.h"
 #include "gfx.h"
 #include "world.h"
@@ -22,6 +23,9 @@ const Weapon weapons[WEAPON_COUNT] = {
     /* The laser: a beam each tick, its damage each tick (to a body; a tile's is its
      * material's cut), its life the beam's reach in pixels, its pickup ticks of beam. */
     {"laser",         1, 1,   0, 0,                 0,   2,   0, PROJ_LASER,  400,  0, 0,    8, 2, 210},
+    /* TNT: thrown, not fired; its life the fuse, three seconds; its damage at the centre of
+     * a blast of TNT_RADIUS, enough for brick and wood across it, steel and stone beside it. */
+    {"tnt",          35, 1,   0, FIX(4),            0, 600,   0, PROJ_TNT,    210,  0, 0,    4, 3,   5},
 };
 
 int player_ammo[WEAPON_COUNT];
@@ -47,10 +51,22 @@ typedef struct {
 static Proj projs[MAX_PROJS];
 static int count;
 
+/* A charge of TNT, thrown or stuck. */
+typedef struct {
+    int x, y, vx, vy;           /* fixed point */
+    int fuse;                   /* ticks left */
+    int stuck;                  /* 1: on a surface, which is the pixel (sx, sy) from it */
+    int sx, sy;
+    int team, damage;
+} Charge;
+static Charge charges[MAX_CHARGES];
+static int charge_count;
+
 void projs_clear(void)
 {
     count = 0;
     beam_count = 0;
+    charge_count = 0;
 }
 
 void proj_spawn(int kind, int team, int x, int y, int vx, int vy, int life, int damage, int knock)
@@ -364,6 +380,26 @@ static void fire_beam(Body *b, const Weapon *w, int mx, int my)
     }
 }
 
+/* A charge thrown from (mx, my), fixed, along b's aim; 0 if there are too many out. */
+static int throw_charge(const Body *b, const Weapon *w, int mx, int my)
+{
+    Charge *c;
+
+    if (charge_count >= MAX_CHARGES)
+        return 0;
+    c = &charges[charge_count++];
+    c->x = mx;
+    c->y = my;
+    c->vx = b->aim_x * w->speed / 256;
+    c->vy = b->aim_y * w->speed / 256;
+    c->fuse = w->life;
+    c->stuck = 0;
+    c->sx = c->sy = 0;
+    c->team = b->team;
+    c->damage = w->damage;
+    return 1;
+}
+
 void weapon_fire(Body *b)
 {
     const Weapon *w;
@@ -372,7 +408,8 @@ void weapon_fire(Body *b)
     int one_arm = !(b->parts & PART_ARM_FRONT);
 
     if (b == player && player_ammo[b->weapon] == 0)
-        b->weapon = W_PISTOL;                   /* dry: the pistol never is */
+        b->weapon = W_PISTOL;                   /* dry: the pistol never is (and on a level
+                                                 * for one weapon, that one never is) */
     w = &weapons[b->weapon];
     spread = w->spread;
 
@@ -385,6 +422,20 @@ void weapon_fire(Body *b)
         sound_play(SND_LASER, UNFIX(b->x), UNFIX(b->y));
         if (b == player && player_ammo[b->weapon] > 0 && --player_ammo[b->weapon] == 0)
             b->weapon = W_PISTOL;
+        return;
+    }
+    if (w->proj == PROJ_TNT) {
+        if (!throw_charge(b, w, mx, my)) {
+            b->cooldown = 8;                    /* too many out: try again in a moment */
+            return;
+        }
+        b->cooldown = w->cooldown;
+        sound_play(SND_TNT, UNFIX(b->x), UNFIX(b->y));
+        if (b == player) {
+            stats.shots++;
+            if (player_ammo[b->weapon] > 0 && --player_ammo[b->weapon] == 0)
+                b->weapon = W_PISTOL;
+        }
         return;
     }
     for (i = 0; i < w->pellets; i++) {
@@ -561,6 +612,93 @@ static int update_grenade(Proj *p)
     return 1;
 }
 
+/* A bullet at (px, py), world pixels: if it's on a charge, the charge goes off next tick. */
+static int shoot_charge(int px, int py)
+{
+    int i;
+    Charge *c;
+
+    for (i = 0; i < charge_count; i++) {
+        c = &charges[i];
+        if (ABS(px - UNFIX(c->x)) <= 2 && ABS(py - UNFIX(c->y)) <= 2) {
+            c->fuse = MIN(c->fuse, 1);
+            fx_sparks(c->x, c->y, 0, -FIX(1), 3, C_YELLOW);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+void charges_blast(int x, int y, int radius)
+{
+    int i, dx, dy, d;
+    Charge *c;
+
+    for (i = 0; i < charge_count; i++) {
+        c = &charges[i];
+        dx = UNFIX(c->x - x);
+        dy = UNFIX(c->y - y);
+        if (ABS(dx) >= radius || ABS(dy) >= radius)
+            continue;
+        d = isqrt(dx * dx + dy * dy);
+        if (d < radius)                         /* the nearer, the sooner: a ripple */
+            c->fuse = MIN(c->fuse, 4 + d / 3);
+    }
+}
+
+/* Moves a charge to the first solid pixel along one axis, a pixel at a time, from (px, py)
+ * by (sx, sy); it stops on the last free one and sticks to the solid one beyond. */
+static void stick(Charge *c, int px, int py, int sx, int sy)
+{
+    int i;
+
+    for (i = 0; i < 8 && !world_solid_px(px + sx, py + sy); i++) {
+        px += sx;
+        py += sy;
+    }
+    c->x = FIX(px) + 128;
+    c->y = FIX(py) + 128;
+    c->vx = c->vy = 0;
+    c->stuck = 1;
+    c->sx = sx;
+    c->sy = sy;
+    sound_play(SND_HIT_WOOD, px, py);
+}
+
+/* A charge: falls until it touches something solid (each axis on its own, as a grenade:
+ * never faster than 6 px/tick), sticks there while it's there, and goes off when its fuse
+ * runs out. Returns 0 when it has gone off. */
+static int update_charge(Charge *c)
+{
+    int px = UNFIX(c->x), py = UNFIX(c->y), nx, ny;
+
+    if (c->stuck && !world_solid_px(px + c->sx, py + c->sy))
+        c->stuck = 0;                           /* what it was on has gone: it falls */
+    if (!c->stuck) {
+        c->vy = MIN(c->vy + GRENADE_GRAVITY, FIX(6));
+        nx = c->x + c->vx;
+        if (world_solid_px(UNFIX(nx), py)) {
+            stick(c, px, py, c->vx > 0 ? 1 : -1, 0);
+        } else {
+            c->x = nx;
+            ny = c->y + c->vy;
+            if (world_solid_px(UNFIX(c->x), UNFIX(ny)))
+                stick(c, UNFIX(c->x), py, 0, c->vy > 0 ? 1 : -1);
+            else
+                c->y = ny;
+        }
+    }
+    if ((c->fuse & 7) == 0) {                   /* the fuse fizzes */
+        int rvx = rnd_pm(48), rvy = -rnd(64), rlife = 6 + rnd(6);
+        particle_spawn(P_SPARK, c->x, c->y - FIX(2), rvx, rvy, rlife, C_YELLOW);
+    }
+    if (--c->fuse <= 0) {
+        fx_explode(c->x, c->y, TNT_RADIUS, c->damage, TNT_FORCE, 60);
+        return 0;
+    }
+    return 1;
+}
+
 /* Moves one projectile; returns 0 when it's done with. */
 static int update_one(Proj *p)
 {
@@ -602,6 +740,8 @@ static int update_one(Proj *p)
             hit_tile(p, px >> 3, py >> 3, sx, sy);
             return 0;
         }
+        if (charge_count > 0 && p->kind == PROJ_BULLET && shoot_charge(px, py))
+            return 0;
         b = body_shield_at(p->x, p->y, p->team);
         if (b != 0) {                           /* a shield: it stops there */
             hit_shield(p, b);
@@ -653,6 +793,13 @@ void projs_update(void)
         else
             projs[i] = projs[--count];
     }
+    i = 0;
+    while (i < charge_count) {
+        if (update_charge(&charges[i]))
+            i++;
+        else
+            charges[i] = charges[--charge_count];
+    }
 }
 
 /* A beam: a yellow line, a white point at each turn, and where it ends a flare that
@@ -681,6 +828,25 @@ static void draw_beam(const Beam *bm, int camx, int camy)
         gfx_circle(x, y, r + 2, C_LRED);
 }
 
+/* A charge: three sticks, taped, a spark on its fuse; beside it, the seconds left, and
+ * round it the reach of its blast, which flashes light red in its last second. */
+static void draw_charge(const Charge *c, int camx, int camy, int frame)
+{
+    int x = UNFIX(c->x) - camx, y = UNFIX(c->y) - camy, last = c->fuse < TICK_HZ;
+    char buf[8];
+
+    if (x < -TNT_RING || x > SCREEN_W + TNT_RING || y < -TNT_RING || y > SCREEN_H + TNT_RING)
+        return;
+    if (!last || (frame & 4))
+        gfx_dotted_circle(x, y, TNT_RING, last ? C_LRED : C_LCYAN);
+    gfx_rect(x - 2, y - 1, 5, 3, C_LRED);
+    gfx_line(x, y - 1, x, y + 1, C_WHITE);
+    if (frame & 2)
+        gfx_pixel(x + 1, y - 3, C_YELLOW);
+    sprintf(buf, "%d.%d", c->fuse / TICK_HZ, c->fuse % TICK_HZ * 10 / TICK_HZ);
+    gfx_text(x + 4, y - 8, buf, last ? C_LRED : C_WHITE);
+}
+
 void projs_draw(int camx, int camy, int frame)
 {
     int i, sx, sy;
@@ -688,6 +854,8 @@ void projs_draw(int camx, int camy, int frame)
 
     for (i = 0; i < beam_count; i++)
         draw_beam(&beams[i], camx, camy);
+    for (i = 0; i < charge_count; i++)
+        draw_charge(&charges[i], camx, camy, frame);
 
     for (i = 0; i < count; i++) {
         p = &projs[i];

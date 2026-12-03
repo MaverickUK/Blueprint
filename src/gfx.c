@@ -355,11 +355,16 @@ void gfx_circle(int cx, int cy, int r, int c)
         #undef CIRCLE_POINT
         return;
     }
+    /* Partly off screen (a blast's ring, round a charge on the floor): each point tested
+     * where it's drawn, not by a call to gfx_pixel, which was most of such a ring's cost. */
+    #define CLIPPED_POINT(px, py) \
+        if ((unsigned)(px) < SCREEN_W && (unsigned)(py) < SCREEN_H) { \
+            GFX_PUT(GFX_WORD(px, py), GFX_MASK(px), ink); SCREEN_MARK(px, py); }
     while (x >= y) {
-        gfx_pixel(cx + x, cy + y, c); gfx_pixel(cx - x, cy + y, c);
-        gfx_pixel(cx + x, cy - y, c); gfx_pixel(cx - x, cy - y, c);
-        gfx_pixel(cx + y, cy + x, c); gfx_pixel(cx - y, cy + x, c);
-        gfx_pixel(cx + y, cy - x, c); gfx_pixel(cx - y, cy - x, c);
+        CLIPPED_POINT(cx + x, cy + y); CLIPPED_POINT(cx - x, cy + y);
+        CLIPPED_POINT(cx + x, cy - y); CLIPPED_POINT(cx - x, cy - y);
+        CLIPPED_POINT(cx + y, cy + x); CLIPPED_POINT(cx - y, cy + x);
+        CLIPPED_POINT(cx + y, cy - x); CLIPPED_POINT(cx - y, cy - x);
         y++;
         if (err < 0) {
             err += 2 * y + 1;
@@ -368,6 +373,37 @@ void gfx_circle(int cx, int cy, int r, int c)
             err += 2 * (y - x) + 1;
         }
     }
+    #undef CLIPPED_POINT
+}
+
+/* A circle of dots, one point in three of gfx_circle's: a construction line, as round a
+ * charge of TNT, for a third of the pixels. */
+void gfx_dotted_circle(int cx, int cy, int r, int c)
+{
+    int x = r, y = 0, err = 1 - r, k = 0;
+    Planes ink = gfx_ink[c];
+
+    #define DOT(px, py) \
+        if ((unsigned)(px) < SCREEN_W && (unsigned)(py) < SCREEN_H) { \
+            GFX_PUT(GFX_WORD(px, py), GFX_MASK(px), ink); SCREEN_MARK(px, py); }
+    while (x >= y) {
+        if (k == 0) {
+            DOT(cx + x, cy + y); DOT(cx - x, cy + y);
+            DOT(cx + x, cy - y); DOT(cx - x, cy - y);
+            DOT(cx + y, cy + x); DOT(cx - y, cy + x);
+            DOT(cx + y, cy - x); DOT(cx - y, cy - x);
+        }
+        if (++k == 3)
+            k = 0;
+        y++;
+        if (err < 0) {
+            err += 2 * y + 1;
+        } else {
+            x--;
+            err += 2 * (y - x) + 1;
+        }
+    }
+    #undef DOT
 }
 
 void gfx_disc(int cx, int cy, int r, int c)

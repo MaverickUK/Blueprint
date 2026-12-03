@@ -7,8 +7,8 @@
 #ifndef WEAPON_H
 #define WEAPON_H
 
-enum { W_PISTOL, W_SHOTGUN, W_MACHINEGUN, W_ROCKET, W_FLAMER, W_GRENADE, W_LASER, WEAPON_COUNT };
-enum { PROJ_BULLET, PROJ_ROCKET, PROJ_FLAME, PROJ_GRENADE, PROJ_LASER };
+enum { W_PISTOL, W_SHOTGUN, W_MACHINEGUN, W_ROCKET, W_FLAMER, W_GRENADE, W_LASER, W_TNT, WEAPON_COUNT };
+enum { PROJ_BULLET, PROJ_ROCKET, PROJ_FLAME, PROJ_GRENADE, PROJ_LASER, PROJ_TNT };
 
 /* A grenade flies in an arc: gravity pulls it down by this much each tick (fixed point),
  * a little less than a body's, so it carries. It bounces off what it hits, keeping
@@ -17,6 +17,18 @@ enum { PROJ_BULLET, PROJ_ROCKET, PROJ_FLAME, PROJ_GRENADE, PROJ_LASER };
 #define GRENADE_GRAVITY 36
 #define GRENADE_BOUNCE  110
 #define GRENADE_RADIUS  26
+
+/* TNT: a charge, thrown in a short arc (falling as a grenade does), that sticks to the first
+ * solid thing it touches, floor, wall or ceiling, and goes off when its fuse (the weapon's
+ * life, in ticks) runs out: a blast of TNT_RADIUS. If what it's stuck to goes, it falls
+ * again. A blast that reaches a charge sets it off a moment later, sooner the nearer it
+ * was, so charges in a row go one after another; a bullet sets it off at once. They're not
+ * projectiles but a pool of their own, MAX_CHARGES: one more can't be thrown while it's full. */
+#define TNT_RADIUS  40
+#define TNT_FORCE   FIX(6)
+#define MAX_CHARGES 6
+#define TNT_RING    (TNT_RADIUS + 8)    /* drawn round it: how far its blast reaches a body's
+                                         * middle (bodies_blast), so outside it, you're safe */
 
 typedef struct {
     const char *name;
@@ -33,7 +45,7 @@ typedef struct {
     int shells;         /* throws out a cartridge */
     unsigned char gun_len, gun_thick;   /* how it's drawn */
     int pickup;         /* shots a pickup of it gives you (pickup.h); the pistol's never run out.
-                         * The laser's are ticks of beam: it takes one each tick it's on */
+                         * The laser's are ticks of beam: it takes one each tick it's on; TNT's, charges */
 } Weapon;
 
 extern const Weapon weapons[WEAPON_COUNT];
@@ -80,6 +92,8 @@ void weapon_fire(struct Body *b);
 /* A projectile of a team (body.h) at (x, y), moving (vx, vy), all fixed point: what
  * weapon_fire makes, for things that aren't bodies (the boss) to fire too. */
 void proj_spawn(int kind, int team, int x, int y, int vx, int vy, int life, int damage, int knock);
+/* A blast at (x, y), fixed, of radius pixels: the charges inside it go off soon after. */
+void charges_blast(int x, int y, int radius);
 void projs_clear(void);
 void projs_update(void);
 void projs_draw(int camx, int camy, int frame);

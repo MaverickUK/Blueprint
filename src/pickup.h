@@ -4,8 +4,8 @@
  * Outside free play you start with the pistol, and find other weapons in the level, each
  * with a pickup's worth of shots (weapons[].pickup). '2' to '6' in a level file is a spot
  * for a weapon; each game, WEAPON_KINDS of the five are chosen at random (one at least
- * explosive), and the spots hold those. '7' is always the laser: it's not one of the
- * five, so a level has it only where it says so. '+' is health, '=' is the shield mended, 'j' is
+ * explosive), and the spots hold those. '7' is always the laser, and '8' TNT: they're not
+ * among the five, so a level has them only where it says so. '+' is health, '=' is the shield mended, 'j' is
  * fuel for the jetpack (not in free play, where it never runs out). Each is drawn as a
  * part on the drawing, with a leader line and its name. The item comes from the level's
  * @ITEM line; carried, it rides on your back, and if you die it goes back where it was.

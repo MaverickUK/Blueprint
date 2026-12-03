@@ -123,6 +123,18 @@ static const Demo demos[DEMO_COUNT] = {
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL9.TXT"},
     {"laser-tower", 143, 35, W_LASER,    1172, 284,   5,  60, 140,
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL9.TXT"},
+    /* Level 10: the blasting range. A charge thrown at the brick wall's foot, stuck there
+     * with its seconds and its ring; and what's left of the wall after. Three against the
+     * stone wall, going off one after another; and the chimney, its foot gone, coming down
+     * (the busiest of them: TNT's scenes for /BENCH). */
+    {"tnt-throw",   17, 35, W_TNT,        196, 270,   5,   6,  60,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL10.TXT"},
+    {"tnt-wall",    17, 35, W_TNT,        196, 270,   5,   6, 240,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL10.TXT"},
+    {"tnt-chain",   37, 35, W_TNT,        350, 270,   5,  80, 225,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL10.TXT"},
+    {"tnt-chimney", 137, 35, W_TNT,      1150, 280,   5,  40, 330,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL10.TXT"},
 };
 
 const char *demo_name(int n)

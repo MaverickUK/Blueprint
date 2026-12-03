@@ -80,7 +80,7 @@ enum { DMG_BULLET, DMG_BLAST, DMG_FIRE };
 #define GAS_KILL        200
 
 typedef struct { char kind; int tx, ty; } Spawn;    /* 'P' player, 'g' grunt, 'b' brute, 'T' the walker, TW-1,
-                                                     * '2'-'6' a weapon, '7' the laser, '+' health, '=' shield, 'j' fuel (pickup.h) */
+                                                     * '2'-'6' a weapon, '7' the laser, '8' TNT, '+' health, '=' shield, 'j' fuel (pickup.h) */
 #define MAX_SPAWNS 64
 extern Spawn spawns[MAX_SPAWNS];
 extern int spawn_count;
@@ -99,6 +99,9 @@ typedef struct {
     /* "@WEAPONS FIXED": each weapon spot holds the weapon its digit names (2 the shotgun ...
      * 6 grenades), for a level that teaches them in order. Otherwise they're chosen. */
     int fixed_weapons;
+    /* "@WEAPONS ONLY TNT": that weapon, by name, and no other, not even the pistol, and it
+     * never runs out: for a level that teaches it. The weapon + 1; 0 if there's none. */
+    int sole_weapon;
 } LevelInfo;
 extern LevelInfo level_info;
 

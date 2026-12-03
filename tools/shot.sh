@@ -17,7 +17,8 @@ OUT=build/shots
 mkdir -p "$OUT"
 names=(start shotgun rocket rocket-after flamer gas gas-fire door door-after rocket-jump collapse collapse-after grenade grenade-after title jetpack skid landing span office office-inside window furniture partition facade shield
        jumbo jumbo-cabin yacht yacht-salon rig rig-deck walker factory factory-boiler shield-jump climb fortress trooper
-       laser-cut laser-mirrors laser-mirrors-after laser-glass laser-bank laser-vault laser-tower)
+       laser-cut laser-mirrors laser-mirrors-after laser-glass laser-bank laser-vault laser-tower
+       tnt-throw tnt-wall tnt-chain tnt-chimney)
 scenes=${1:-$(seq 0 $((${#names[@]} - 1)))}
 
 if [ $dos = 0 ]; then

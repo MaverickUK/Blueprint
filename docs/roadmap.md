@@ -21,7 +21,7 @@ Before that: 0.20.1 fixed the Sound Blaster under SBEMU and VSBHDA; 0.20.0 broug
 
 **Seen once: `make bench` stuck for 49 minutes** at 386 speed with nothing written, and its 300-second watchdog (`dosbox_run` in tools/dosbox.sh) didn't stop it. Run again, the same build finished normally, so it's DOSBox-X or the watchdog, not the game. If it happens again, check whether the watchdog's `sleep` loop runs at all.
 
-**Asked for next:** the laser and mirrors, with a test level (on `feature/laser`), then water, with one of its own (see [Weapons](#weapons) and [Liquids](#liquids-acid-and-controls)). Also waiting: rebase `feature/scales` and release it.
+**Asked for next:** the laser and mirrors, with a test level (on `feature/laser`); TNT, with a test level where it's the only weapon (on `feature/tnt`); then water, with one of its own (see [Weapons](#weapons) and [Liquids](#liquids-acid-and-controls)). Also waiting: rebase `feature/scales` and release it.
 
 What's next, roughly in order. How things work now is in [design.md](design.md).
 
@@ -352,7 +352,7 @@ From a player's feedback (3 December 2026), and from Worms and Liero: weapons fo
   | Cluster bomb | bursts into five or six bomblets, each a small blast | a projectile that makes projectiles; a cap, as the pool has |
   | Bouncing bomb | skips along in arcs, a small blast at each landing, a big one at the end | bounces counted (grenades bounce already) |
   | Sticky bomb | sticks to the first tile or body it meets, and goes off on a timer | stuck to a tile (falling with it, if it falls) or a body |
-  | TNT | dropped where you stand, its fuse an annotation counting down (T-3 S) | only the drawing |
+  | TNT | *Done, on `feature/tnt` (0.23.0-alpha.2): thrown, it sticks where it lands, its seconds counted down beside it and its reach drawn round it; charges set each other off. Its test level is the blasting range (level 10), with TNT the only weapon.* | a pool of charges of its own |
 
 - **Others that suit the physics,** roughly in order:
 
@@ -369,7 +369,7 @@ From a player's feedback (3 December 2026), and from Worms and Liero: weapons fo
   | Air strike | Worms | bombs along a line you mark: for an outdoor level |
 
   Not Worms' sheep or old woman: they're its own jokes. A Blueprint one instead: a wind-up surveying robot that walks along a floor and goes off at a wall.
-- **Where weapons come from.** Today a game has three of the five at random. A level should be able to say which it has (a mirror level needs the laser), as `@WEAPONS FIXED` does for the test range; the laser stays out of the random three until there are levels for it.
+- **Where weapons come from.** Today a game has three of the five at random. A level should be able to say which it has (a mirror level needs the laser), as `@WEAPONS FIXED` does for the test range; the laser stays out of the random three until there are levels for it. *Started: `7` is always the laser and `8` TNT, and `@WEAPONS ONLY TNT` makes a level for one weapon.*
 
 ### Liquids, acid and controls
 
