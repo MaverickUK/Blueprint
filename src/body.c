@@ -103,7 +103,7 @@ Body *body_spawn(int kind, int x, int y)
         b->weapon = level_info.sole_weapon - 1; /* a level for one weapon */
     b->cooldown = 0;
     b->burn = b->bleed = b->walk = b->hurt = 0;
-    b->under = b->swimming = 0;
+    b->under = b->swimming = b->burnt = 0;
     b->ai_state = AI_PATROL;
     b->ai_timer = rnd(8);
     b->ai_seen = b->ai_wait = 0;
@@ -807,6 +807,20 @@ static void burn_and_bleed(Body *b)
         }
     } else {
         b->under = MAX(0, MIN(b->under, WATER_BREATH) - WATER_GASP);
+    }
+    /* Acid at its feet or round its middle burns it, with fumes. */
+    if (world_any_water && (world_acid_px(bx, by + BODY_HH - 2) >= WATER_DOUSE
+                            || world_acid_px(bx, by) >= WATER_DOUSE)) {
+        if (++b->burnt % ACID_BURN_EVERY == 0) {
+            int rx = b->x + FIX(rnd_pm(BODY_HW)), rvx = rnd_pm(48), rvy = -rnd(128),
+                rlife = 20 + rnd(20);
+            particle_spawn(P_SMOKE, rx, b->y, rvx, rvy, rlife, C_LGREEN);
+            body_hit(b, ACID_BURN, b->x, b->y, 0, 0, DMG_FIRE);
+            if (!b->active)
+                return;
+        }
+    } else {
+        b->burnt = 0;
     }
     if (b->bleed > 0) {
         b->bleed--;

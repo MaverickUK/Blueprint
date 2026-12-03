@@ -1,0 +1,38 @@
+; Level 12, the acid works: ticks keys aim-x aim-y (see src/tour.h). The title block; then
+; the wall: a shot at the glass lid by its foot, and a wait while the acid eats it
+90  -    80   0
+70  R    80   0
+20  F    80  28
+650 -    80  28
+; back for a run, and a jump over the acid left in the pit onto the far lid
+35  L    80   0
+60  R    80   0
+22  RJ   80   0
+; the moat: a shot at the tank of water over it; the acid's gone; a swim across
+20  R    80   0
+20  F    80 -80
+250 -    80 -80
+60  R    80   0
+45  RJ   80   0
+; the deck: a shot at the vat over it; the acid burns the grunts and eats the steel, and
+; the sump's drains take it away
+15  -    80   0
+20  F    50 -80
+400 -    50 -80
+; to the house, a shot at the vat on its roof over the parapet, and back while it eats in
+100 R    80   0
+15  RJ   80   0
+18  R    80   0
+20  -    63 -80
+20  F    63 -80
+10  L    80   0
+500 -    80   0
+; the door, with the pistol; whoever's left; and on through, to the far wall
+260 F    80   0
+200 AF   80   0
+300 AF   80   0
+60  R    80   0
+15  RJ   80   0
+60  R    80   0
+15  RJ   80   0
+150 R    80   0

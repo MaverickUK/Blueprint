@@ -37,6 +37,8 @@ typedef struct {
     unsigned char armour;           /* 0: indestructible; else bullet and blast damage / armour */
     unsigned char span;             /* how many tiles it reaches out (or hangs down) from support */
     unsigned char cut;              /* ticks of laser a whole tile takes to cut through; 0: never */
+    unsigned short acid;            /* ticks a cell of acid touching it takes to eat a whole
+                                     * tile away; 0: it resists acid (world.h, Acid) */
     unsigned char flags;
     unsigned char pattern[8];       /* 8x8 bits: 1 is the detail colour; for glass, pattern[0]
                                      * is which of the 8 columns (or rows) are its panes */
@@ -211,6 +213,18 @@ extern unsigned char world_water[MAX_MAP_H][MAX_MAP_W];
 #define WATER_GASP      4
 /* The level has (or has had) water: where it hasn't, nothing need ask about it. */
 extern int world_any_water;
+/* Acid: the same liquid, flowing the same way (world_water is a cell's liquid, of either
+ * kind), and world_acid says it's acid. Where acid and water meet they neutralise each
+ * other, amount for amount. It eats the tiles it touches (below, beside, and above if it's
+ * full), each material at its own rate (materials[].acid), spending ACID_SPENT of itself
+ * for each hit point it eats; glass, concrete and bedrock resist it, which is why it's kept
+ * in glass. It burns a body in it, ACID_BURN every ACID_BURN_EVERY ticks. '%' in a level
+ * file is a tile full of it. */
+extern unsigned char world_acid[MAX_MAP_H][MAX_MAP_W];
+#define ACID_SPENT      3
+#define ACID_BURN       6
+#define ACID_BURN_EVERY 10
+int  world_acid_px(int px, int py); /* the acid in the cell at a pixel: 0 if it's water, or none */
 void world_add_water(int tx, int ty, int amount);
 void world_drain(int tx, int ty);   /* a drain at tile (tx, ty): its water goes */
 int  world_water_px(int px, int py); /* the water in the cell at a pixel */

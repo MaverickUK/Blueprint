@@ -22,49 +22,49 @@ static int stage_of(const Cell *c);
  * in colour), outlined (detail) on the sides that face air. cut is the laser's ticks to cut
  * through a whole tile (70 is a second), armour or not; 0: never.
  *
- *  name        sym  colour     detail    hp  armour span cut flags                     hatching */
+ *  name        sym  colour     detail    hp  armour span cut acid flags                hatching */
 const Material materials[M_COUNT] = {
-    {"empty",    '.', C_BLUE,    C_BLUE,     0,  0,  0, 0, 0,                              {0}},
-    {"bedrock",  '#', C_LBLUE,   C_WHITE,    0,  0,  0, 0, MF_SOLID,
+    {"empty",    '.', C_BLUE,    C_BLUE,     0,  0,  0, 0, 0, 0,                              {0}},
+    {"bedrock",  '#', C_LBLUE,   C_WHITE,    0,  0,  0, 0, 0, MF_SOLID,
         {0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55}},      /* dense: solid rock */
-    {"steel",    'S', C_LBLUE,   C_WHITE,   30, 16, 12, 70, MF_SOLID,
+    {"steel",    'S', C_LBLUE,   C_WHITE,   30, 16, 12, 70, 280, MF_SOLID,
         {0x88, 0x55, 0x22, 0x55, 0x88, 0x55, 0x22, 0x55}},      /* cross-hatched */
-    {"stone",    's', C_LBLUE,   C_WHITE,  120,  4,  6, 42, MF_SOLID,
+    {"stone",    's', C_LBLUE,   C_WHITE,  120,  4,  6, 42, 420, MF_SOLID,
         {0x00, 0x20, 0x00, 0x02, 0x00, 0x40, 0x00, 0x04}},      /* stippled */
-    {"brick",    'B', C_LBLUE,   C_WHITE,   40,  2,  4, 28, MF_SOLID,
+    {"brick",    'B', C_LBLUE,   C_WHITE,   40,  2,  4, 28, 140, MF_SOLID,
         {0x88, 0x11, 0x22, 0x44, 0x88, 0x11, 0x22, 0x44}},      /* diagonal */
-    {"wood",     'W', C_LBLUE,   C_WHITE,   24,  1,  3, 10, MF_SOLID | MF_BURNS,
+    {"wood",     'W', C_LBLUE,   C_WHITE,   24,  1,  3, 10, 56, MF_SOLID | MF_BURNS,
         {0xFF, 0x00, 0x08, 0x00, 0xFF, 0x00, 0x40, 0x00}},      /* planks */
-    {"glass",    'G', C_LCYAN,   C_LCYAN,    4,  1,  1, 0, MF_SOLID | MF_PANE | MF_NOEDGE,
+    {"glass",    'G', C_LCYAN,   C_LCYAN,    4,  1,  1, 0, 0, MF_SOLID | MF_PANE | MF_NOEDGE,
         {0x24}},                                                /* double glazed: two panes */
-    {"door",     'D', C_YELLOW,  C_YELLOW,  90,  2,  2, 35, MF_SOLID | MF_DOOR,
+    {"door",     'D', C_YELLOW,  C_YELLOW,  90,  2,  2, 35, 140, MF_SOLID | MF_DOOR,
         {0x00, 0x44, 0x44, 0x44, 0x44, 0x44, 0x44, 0x00}},      /* yellow: shoot it */
-    {"canister", 'C', C_LGREEN,  C_LGREEN,   6,  1,  1, 6, MF_SOLID | MF_GAS | MF_NOEDGE,
+    {"canister", 'C', C_LGREEN,  C_LGREEN,   6,  1,  1, 6, 28, MF_SOLID | MF_GAS | MF_NOEDGE,
         {0x3C, 0x42, 0x81, 0x99, 0x99, 0x81, 0x42, 0x3C}},      /* a round tank */
-    {"pane",     '|', C_LCYAN,   C_LCYAN,    1,  1,  1, 0, MF_SOLID | MF_PANE | MF_NOEDGE,
+    {"pane",     '|', C_LCYAN,   C_LCYAN,    1,  1,  1, 0, 0, MF_SOLID | MF_PANE | MF_NOEDGE,
         {0x10}},                                                /* one thin pane */
-    {"thick glass", 'H', C_LCYAN, C_WHITE,  30,  2,  1, 0, MF_SOLID | MF_PANE | MF_NOEDGE,
+    {"thick glass", 'H', C_LCYAN, C_WHITE,  30,  2,  1, 0, 0, MF_SOLID | MF_PANE | MF_NOEDGE,
         {0x38}},                                                /* laminated: three thick */
-    {"aluminium", 'A', C_LBLUE,   C_WHITE,   30,  2,  8, 35, MF_SOLID,
+    {"aluminium", 'A', C_LBLUE,   C_WHITE,   30,  2,  8, 35, 105, MF_SOLID,
         {0xFF, 0x00, 0x00, 0x22, 0x00, 0x00, 0x00, 0x00}},      /* riveted plate: a seam, rivets */
-    {"frame",    'F', C_BLUE,    C_LBLUE,   30,  4,  8, 0, MF_FRAME | MF_NOEDGE,
+    {"frame",    'F', C_BLUE,    C_LBLUE,   30,  4,  8, 0, 280, MF_FRAME | MF_NOEDGE,
         {0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24}},      /* a pillar: two lines */
-    {"conveyor", '<', C_LBLUE,   C_WHITE,   30,  8, 12, 70, MF_SOLID,
+    {"conveyor", '<', C_LBLUE,   C_WHITE,   30,  8, 12, 70, 280, MF_SOLID,
         {0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF}},      /* a belt: its chevrons move */
-    {"conveyor", '>', C_LBLUE,   C_WHITE,   30,  8, 12, 70, MF_SOLID,
+    {"conveyor", '>', C_LBLUE,   C_WHITE,   30,  8, 12, 70, 280, MF_SOLID,
         {0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF}},
     /* Reinforced concrete: nothing breaks it (no armour, like bedrock), and it spans as far
      * as anything can, so it stands while anything joins it to the ground. Its hatching,
      * as on a drawing: dots, and the little triangles of the stones in it. */
-    {"concrete", 'R', C_LBLUE,   C_WHITE,    0,  0, 200, 140, MF_SOLID,
+    {"concrete", 'R', C_LBLUE,   C_WHITE,    0,  0, 200, 140, 0, MF_SOLID,
         {0x08, 0x14, 0x00, 0x81, 0x00, 0x20, 0x50, 0x02}},
     /* Mirrors (weapon.c turns the laser off them): / and \ diagonal, a line across the
      * tile, and M flat, a silvered plate. A bullet or a blast breaks one; the laser never. */
-    {"mirror",   '/', C_LCYAN,   C_WHITE,    3,  1,  2, 0, MF_SOLID | MF_NOEDGE | MF_MIRROR,
+    {"mirror",   '/', C_LCYAN,   C_WHITE,    3,  1,  2, 0, 0, MF_SOLID | MF_NOEDGE | MF_MIRROR,
         {0x01, 0x03, 0x06, 0x0C, 0x18, 0x30, 0x60, 0xC0}},
-    {"mirror",   '\\', C_LCYAN,  C_WHITE,    3,  1,  2, 0, MF_SOLID | MF_NOEDGE | MF_MIRROR,
+    {"mirror",   '\\', C_LCYAN,  C_WHITE,    3,  1,  2, 0, 0, MF_SOLID | MF_NOEDGE | MF_MIRROR,
         {0x80, 0xC0, 0x60, 0x30, 0x18, 0x0C, 0x06, 0x03}},
-    {"mirror",   'M', C_LCYAN,   C_WHITE,    3,  1,  2, 0, MF_SOLID | MF_NOEDGE | MF_MIRROR,
+    {"mirror",   'M', C_LCYAN,   C_WHITE,    3,  1,  2, 0, 0, MF_SOLID | MF_NOEDGE | MF_MIRROR,
         {0xFF, 0x81, 0x89, 0x91, 0xA1, 0x81, 0x81, 0xFF}},
 };
 
@@ -94,8 +94,9 @@ static unsigned char inside[MAX_MAP_H][MAX_MAP_W];     /* 1: inside a building (
 WorldView world_view;
 
 static Cell original[MAX_MAP_H][MAX_MAP_W];         /* the level as loaded */
-static unsigned char original_water[MAX_MAP_H][MAX_MAP_W];
+static unsigned char original_water[MAX_MAP_H][MAX_MAP_W], original_acid[MAX_MAP_H][MAX_MAP_W];
 unsigned char world_water[MAX_MAP_H][MAX_MAP_W];
+unsigned char world_acid[MAX_MAP_H][MAX_MAP_W];
 
 /* Each material at each damage stage with each combination of outlined sides (EDGE_ bits),
  * made once: a tile is then one copy. 9 x 3 x 16 x 64 bytes, 27 KB. */
@@ -1136,6 +1137,7 @@ int world_load(const char *path)
     }
     memset(original, 0, sizeof original);
     memset(original_water, 0, sizeof original_water);
+    memset(original_acid, 0, sizeof original_acid);
     memset(backdrop, 0, sizeof backdrop);
     memset(inside, 0, sizeof inside);
     any_inside = 0;
@@ -1176,8 +1178,9 @@ int world_load(const char *path)
                 spawn_count++;
                 continue;
             }
-            if (ch == '~') {                    /* air, full of water */
+            if (ch == '~' || ch == '%') {       /* air, full of water, or of acid */
                 original_water[y][x] = WATER_FULL;
+                original_acid[y][x] = (unsigned char)(ch == '%');
                 continue;
             }
             m = material_of(ch);
@@ -1227,6 +1230,7 @@ void world_reset(void)
     }
     memcpy(world, original, sizeof world);
     memcpy(world_water, original_water, sizeof world_water);
+    memcpy(world_acid, original_acid, sizeof world_acid);
     measured[M_STEEL] = measured[M_STONE] = measured[M_BRICK] = 1;
     measured[M_WOOD] = measured[M_CONCRETE] = measured[M_ALUMINIUM] = 1;
     memset(world_dims_down, 0, sizeof world_dims_down);
@@ -1828,6 +1832,7 @@ static signed char water_flow[MAX_MAP_H][MAX_MAP_W];
 static unsigned char water_height[WATER_FULL + 1];     /* an amount's height in pixels */
 static unsigned char water_half[WATER_FULL + 1];       /* d / 2, rounded up */
 int world_any_water;            /* the level has had water (world.h) */
+static int any_acid;            /* the level has acid: else water needn't look for it */
 
 static void wet(int tx, int ty)
 {
@@ -1864,6 +1869,8 @@ static int look_of(int tx, int ty)
         return 0;
     if (world_water[ty - 1][tx] == 0 && !world_solid_at[ty - 1][tx])
         h |= 16;                                /* open to the air above: a surface */
+    if (world_acid[ty][tx])
+        h |= 32;                                /* acid */
     return h;
 }
 
@@ -1885,6 +1892,15 @@ void world_drain(int tx, int ty)
         return;
     world_water[ty][tx] = 0;
     wet_round(tx, ty);
+}
+
+int world_acid_px(int px, int py)
+{
+    int tx = px >> 3, ty = py >> 3;
+
+    if (!world_any_water || px < 0 || py < 0 || tx >= world_w || ty >= world_h || !world_acid[ty][tx])
+        return 0;
+    return world_water[ty][tx];
 }
 
 int world_water_px(int px, int py)
@@ -1916,18 +1932,103 @@ static void water_wake(int tx, int ty)
                 wet_round(x, y);
 }
 
-/* Some of c's water across to n, beside it, if n is lower by WATER_SETTLE or more: half the
- * difference, so that they're level. Returns what went. */
-static int level_out(unsigned char *c, unsigned char *n)
+/* A puff where acid and water meet, or where acid eats: steam, or fumes. */
+static void fizz(int tx, int ty, int colour)
+{
+    if (rnd(4) == 0) {
+        int rx = FIX(tx * TILE + rnd(TILE)), rvx = rnd_pm(32), rvy = -rnd(96), rlife = 20 + rnd(20);
+        particle_spawn(P_SMOKE, rx, FIX(ty * TILE + 2), rvx, rvy, rlife, colour);
+    }
+}
+
+/* t of the liquid in cell (cx, cy) into cell (nx, ny), beside or below it. The same kind
+ * adds to what's there; acid and water neutralise each other, amount for amount, and
+ * what's left over is whichever there was more of. */
+static void pour(int cx, int cy, int nx, int ny, int t)
+{
+    unsigned char *n = &world_water[ny][nx];
+    int k;
+
+    world_water[cy][cx] = (unsigned char)(world_water[cy][cx] - t);
+    if (*n == 0) {
+        world_acid[ny][nx] = world_acid[cy][cx];
+    } else if (world_acid[ny][nx] != world_acid[cy][cx]) {
+        k = MIN(t, *n);
+        *n = (unsigned char)(*n - k);
+        t -= k;
+        fizz(nx, ny, C_WHITE);
+        if (*n == 0 && t > 0)
+            world_acid[ny][nx] = world_acid[cy][cx];
+    }
+    *n = (unsigned char)MIN(WATER_FULL, *n + t);
+}
+
+/* Cells (x, y) and (nx, ny), beside or below each other: if one is acid and the other water,
+ * they neutralise each other, amount for amount. */
+static void react(int x, int y, int nx, int ny)
+{
+    unsigned char *c = &world_water[y][x], *n = &world_water[ny][nx];
+    int k;
+
+    if (*n == 0 || world_solid_at[ny][nx] || world_acid[ny][nx] == world_acid[y][x])
+        return;
+    k = MIN(*c, *n);
+    *c = (unsigned char)(*c - k);
+    *n = (unsigned char)(*n - k);
+    fizz(nx, ny, C_WHITE);
+    wet_round(x, y);
+    wet_round(nx, ny);
+}
+
+/* Some of cell c's liquid, at (x, y), across to n, at (nx, y) beside it, if that's lower by
+ * WATER_SETTLE or more: half the difference, so that they're level. Returns what went. */
+static int level_out(unsigned char *c, unsigned char *n, int x, int y, int nx)
 {
     int t;
 
     if (*n + WATER_SETTLE > *c)
         return 0;
     t = water_half[*c - *n];
-    *n = (unsigned char)(*n + t);
-    *c = (unsigned char)(*c - t);
+    if (any_acid) {
+        pour(x, y, nx, y, t);
+    } else {                                    /* water only: no kinds to mind */
+        *n = (unsigned char)(*n + t);
+        *c = (unsigned char)(*c - t);
+    }
     return t;
+}
+
+/* Acid at (ax, ay) touching tile (tx, ty): it eats it, a hit point now and then, so that a
+ * whole tile takes its material's acid ticks; each costs it ACID_SPENT. A door goes all at
+ * once when one of its tiles is eaten through; a canister lets its gas out. */
+static void eat(int tx, int ty, int ax, int ay)
+{
+    Cell *c = &world[ty][tx];
+    const Material *m = &materials[c->mat];
+    int k, n, xs[MAX_DOOR], ys[MAX_DOOR];
+
+    if (m->acid == 0 || c->hp == 0 || tx <= 0 || ty <= 0 || tx >= world_w - 1 || ty >= world_h - 1)
+        return;                                 /* it resists acid */
+    wet_round(ax, ay);                          /* it's at work: looked at again */
+    if (rnd(m->acid / 2) >= m->hp)              /* an update is two ticks */
+        return;
+    world_water[ay][ax] = (unsigned char)MAX(0, world_water[ay][ax] - ACID_SPENT);
+    fizz(tx, ty, C_LGREEN);
+    if (c->hp > 1) {
+        k = stage_of(c);
+        c->hp--;
+        if (stage_of(c) != k)
+            sheet_mark(tx, ty);                 /* eaten further: it looks it */
+        return;
+    }
+    if (m->flags & MF_DOOR) {
+        n = joined_tiles(tx, ty, xs, ys);
+        break_door(n, xs, ys, 0, 0);
+        return;
+    }
+    destroy_tile(tx, ty, 0, 0);
+    if (m->flags & MF_GAS)
+        release_gas(tx, ty);
 }
 
 /* One update: from the bottom row up, so water that falls into a row isn't moved again in
@@ -1983,17 +2084,35 @@ static void update_water(void)
                         wet_round(x, y);
                         continue;
                     }
+                    if (any_acid) {         /* acid and water touching: they neutralise */
+                        react(x, y, x, y + 1);
+                        react(x, y, x - 1, y);
+                        react(x, y, x + 1, y);
+                        if (*c == 0)
+                            continue;
+                    }
+                    if (any_acid && world_acid[y][x] && *c >= WATER_DOUSE) {    /* acid: it eats */
+                        if (world_solid_at[y + 1][x]) eat(x, y + 1, x, y);
+                        if (world_solid_at[y][x - 1]) eat(x - 1, y, x, y);
+                        if (world_solid_at[y][x + 1]) eat(x + 1, y, x, y);
+                        if (*c == WATER_FULL && world_solid_at[y - 1][x]) eat(x, y - 1, x, y);
+                    }
                     below = world_solid_at[y + 1][x] ? WATER_FULL : world_water[y + 1][x];
                     if (*c == WATER_FULL && below == WATER_FULL
                             && (world_solid_at[y][x - 1] || world_water[y][x - 1] == WATER_FULL)
                             && (world_solid_at[y][x + 1] || world_water[y][x + 1] == WATER_FULL))
-                        continue;               /* full, and nowhere to go */
+                        continue;               /* full, and nowhere to go (react, above,
+                                                 * has seen to any of the other kind) */
                     moved = 0;
                     if (below < WATER_FULL) {   /* down, as far as there's room */
                         n = &world_water[y + 1][x];
                         t = MIN(*c, WATER_FULL - *n);
-                        *n = (unsigned char)(*n + t);
-                        *c = (unsigned char)(*c - t);
+                        if (any_acid) {
+                            pour(x, y, x, y + 1, t);
+                        } else {
+                            *n = (unsigned char)(*n + t);
+                            *c = (unsigned char)(*c - t);
+                        }
                         moved = 1;
                         wet_round(x, y + 1);
                         below = *n;
@@ -2004,7 +2123,7 @@ static void update_water(void)
                             side = (j == 0) == dir ? -1 : 1;
                             if (world_solid_at[y][x + side])
                                 continue;
-                            t = level_out(c, &world_water[y][x + side]);
+                            t = level_out(c, &world_water[y][x + side], x, y, x + side);
                             if (t > 0) {
                                 water_flow[y][x] = (signed char)CLAMP(water_flow[y][x] + side * t, -127, 127);
                                 flowed[by][x >> WET_SHIFT] = 1;
@@ -2067,12 +2186,14 @@ static void reset_water(void)
     memset(water_flow, 0, sizeof water_flow);
     memset(water_look, 0, sizeof water_look);
     world_any_water = 0;
+    any_acid = 0;
     for (y = 1; y < world_h - 1; y++)
         for (x = 1; x < world_w - 1; x++) {
             if (world_water[y][x]) {
                 water_look[y][x] = (unsigned char)look_of(x, y);
                 wet(x, y);                      /* once, to settle what isn't level */
                 world_any_water = 1;
+                any_acid |= world_acid[y][x];
             }
         }
 }
@@ -2389,26 +2510,43 @@ int world_tile_opaque(int tx, int ty)
 }
 
 /* Water in a tile, as a section shows it: a line where its surface is, and short dashes,
- * staggered, below it, fixed to the world. */
-static void draw_water(int tx, int ty, int sx, int sy, int look)
-{
-    unsigned char rows[8];
-    int r, top = TILE - (look & 15);
+ * staggered, below it, fixed to the world; acid has dots, as bubbles, and is light green.
+ * Each look (height, surface, acid: 64 of them), for even and odd columns, made once. */
+static unsigned char water_rows[64][2][8];
+static int water_rows_made;
 
-    for (r = 0; r < TILE; r++) {
-        if (r < top)
-            rows[r] = 0;
-        else if (r == top && (look & 16))
-            rows[r] = 0xFF;
-        else if ((r & 3) == 1)
-            rows[r] = (unsigned char)((tx & 1) ? 0x0E : 0x00);
-        else if ((r & 3) == 3)
-            rows[r] = (unsigned char)((tx & 1) ? 0x00 : 0xE0);
-        else
-            rows[r] = 0;
-    }
-    (void)ty;
-    gfx_ink_tile(sx, sy, rows, C_LCYAN);
+static void make_water_rows(void)
+{
+    int look, odd, r, top;
+    unsigned char *rows;
+
+    for (look = 0; look < 64; look++)
+        for (odd = 0; odd < 2; odd++) {
+            rows = water_rows[look][odd];
+            top = TILE - (look & 15);
+            for (r = 0; r < TILE; r++) {
+                if (r < top)
+                    rows[r] = 0;
+                else if (r == top && (look & 16))
+                    rows[r] = 0xFF;
+                else if (look & 32)
+                    rows[r] = (unsigned char)((r & 3) == 1 ? 0x44 : (r & 3) == 3 ? 0x11 : 0x00);
+                else if ((r & 3) == 1)
+                    rows[r] = (unsigned char)(odd ? 0x0E : 0x00);
+                else if ((r & 3) == 3)
+                    rows[r] = (unsigned char)(odd ? 0x00 : 0xE0);
+                else
+                    rows[r] = 0;
+            }
+        }
+    water_rows_made = 1;
+}
+
+static void draw_water(int tx, int sx, int sy, int look)
+{
+    if (!water_rows_made)
+        make_water_rows();
+    gfx_ink_tile(sx, sy, water_rows[look][tx & 1], (look & 32) ? C_LGREEN : C_LCYAN);
 }
 
 void world_draw_tiles(int camx, int camy)
@@ -2425,7 +2563,7 @@ void world_draw_tiles(int camx, int camy)
             sx = ox + (tx - tx0) * TILE;
             c = &world[ty][tx];
             if (water_look[ty][tx])                 /* water: under a frame, in air */
-                draw_water(tx, ty, sx, sy, water_look[ty][tx]);
+                draw_water(tx, sx, sy, water_look[ty][tx]);
             if (c->mat == M_FRAME)                  /* a pillar, over what's behind */
                 draw_frame(sx, sy, 0);
             else if (c->mat != M_EMPTY)

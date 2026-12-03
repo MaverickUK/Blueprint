@@ -19,7 +19,8 @@ names=(start shotgun rocket rocket-after flamer gas gas-fire door door-after roc
        jumbo jumbo-cabin yacht yacht-salon rig rig-deck walker factory factory-boiler shield-jump climb fortress trooper
        laser-cut laser-mirrors laser-mirrors-after laser-glass laser-bank laser-vault laser-tower
        tnt-throw tnt-wall tnt-chain tnt-chimney
-       water-dive water-hut water-flush water-flush-after water-dam)
+       water-dive water-hut water-flush water-flush-after water-dam
+       acid-wall acid-moat acid-deck acid-house)
 scenes=${1:-$(seq 0 $((${#names[@]} - 1)))}
 
 if [ $dos = 0 ]; then

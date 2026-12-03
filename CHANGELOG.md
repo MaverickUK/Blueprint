@@ -2,6 +2,20 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.23.0-alpha.5] - 2026-12-03
+
+The fourth of the player's ideas: acid, with a test sheet of its own.
+
+### Added
+- **Acid:** the same liquid as water, flowing the same way, light green with dots for bubbles. It eats the tiles it touches, by time: a new column in `materials[]`, `acid`, the ticks a cell of it takes to eat a whole tile (wood in under a second, brick two, steel four, stone six), and it spends itself as it eats. Glass, concrete, bedrock and mirrors resist it. A door goes all at once; a canister lets its gas out. It burns whoever stands or swims in it, with fumes. Where acid and water meet they neutralise each other, amount for amount: water kills acid. `%` in a level file is a tile full of it; a drain takes it as it takes water.
+- **Level 12, the acid works** (`tools/levelgen/level12.py`), acid's test sheet: a brick wall standing in a pit, acid behind glass at its foot under a glass lid, to shoot and let eat the wall down; a moat of acid under a tank of water; grunts on a steel deck under a vat, with a sump and drains to take the acid off the path; and a brick house with enemies and a vat on its roof, behind concrete parapets, that eats its way in. Four scenes from it for the screenshots and the benchmark, and a tour (`tools/tours/LEVEL12.TXT`) for its video.
+
+### Changed
+- Water's drawing: each look's pattern is made once, not row by row each time it's drawn.
+
+### Speed
+- At 386 speed in DOSBox-X, the ten benchmark scenes cost what they did (within 0.1 ms). In a level without acid, water doesn't look for it: the dam bursting is 28.1 ms a frame (28.4 before). The acid deck, acid's busiest, 23.2.
+
 ## [0.23.0-alpha.4] - 2026-12-03
 
 Water, faster on a 386.

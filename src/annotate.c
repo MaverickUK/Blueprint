@@ -574,7 +574,7 @@ static void draw_water_level(int camx, int camy)
     static int every, depth, wx, wy;
     static unsigned long seen_at;
     char buf[16];
-    int x, y;
+    int x, y, c;
 
     if ((every++ & 7) == 0 || game_ticks < seen_at)     /* or a new game: forget the last */
         depth = world_water_view(camx, camy, &wx, &wy);
@@ -583,11 +583,12 @@ static void draw_water_level(int camx, int camy)
         return;                                 /* a puddle: nothing to say */
     x = wx - camx;
     y = wy - camy;
-    gfx_line(x - 3, y - 5, x + 3, y - 5, C_LCYAN);
-    gfx_line(x - 3, y - 5, x, y - 1, C_LCYAN);
-    gfx_line(x + 3, y - 5, x, y - 1, C_LCYAN);
+    c = world_acid_px(wx, wy + 1) ? C_LGREEN : C_LCYAN;    /* acid: light green */
+    gfx_line(x - 3, y - 5, x + 3, y - 5, c);
+    gfx_line(x - 3, y - 5, x, y - 1, c);
+    gfx_line(x + 3, y - 5, x, y - 1, c);
     measure(buf, depth);
-    label(x + 5, y - 11, buf, C_LCYAN);
+    label(x + 5, y - 11, buf, c);
 }
 
 /* While the player's head is under water: the breath left, over it, light red in its last

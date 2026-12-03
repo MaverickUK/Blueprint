@@ -148,6 +148,17 @@ static const Demo demos[DEMO_COUNT] = {
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL11.TXT"},
     {"water-dam",  105, 29, W_TNT,       1001, 181,   5,   6, 360,
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL11.TXT"},
+    /* Level 12: the acid works. The glass at the wall's foot shot, and the acid eating it;
+     * the tank of water shot over the moat of acid; the vat over the deck shot, the grunts
+     * in it (the busiest: for /BENCH); and the vat on the house's roof eating its way in. */
+    {"acid-wall",   16, 35, W_PISTOL,     190, 290,   5,   6, 330,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL12.TXT"},
+    {"acid-moat",   31, 35, W_PISTOL,     320, 170,   5,   6, 120,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL12.TXT"},
+    {"acid-deck",   48, 35, W_PISTOL,     452, 166,   5,   6, 240,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL12.TXT"},
+    {"acid-house",  70, 35, W_PISTOL,     655, 170,   5,   6, 330,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL12.TXT"},
 };
 
 const char *demo_name(int n)

@@ -21,7 +21,7 @@ Before that: 0.20.1 fixed the Sound Blaster under SBEMU and VSBHDA; 0.20.0 broug
 
 **Seen once: `make bench` stuck for 49 minutes** at 386 speed with nothing written, and its 300-second watchdog (`dosbox_run` in tools/dosbox.sh) didn't stop it. Run again, the same build finished normally, so it's DOSBox-X or the watchdog, not the game. If it happens again, check whether the watchdog's `sleep` loop runs at all.
 
-**Asked for next:** the laser and mirrors, with a test level (on `feature/laser`); TNT, with a test level where it's the only weapon (on `feature/tnt`); water, with one of its own (on `feature/water`); then acid and controls (see [Weapons](#weapons) and [Liquids](#liquids-acid-and-controls)). Also waiting: rebase `feature/scales` and release it.
+**Asked for next:** the laser and mirrors, with a test level (on `feature/laser`); TNT, with a test level where it's the only weapon (on `feature/tnt`); water, with one of its own (on `feature/water`); acid, with one of its own (on `feature/acid`); then controls (see [Weapons](#weapons) and [Liquids](#liquids-acid-and-controls)). Also waiting: rebase `feature/scales` and release it.
 
 What's next, roughly in order. How things work now is in [design.md](design.md).
 
@@ -380,7 +380,7 @@ From the same feedback. Water (below, in [Drawing on the drawing](#drawing-on-th
   - It puts fire out: the flamer and napalm against it.
   - Bodies in it deep float, or drown; props float.
   - It costs about what gas does, if only tiles with liquid in them are worked each tick.
-- **Acid:** the same flow, and each tick it eats the tiles it touches, by a resistance per material (a column in `materials[]`). Glass resists it, which is why it's kept in glass. Eating through a floor brings it down by the span rule: a broken acid tank slowly takes the room below with it.
+- **Acid:** the same flow, and each tick it eats the tiles it touches, by a resistance per material (a column in `materials[]`). Glass resists it, which is why it's kept in glass. Eating through a floor brings it down by the span rule: a broken acid tank slowly takes the room below with it. *Done on `feature/acid` (0.23.0-alpha.5): the same flow as water, eating by time at a rate per material (`acid` in `materials[]`), spending itself as it eats; water neutralises it; it burns; the acid works (level 12) to try it.*
 - **Controls:** switches, valves and levers, linked in the level file (say `@LINK`) to doors, hatches and tanks. Doors then come in two kinds: the ones you shoot down, and powered ones that slide. A first step towards [layers](#drawing-on-the-drawing), without the layer view.
 
 ### Buildings
