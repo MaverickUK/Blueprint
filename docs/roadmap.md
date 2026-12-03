@@ -1,48 +1,45 @@
 # Roadmap
 
-## Where things stand (28 November 2026)
+## Where things stand (2 December 2026)
 
-**0.17.0 is the latest: jetpack fuel, found as pickups (free play's never runs out). 0.16.0 brought level 7, an abandoned factory, with presses, conveyors, gas leaks and a furnace. 0.15.0 brought ducking (for the grunts too) and choking gas; 0.14.0, sound effects, on the PC speaker or a Sound Blaster. 0.13.0 made damage local, and added frames, so shooting the jumbo's door no longer brings the aircraft down. 0.12.0 brought missions with pickups and an approved sheet, and the first boss, the walker.** Since 0.3.0: the title block, a sense of weight and the jetpack (0.4.0); collapse with spans (0.5.0) and spans in danger, which give way under anyone standing on them (0.6.0); glass in panes, a background layer, furniture and level 2, an office block (0.7.0); longer creaking and trailing jetpack legs (0.7.1); clouds, birds, room labels and level markers (0.8.0); drawing level 2 faster (0.8.1); the shield (0.9.0); the register with levels 3 to 5 (0.10.0); tours and videos (0.11.0); and the walker (0.12.0). The changelog has the details.
+**0.22.5 is the latest: much faster on a 386.** Frames are drawn in the EGA's own planes, with assembly for sending them and for the particles' commonest step, from the ideas in [pull request 1](https://github.com/MaverickUK/Blueprint/pull/1) by Vetz on VOGONS (design.md, "Drawing"). It needs an EGA with 256 KB, or any VGA. On the owner's real 386 every benchmark scene takes 26–39% less time a frame than 0.20, most quiet scenes draw 26–33 frames a second, and gas burning's worst frame went from 271 ms to 130 (design.md, "Speed"). The host and DOS builds now play the same game, byte for byte: shots and tours.
 
-**Speed.** 0.16.0 draws the level's unchanging layer once, into a *sheet*, and sends the EGA only the parts of a frame that changed (see [1](#1-cheap-speed-ups)). With the camera still, a 386DX-33 in DOSBox-X now draws 28–31 frames a second in every level but the walker's (20) and gas fires (15); it drew 9–14. A 486DX-33 draws 55–62. Scrolling, a 386 draws 17–18: [2](#2-redrawing-only-what-changed) is the cure for that.
+Before that: 0.20.1 fixed the Sound Blaster under SBEMU and VSBHDA; 0.20.0 brought troopers, the fortress and the first tuning for a 386; 0.19.0 the shield held where you aim, and crawling and relocating pages; 0.18.0 hardware scrolling; 0.17.0 jetpack fuel; 0.16.0 the sheet, the settings and level 7, the factory; 0.15.0 ducking and choking gas; 0.14.0 sound effects; 0.13.0 local damage and frames; 0.12.0 missions, pickups and the walker. The changelog has the details.
 
-**Fixed in 0.22.0: `make dosshots` didn't match `make shots` in scenes where anything moves.** The cause was the order C evaluates a call's arguments in, which C leaves open: Watcom goes right to left, clang left to right, so `particle_spawn(..., rnd_pm(320), -rnd(400), ...)` handed the same random numbers to different arguments in the two builds. Now no expression calls `rnd()` or `vrnd()` twice; they're drawn into locals first, in the order written (the rule is in common.h). All 39 scenes and every tour match.
+**On a branch, not merged: levels at other scales and a map of every level** (`feature/scales`, numbered 0.21.0 before 0.22 was released). Rebase it onto main and release it as 0.23.0.
 
-**0.22.0: frames in the EGA's planes,** with assembly for sending them and for the particles, from the ideas in [pull request 1](https://github.com/MaverickUK/Blueprint/pull/1) (see design.md, Drawing). Left from it, worth trying next, each to be measured with `tools/profile.sh`:
+**Speed is done for now.** [2](#2-redrawing-only-what-changed) is finished, and the last round (0.22.4) measured no faster on the real 386, so further gains would need something new: fewer particles drawn in the busiest moments, or less drawn each frame (see "Still worth trying" below). Measure with `make bench`, `tools/profile.sh n`, and on the owner's 386; DOSBox-X counts instructions, and the 386 rewards less memory traffic instead.
+
+**Still worth trying for speed** (each measured with `tools/profile.sh` first):
 - **Words drawn the same every frame** (labels, the aim line) are still put back, drawn and compared each frame. A cache by position was looked at and left: a label's words can't be left unput-back unless it's certain, as the frame begins, that it'll be drawn again the same, and getting that wrong leaves it showing through what's drawn over it. About 1 ms at 386 speed.
-- **Real hardware.** DOSBox-X counts instructions; the owner's 386 says what the multiplies, divides and ISA writes saved.
 
-**Open: `tools/smoke.sh` fails about one run in five.** Rerun it when it fails; a pass still means the loop works. What's known:
-- The game doesn't hang: with `/TRACE` it keeps drawing frames until DOSBox-X is killed. It just stops receiving keys partway through the typed sequence (7, 8 or 9 of the 12 arrive, then none), so it never sees Esc. It happens with the 0.1.0 build too, so it isn't new.
-- Not yet known: whether DOSBox-X's `autotype` stops typing, or keyboard interrupts stop reaching our INT 9 handler. Next steps:
-  1. Count IRQ 1s in the handler (a counter, traced) as well as the keys, to see if interrupts stop or only the keys do.
-  2. Try chaining to the BIOS's INT 9 handler after ours (or acknowledging the keyboard controller through port 61h, as on an XT), in case DOSBox-X waits for something we don't do.
-  3. Check `plat_input`'s INT 33h mouse call each tick: a PS/2 mouse shares the keyboard controller.
-  4. Compare with a trivial DOS program reading the keyboard under the same `autotype`.
+**Found: why `tools/smoke.sh` failed about one run in eight** (2 December 2026). Not the game: DOSBox-X's `autotype` types from a thread of its own, which calls into the emulated keyboard without a lock (its source says so, in a TODO above `class Typer`), and now and then the two collide and the keyboard stops sending for good. Traced with keyboard interrupts counted and the PIC and the 8042 read once a second, the game runs on with IRQ 1 unmasked, nothing in service or pending and the 8042's buffer empty; it just never hears another key, sometimes mid-key (a `d` pressed and never released). Failures came 9 in 72, with the sound on or off. `smoke.sh` now tries up to three times; a real fault in the game's keyboard fails every time. Two things learned on the way:
+- The end of a `/TRACE` file can't be trusted when DOSBox-X is killed: it buffers what DOS writes to a mounted folder, and `kill -9` loses up to the last few kilobytes (traces cut at exact multiples of 4096 bytes). That's what made it look, before, as if the trace stopped. `fsync(fileno(trace))` after each line (INT 21h function 68h, commit) makes DOSBox-X write it through.
 - `BLUEPRT /TRACE` writes a line to `TRACE.TXT` at each step of each frame (and each key the game sees), flushed, for hunting hangs.
+- If it ever matters to be rid of the retries: the 8042's command D2h ("write output buffer"), which DOSBox-X supports, makes a byte arrive as if typed, through the emulation's own thread. A small real-mode TSR on INT 1Ch could type the sequence that way.
 - Worth making a `tools/fuzz.sh`: a host build that plays randomly for thousands of ticks under gcc's undefined-behaviour checker (`-fsanitize=undefined -fno-sanitize=alignment -fsanitize-undefined-trap-on-error`), run under `gdb` for a backtrace. 300,000 ticks ran clean in 0.3.0.
 
 **Seen once: `make bench` stuck for 49 minutes** at 386 speed with nothing written, and its 300-second watchdog (`dosbox_run` in tools/dosbox.sh) didn't stop it. Run again, the same build finished normally, so it's DOSBox-X or the watchdog, not the game. If it happens again, check whether the watchdog's `sleep` loop runs at all.
 
-**Asked for next:** speed. The sheet, the strips, the quick fixes and the settings are done (0.16.0). Next: measure on real hardware or 86Box, then the Commander Keen approach in [2](#2-redrawing-only-what-changed). Scrolling is now the slow case: 17–18 frames a second on a 386DX-33, against 28–31 with the camera still.
+**Asked for next:** nothing yet. Candidates: rebase `feature/scales` and release it as 0.23.0; per-level objectives; a second boss; a demo mode, now that the two builds play the same game.
 
 What's next, roughly in order. How things work now is in [design.md](design.md).
 
-1. [Cheap speed-ups](#1-cheap-speed-ups): faster everywhere, no change of architecture.
-2. [Redrawing only what changed](#2-redrawing-only-what-changed): the Commander Keen approach, so a 386 runs smoothly.
+1. [Cheap speed-ups](#1-cheap-speed-ups): done (0.1.2, 0.16.0).
+2. [Redrawing only what changed](#2-redrawing-only-what-changed): the Commander Keen approach; done (0.18.0 to 0.22.5).
 3. [The visual style](#3-the-visual-style): chosen (Annotated Blueprint, in 0.2.0), with what's still to come.
 4. [Later](#4-later): fix the exploded view; spawns plotted in, by difficulty; a tutorial with notes as objectives.
 5. [Gameplay ideas](#5-gameplay-ideas): objectives per level, bosses, enemy revisions, the shield, fall damage, a rope, levels at other scales, more for buildings, drawing platforms, hidden lines, layers and water.
-6. [Sound](#6-sound): effects on the PC speaker or a Sound Blaster, the player's choice, and AdLib music.
+6. [Sound](#6-sound): effects done (0.14.0); AdLib music still to come.
 7. [A level editor](#7-a-level-editor): in the browser, hosted on GitHub Pages, for anyone to make levels.
 8. [On Steam, and the Steam Deck](#8-on-steam-and-the-steam-deck): an ambition: Blueprint on Steam, played on a Steam Deck.
 
-Measure everything with `make bench` before and after. In 0.16.0, in DOSBox-X, with the bench's mostly still cameras, a 386DX-33 draws 15–31 frames a second, a 486DX-33 31–62, and a 486DX2-66 62–91. The game logic is 3–24% of a frame; drawing is 46–74%, and getting it to the EGA 19–48%.
+Measure everything with `make bench` before and after. For today's numbers see design.md, "Speed". In 0.16.0, in DOSBox-X, with the bench's mostly still cameras, a 386DX-33 draws 15–31 frames a second, a 486DX-33 31–62, and a 486DX2-66 62–91. The game logic is 3–24% of a frame; drawing is 46–74%, and getting it to the EGA 19–48%.
 
 ## 1. Cheap speed-ups
 
 Done in 0.1.2, taking a 386 from 11–12 frames a second to 14–17:
-- **The planar conversion** works on pairs of pixels (4 lookups per 8 pixels, not 8), in assembly ([planes.asm](../src/planes.asm)).
+- **The planar conversion** works on pairs of pixels (4 lookups per 8 pixels, not 8), in assembly (`planes.asm`, gone since 0.22.0: frames are now drawn in planes to begin with).
 - **Small rectangles and 2-pixel-thick lines** write their pixels directly instead of calling `memset` per row, which is how bodies and particles are drawn.
 - **Tiles** copy as two 32-bit words a row, and **text** finds its glyphs in a table instead of by searching.
 
@@ -109,6 +106,8 @@ Dropped: **a background setting.** The sheet made the background all but free, s
 - **Four-colour styles draw in half the planes.** If the style uses four colours (see [3](#3-a-visual-style)), draw with indices 0–3 and set the attribute controller's palette registers so those show the colours wanted. Planes 2 and 3 are then always zero: convert and copy only planes 0 and 1, half the work to the screen.
 
 ## 2. Redrawing only what changed
+
+*Done: steps 1 to 3 in 0.18.0, step 4 in 0.19.0, and step 5, the tuning, in 0.20.0 and 0.22.0 to 0.22.5 (frames in the EGA's planes, marks in 32-pixel blocks, the HUD band, the sheet restored by assembly). Kept below as the record of how it was planned.*
 
 ### The idea
 
@@ -247,7 +246,7 @@ The studies also suggest structural collapse (unsupported tiles fall) and object
   - *Recording:* `BLUEPRT /RECORDDEMO=DEMO1.DEM` plays a level as usual and writes its inputs. The tours (`src/tour.h`) already drive the game from a script; a demo is the same, from a recording instead of a hand-written script.
   - *The seed:* seeded from the clock, every game differs. A demo saves the seed it was recorded with, and playing it seeds the generator with that, before the level loads, so the random weapon pickups come out the same too. The drawing's generator (`vrnd`) needn't match: it only changes what's drawn.
   - *What can break one:* any change to the game logic, a number in a table, or a level changes what happens, and a demo plays on into a different game: the player walks into a wall, or dies. So each demo records the version it was made with, and the register only plays demos made with this one. `make demos` plays each and checks it still ends where it did (the score, the player's position); after a change to the physics, record them again.
-  - *The two builds:* the host and DOS builds don't play quite the same game yet. C leaves the order of a call's arguments to the compiler, and some calls take two random numbers in one expression (see "Where things stand"). Until that's fixed, a demo plays back only in the build that recorded it. Recording on DOS is what matters for the register.
+  - *The two builds:* since 0.22.0 the host and DOS builds play the same game (no expression draws two random numbers), so a demo recorded on either plays back on both, and `make demos` can run on the host.
   - *The overlay:* DEMO in the top right, blinking, in the title block's style, and the level's title block shown as it starts, as in play. The HUD, the annotations and the sound are all as in play.
 - **A kill cam.** After an interesting kill, play it again in slow motion in a picture-in-picture box in a corner, while the game goes on.
   - *What counts as interesting:* a boss part shot off, several enemies in one blast, a fall to death, a collapse that crushes someone, a long shot.
@@ -265,7 +264,7 @@ Ideas from 27 November 2026, not yet in order. Most take a convention of technic
 ### The sheet: each level a drawing
 
 - **A title block when a level starts.** *Done in 0.4.0, without the notes or a revision count yet.* Real drawings have one in the bottom-right corner: drawing title, drawing number, sheet ("SHEET 2 OF 6"), scale, revision, drawn by, checked by, date. Show the level's title block as the level starts, then shrink it away or fade it to a corner. It's also where the tutorial's numbered notes ([4](#4-later)) and Redline's revision count would live. Needs: a header in the level file (title, number, scale…) above the tile map, and a few drawing calls; it's all text and lines.
-- **A scale, shown and played with.** *The scale and its bar are in 0.4.0's title block; levels at other scales are still to come.* A scale bar ("SCALE 1:2", with a ruled bar) tells you how big the world is. Levels can change it: the player inside a gearbox at 10:1, small among the gear teeth, or a giant at 1:500, smashing through a city. The tiles stay 8 pixels, so the physics doesn't change; what changes is what the tiles *are*. A city's materials are buildings and cars (and break by the block), a gearbox's are teeth and shafts. Each scale wants its own materials (or reskins in the style table) and maybe its own gravity and damage numbers, all from tables. Moving gears would need moving tiles, which we don't have yet.
+- **A scale, shown and played with.** *The scale and its bar are in 0.4.0's title block; levels at other scales are on the `feature/scales` branch (0.21.0), not yet merged.* A scale bar ("SCALE 1:2", with a ruled bar) tells you how big the world is. Levels can change it: the player inside a gearbox at 10:1, small among the gear teeth, or a giant at 1:500, smashing through a city. The tiles stay 8 pixels, so the physics doesn't change; what changes is what the tiles *are*. A city's materials are buildings and cars (and break by the block), a gearbox's are teeth and shafts. Each scale wants its own materials (or reskins in the style table) and maybe its own gravity and damage numbers, all from tables. Moving gears would need moving tiles, which we don't have yet.
 
 ### Objectives
 
@@ -356,7 +355,7 @@ Ideas from 28 November 2026. Effects through either the PC speaker (gritty, and 
 - *recorded under the tour videos;*
 - *designed on the [sound sheet](https://claude.ai/artifact/CooU3x5nHmjq3CrgesZyZ4) and made by `tools/soundgen.py`.*
 
-*design.md has how they work. Still to come: AdLib music, FM effects for an AdLib-only machine, `BLUEPRT.CFG` to remember the choice, and real hardware (DOSBox-X has been the only Blaster so far).*
+*design.md has how they work. The choice is kept in `BLUEPRT.CFG` (0.16.0), and the Blaster works under SBEMU and VSBHDA (0.20.1); the owner's 386 has an AdLib, so a real Sound Blaster is still untried. Still to come: AdLib music, and FM effects for an AdLib-only machine.*
 
 ### The shape of it
 
