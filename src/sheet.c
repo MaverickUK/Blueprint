@@ -128,9 +128,54 @@ static void check_chunk(int camx, int camy)
                 }
 }
 
+/* The marked tiles of a screenful are drawn again in runs of rows, split where two or more
+ * rows in a row have nothing marked, each run only round its own marked tiles: one box round
+ * them all, when water was rising in one place and falling in another, took in all the still
+ * water between; and fixed bands of rows drew the paper and the notes again for each band
+ * when a blast changed the whole screen. */
+#define RUN_GAP 2
+
+/* Rows ty_a to ty_b - 1 of the screenful at (camx, camy), column chx of them, drawn again
+ * round their marked tiles only (a screenful of background costs a 386 tens of
+ * milliseconds), and those tiles kept in the sheet. */
+static void refresh_band(int chx, int ty_a, int ty_b, int camx, int camy, int viewx, int viewy)
+{
+    int tx, ty, y, tx0 = 1000, ty0 = 1000, tx1 = -1, ty1 = -1;
+
+    for (ty = ty_a; ty < ty_b; ty++)
+        for (tx = chx * CHUNK_TX; tx < MIN((chx + 1) * CHUNK_TX, world_w); tx++)
+            if (marked[ty][tx]) {
+                tx0 = MIN(tx0, tx);
+                tx1 = MAX(tx1, tx);
+                ty0 = MIN(ty0, ty);
+                ty1 = MAX(ty1, ty);
+            }
+    if (tx1 < 0)
+        return;                                 /* nothing marked here */
+    gfx_need_x0 = tx0 * TILE - camx;
+    gfx_need_x1 = (tx1 + 1) * TILE - camx;
+    gfx_need_y0 = ty0 * TILE - camy;
+    gfx_need_y1 = (ty1 + 1) * TILE - camy;
+    draw_scratch(camx, camy);
+    gfx_need_x0 = gfx_need_y0 = 0;
+    gfx_need_x1 = SCREEN_W;
+    gfx_need_y1 = SCREEN_H;
+    for (ty = ty0; ty <= ty1; ty++)
+        for (tx = tx0; tx <= tx1; tx++) {
+            if (!marked[ty][tx])
+                continue;
+            marked[ty][tx] = 0;
+            screen_change(tx * TILE - viewx, ty * TILE - viewy, TILE, TILE);
+            for (y = 0; y < TILE; y++)          /* a tile is a word on each of its lines */
+                *SHEET_AT(tx, ty * TILE + y)
+                    = scratch[(ty * TILE + y - camy) * FRAME_WORDS + tx - camx / TILE];
+        }
+}
+
+
 void sheet_refresh(int viewx, int viewy)
 {
-    int chx, chy, tx, ty, camx, camy, y, tx0, tx1, ty0, ty1;
+    int chx, chy, camx, camy, ty, tx, ty_end, start, gap, row;
 
     if (!any_marked)
         return;
@@ -140,39 +185,26 @@ void sheet_refresh(int viewx, int viewy)
             if (!chunk_marked[chy][chx])
                 continue;
             chunk_marked[chy][chx] = 0;
-            /* This screenful drawn again, the marked tiles kept: only around them, since
-             * a few tiles changing is the usual case, and a whole screenful of background
-             * costs a 386 tens of milliseconds. */
             camx = chx * SCREEN_W;
             camy = chy * SCREEN_H;
-            tx0 = ty0 = 1000;
-            tx1 = ty1 = -1;
-            for (ty = chy * CHUNK_TY; ty < MIN((chy + 1) * CHUNK_TY, world_h); ty++)
-                for (tx = chx * CHUNK_TX; tx < MIN((chx + 1) * CHUNK_TX, world_w); tx++)
-                    if (marked[ty][tx]) {
-                        tx0 = MIN(tx0, tx);
-                        tx1 = MAX(tx1, tx);
-                        ty0 = MIN(ty0, ty);
-                        ty1 = MAX(ty1, ty);
-                    }
-            gfx_need_x0 = tx0 * TILE - camx;
-            gfx_need_x1 = (tx1 + 1) * TILE - camx;
-            gfx_need_y0 = ty0 * TILE - camy;
-            gfx_need_y1 = (ty1 + 1) * TILE - camy;
-            draw_scratch(camx, camy);
-            gfx_need_x0 = gfx_need_y0 = 0;
-            gfx_need_x1 = SCREEN_W;
-            gfx_need_y1 = SCREEN_H;
-            for (ty = ty0; ty <= ty1; ty++)
-                for (tx = tx0; tx <= tx1; tx++) {
-                    if (!marked[ty][tx])
-                        continue;
-                    marked[ty][tx] = 0;
-                    screen_change(tx * TILE - viewx, ty * TILE - viewy, TILE, TILE);
-                    for (y = 0; y < TILE; y++)  /* a tile is a word on each of its lines */
-                        *SHEET_AT(tx, ty * TILE + y)
-                            = scratch[(ty * TILE + y - camy) * FRAME_WORDS + tx - camx / TILE];
+            ty_end = MIN((chy + 1) * CHUNK_TY, world_h);
+            start = -1;
+            gap = 0;
+            for (ty = chy * CHUNK_TY; ty <= ty_end; ty++) {
+                row = 0;
+                if (ty < ty_end)
+                    for (tx = chx * CHUNK_TX; tx < MIN((chx + 1) * CHUNK_TX, world_w) && !row; tx++)
+                        row = marked[ty][tx];
+                if (row) {
+                    if (start < 0)
+                        start = ty;
+                    gap = 0;
+                } else if (start >= 0 && (++gap >= RUN_GAP || ty == ty_end)) {
+                    refresh_band(chx, start, ty, camx, camy, viewx, viewy);
+                    start = -1;
+                    gap = 0;
                 }
+            }
             if (screen_check)
                 check_chunk(camx, camy);
         }

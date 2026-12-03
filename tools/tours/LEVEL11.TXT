@@ -49,11 +49,14 @@
 15  R    80   0
 10  R    80   0
 30  -    80   0
-; a charge at the dam's foot; another at the brute; then swim to the far wall, and up it
+; a charge at the dam's foot; another at the brute; back down out of its sight while it
+; drowns; then swim to the far wall, and up it
 5   8    80 -20
 4   F    80 -20
 200 -    80   0
 4   F    80 -10
-300 -    80   0
+30  L    80   0
+700 -    80   0
+30  R    80   0
 330 RJ   80   0
 60  -    80   0

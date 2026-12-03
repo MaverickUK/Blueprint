@@ -613,6 +613,8 @@ int gfx_text(int x, int y, const char *s, int c)
             }
             continue;
         }
+        if (!GFX_NEEDED(x, y, x + 3, y + 5))
+            continue;                           /* none of it shows, or none is wanted */
         for (row = 0; row < 5; row++)
             for (col = 0; col < 3; col++, bits >>= 1)
                 if (bits & 1)

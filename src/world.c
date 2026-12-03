@@ -1023,6 +1023,19 @@ static void read_info(char *line, LevelInfo *li, int with_captions)
         n->ay = (int)strtol(value, &value, 10);
         value += strspn(value, " 	");
         copy_field(n->text, value, sizeof n->text);
+        {
+            const char *t;
+            int k;
+
+            n->w = n->lines = 0;
+            for (t = n->text; ; t += k + 1) {   /* its size, once: not every time it's drawn */
+                k = (int)strcspn(t, "|");
+                n->w = MAX(n->w, k * 4);
+                n->lines++;
+                if (t[k] == 0)
+                    break;
+            }
+        }
     } else if (strcmp(line, "WEAPONS") == 0) {
         li->fixed_weapons = strcmp(value, "FIXED") == 0;
         if (strncmp(value, "ONLY ", 5) == 0) {  /* "ONLY TNT": the weapon by name */
@@ -1792,8 +1805,21 @@ static void drift_gas(int tx, int ty, Cell *c)
 
 /* ---- Water (world.h) ---- */
 
-/* The part of the map where water is moving, in tiles; empty when x1 < x0. */
-static int wet_x0 = 1, wet_y0 = 1, wet_x1, wet_y1;
+/* Where water is moving, in blocks of 8 by 8 tiles: an update looks only in the blocks
+ * woken for it (wet_now), and wakes those it changes for the next (wet_next). A rectangle
+ * round all of it, as for fire and gas, swept the still water in the middle of a reservoir
+ * every update while its surface fell. */
+#define WET_SHIFT 3
+#define WET_W (MAX_MAP_W >> WET_SHIFT)
+#define WET_H (MAX_MAP_H >> WET_SHIFT)
+static unsigned char wet_now[WET_H][WET_W], wet_next[WET_H][WET_W];
+static unsigned char flowed[WET_H][WET_W];      /* blocks with flow noted in them */
+static int any_wet;                             /* any block in wet_next */
+/* The cells whose water (or what's over it) changed since the last update: their look is
+ * worked out again, and only theirs. */
+static short wnote_x[MAX_MAP_W * MAX_MAP_H], wnote_y[MAX_MAP_W * MAX_MAP_H];
+static int wnote_count;
+static unsigned char wnoted[MAX_MAP_H][MAX_MAP_W];
 /* Each cell's water as it's drawn in the sheet: its height in pixels (in steps of two), and
  * 16 if it has a surface (air above it). When it changes, the cell is drawn again. */
 static unsigned char water_look[MAX_MAP_H][MAX_MAP_W];
@@ -1805,15 +1831,29 @@ int world_any_water;            /* the level has had water (world.h) */
 
 static void wet(int tx, int ty)
 {
-    if (wet_x1 < wet_x0) {
-        wet_x0 = wet_x1 = tx;
-        wet_y0 = wet_y1 = ty;
-        return;
+    wet_next[ty >> WET_SHIFT][tx >> WET_SHIFT] = 1;
+    any_wet = 1;
+}
+
+/* A cell's water changed: its block, and the next block over if it's on its edge, are
+ * looked at in the next update (the cells beside it may move now, and the one below it
+ * may have lost its surface or gained one). */
+static void note_water(int tx, int ty)
+{
+    if (!wnoted[ty][tx]) {
+        wnoted[ty][tx] = 1;
+        wnote_x[wnote_count] = (short)tx;
+        wnote_y[wnote_count++] = (short)ty;
     }
-    if (tx < wet_x0) wet_x0 = tx;
-    if (tx > wet_x1) wet_x1 = tx;
-    if (ty < wet_y0) wet_y0 = ty;
-    if (ty > wet_y1) wet_y1 = ty;
+}
+
+static void wet_round(int tx, int ty)
+{
+    note_water(tx, ty);
+    note_water(tx, ty + 1);                           /* the one below: its surface, or not */
+    wet(tx, ty);
+    if ((tx & 7) == 0) wet(tx - 1, ty); else if ((tx & 7) == 7) wet(tx + 1, ty);
+    if ((ty & 7) == 0) wet(tx, ty - 1); else if ((ty & 7) == 7) wet(tx, ty + 1);
 }
 
 static int look_of(int tx, int ty)
@@ -1836,7 +1876,7 @@ void world_add_water(int tx, int ty, int amount)
     w = &world_water[ty][tx];
     *w = (unsigned char)MIN(WATER_FULL, *w + amount);
     world_any_water = 1;
-    wet(tx, ty);
+    wet_round(tx, ty);
 }
 
 void world_drain(int tx, int ty)
@@ -1844,7 +1884,7 @@ void world_drain(int tx, int ty)
     if (tx <= 0 || ty <= 0 || tx >= world_w - 1 || ty >= world_h - 1 || world_water[ty][tx] == 0)
         return;
     world_water[ty][tx] = 0;
-    wet(tx, ty);
+    wet_round(tx, ty);
 }
 
 int world_water_px(int px, int py)
@@ -1873,7 +1913,7 @@ static void water_wake(int tx, int ty)
     for (y = ty - 1; y <= ty + 1; y++)
         for (x = tx - 1; x <= tx + 1; x++)
             if (x > 0 && y > 0 && x < world_w - 1 && y < world_h - 1 && world_water[y][x])
-                wet(x, y);
+                wet_round(x, y);
 }
 
 /* Some of c's water across to n, beside it, if n is lower by WATER_SETTLE or more: half the
@@ -1891,90 +1931,121 @@ static int level_out(unsigned char *c, unsigned char *n)
 }
 
 /* One update: from the bottom row up, so water that falls into a row isn't moved again in
- * the same update, and along each row one way and then, next time, the other. */
+ * the same update, and along each row one way and then, next time, the other; only in the
+ * blocks woken for it. Each cell with water falls as far as there's room, then levels out
+ * each side. Most of a pool's cells are full, with full water or solid round them: they're
+ * passed over at once. */
 static void update_water(void)
 {
     static int dir;
-    int x, y, i, x0, y0, x1, y1, t, side, k, moved, look;
+    int x, y, bx, by, k, look, xa, xb, ya, yb, any, step, end, t, side, j, moved, below;
     unsigned char *c, *n;
     Cell *cell;
 
-    if (wet_x1 < wet_x0)
+    if (!any_wet)
         return;
-    x0 = MAX(1, wet_x0 - 1);
-    x1 = MIN(world_w - 2, wet_x1 + 1);
-    y0 = MAX(1, wet_y0 - 1);
-    y1 = MIN(world_h - 2, wet_y1 + 1);
-    wet_x0 = 1;
-    wet_x1 = 0;
+    memcpy(wet_now, wet_next, sizeof wet_now);
+    memset(wet_next, 0, sizeof wet_next);
+    any_wet = 0;
     dir = !dir;
-    for (y = y0; y <= y1; y++)
-        memset(&water_flow[y][x0], 0, x1 - x0 + 1);
-    for (y = y1; y >= y0; y--) {
-        for (i = 0; i <= x1 - x0; i++) {
-            x = dir ? x0 + i : x1 - i;
-            c = &world_water[y][x];
-            if (*c == 0)
-                continue;
-            if (world_solid_at[y][x]) {         /* a tile where it was: it's gone */
-                *c = 0;
-                continue;
+    step = dir ? 1 : -1;
+    for (by = 0; by < WET_H; by++)              /* last update's flow is forgotten */
+        for (bx = 0; bx < WET_W; bx++)
+            if (flowed[by][bx]) {
+                flowed[by][bx] = 0;
+                for (y = by << WET_SHIFT; y < (by + 1) << WET_SHIFT; y++)
+                    memset(&water_flow[y][bx << WET_SHIFT], 0, 1 << WET_SHIFT);
             }
-            moved = 0;
-            if (!world_solid_at[y + 1][x]) {    /* down, as far as there's room */
-                n = &world_water[y + 1][x];
-                t = MIN(*c, WATER_FULL - *n);
-                if (t > 0) {
-                    *n = (unsigned char)(*n + t);
-                    *c = (unsigned char)(*c - t);
-                    moved = 1;
-                    wet(x, y + 1);
-                }
-            }
-            /* Resting on something (a floor, or water that's full), it spreads. */
-            if (*c > 0 && (world_solid_at[y + 1][x]
-                                 || world_water[y + 1][x] > WATER_FULL - WATER_SETTLE)) {
-                for (k = 0; k < 2; k++) {
-                    side = (k == 0) == dir ? -1 : 1;
-                    if (world_solid_at[y][x + side])
+    for (by = WET_H - 1; by >= 0; by--) {
+        for (any = 0, bx = 0; bx < WET_W; bx++)
+            any |= wet_now[by][bx];
+        if (!any)
+            continue;
+        ya = MAX(1, by << WET_SHIFT);
+        yb = MIN(world_h - 2, ((by + 1) << WET_SHIFT) - 1);
+        for (y = yb; y >= ya; y--)
+            for (k = 0; k < WET_W; k++) {
+                bx = dir ? k : WET_W - 1 - k;
+                if (!wet_now[by][bx])
+                    continue;
+                xa = MAX(1, bx << WET_SHIFT);
+                xb = MIN(world_w - 2, ((bx + 1) << WET_SHIFT) - 1);
+                if (xa > xb)
+                    continue;
+                x = dir ? xa : xb;
+                end = (dir ? xb : xa) + step;
+                for (; x != end; x += step) {
+                    c = &world_water[y][x];
+                    if (*c == 0)
                         continue;
-                    t = level_out(c, &world_water[y][x + side]);
-                    if (t > 0) {
-                        water_flow[y][x] = (signed char)CLAMP(water_flow[y][x] + side * t, -127, 127);
-                        moved = 1;
-                        wet(x + side, y);
+                    if (world_solid_at[y][x]) { /* a tile where it was: it's gone */
+                        *c = 0;
+                        wet_round(x, y);
+                        continue;
                     }
-                }
-                if (*c < WATER_FILM && world_solid_at[y + 1][x]) {
-                    *c = 0;               /* a film on the floor: it dries */
-                    moved = 1;
+                    below = world_solid_at[y + 1][x] ? WATER_FULL : world_water[y + 1][x];
+                    if (*c == WATER_FULL && below == WATER_FULL
+                            && (world_solid_at[y][x - 1] || world_water[y][x - 1] == WATER_FULL)
+                            && (world_solid_at[y][x + 1] || world_water[y][x + 1] == WATER_FULL))
+                        continue;               /* full, and nowhere to go */
+                    moved = 0;
+                    if (below < WATER_FULL) {   /* down, as far as there's room */
+                        n = &world_water[y + 1][x];
+                        t = MIN(*c, WATER_FULL - *n);
+                        *n = (unsigned char)(*n + t);
+                        *c = (unsigned char)(*c - t);
+                        moved = 1;
+                        wet_round(x, y + 1);
+                        below = *n;
+                    }
+                    /* Resting on something (a floor, or water that's full), it spreads. */
+                    if (*c > 0 && below > WATER_FULL - WATER_SETTLE) {
+                        for (j = 0; j < 2; j++) {
+                            side = (j == 0) == dir ? -1 : 1;
+                            if (world_solid_at[y][x + side])
+                                continue;
+                            t = level_out(c, &world_water[y][x + side]);
+                            if (t > 0) {
+                                water_flow[y][x] = (signed char)CLAMP(water_flow[y][x] + side * t, -127, 127);
+                                flowed[by][x >> WET_SHIFT] = 1;
+                                moved = 1;
+                                wet_round(x + side, y);
+                            }
+                        }
+                        if (*c < WATER_FILM && world_solid_at[y + 1][x]) {
+                            *c = 0;             /* a film on the floor: it dries */
+                            moved = 1;
+                        }
+                    }
+                    cell = &world[y][x];
+                    if (*c >= WATER_DEEP && cell->gas > 0) {    /* gas is pushed up out of it */
+                        if (!world_solid_at[y - 1][x]) {
+                            world[y - 1][x].gas = (unsigned char)MIN(255, world[y - 1][x].gas + cell->gas);
+                            activate(x, y - 1);
+                        }
+                        cell->gas = 0;
+                    }
+                    if (*c >= WATER_DOUSE)
+                        cell->fire = 0;
+                    if (moved)
+                        wet_round(x, y);
                 }
             }
-            cell = &world[y][x];
-            if (*c >= WATER_DEEP && cell->gas > 0) {    /* gas is pushed up out of it */
-                if (!world_solid_at[y - 1][x]) {
-                    world[y - 1][x].gas = (unsigned char)MIN(255, world[y - 1][x].gas + cell->gas);
-                    activate(x, y - 1);
-                }
-                cell->gas = 0;
-            }
-            if (*c >= WATER_DOUSE)
-                cell->fire = 0;
-            if (moved)
-                wet(x, y);
-        }
     }
     /* What's changed to look at is drawn again. */
-    for (y = y0; y <= y1; y++)
-        for (x = x0; x <= x1; x++) {
-            if (world_water[y][x] == 0 && water_look[y][x] == 0)
-                continue;                       /* dry, and drawn dry */
-            look = look_of(x, y);
-            if (look != water_look[y][x]) {
-                water_look[y][x] = (unsigned char)look;
-                sheet_mark_tile(x, y);
-            }
+    for (k = 0; k < wnote_count; k++) {
+        x = wnote_x[k];
+        y = wnote_y[k];
+        wnoted[y][x] = 0;
+        if (y >= world_h - 1)
+            continue;
+        look = look_of(x, y);
+        if (look != water_look[y][x]) {
+            water_look[y][x] = (unsigned char)look;
+            sheet_mark_tile(x, y);
         }
+    }
+    wnote_count = 0;
 }
 
 /* The water as the level starts: its tables, and how it looks. All of it is looked at in
@@ -1988,8 +2059,11 @@ static void reset_water(void)
         water_height[x] = (unsigned char)((x * TILE / 2 + WATER_FULL - 1) / WATER_FULL * 2);
         water_half[x] = (unsigned char)((x + 1) / 2);
     }
-    wet_x0 = 1;
-    wet_x1 = 0;
+    memset(wet_next, 0, sizeof wet_next);
+    memset(flowed, 0, sizeof flowed);
+    any_wet = 0;
+    memset(wnoted, 0, sizeof wnoted);
+    wnote_count = 0;
     memset(water_flow, 0, sizeof water_flow);
     memset(water_look, 0, sizeof water_look);
     world_any_water = 0;

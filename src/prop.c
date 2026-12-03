@@ -629,15 +629,8 @@ static void draw_notes(int camx, int camy)
 
     for (i = 0; i < level_note_count; i++) {
         n = &level_notes[i];
-        w = 0;
-        lines = 0;
-        for (t = n->text; ; t += k + 1) {       /* its size: the longest line, how many */
-            k = (int)strcspn(t, "|");
-            w = MAX(w, k * 4);
-            lines++;
-            if (t[k] == 0)
-                break;
-        }
+        w = n->w;                               /* its size, measured as it was read */
+        lines = n->lines;
         h = lines * NOTE_LINE;
         x = n->tx * TILE - camx;
         y = n->ty * TILE - camy;

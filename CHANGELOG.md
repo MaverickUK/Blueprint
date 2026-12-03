@@ -2,6 +2,18 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.23.0-alpha.4] - 2026-12-03
+
+Water, faster on a 386.
+
+### Changed
+- **Water moves only in the blocks where it's moving** (8 by 8 tiles), not in a rectangle round all of it: a draining reservoir's still water isn't swept every update. A full cell with nowhere to go is passed over at once, and only the cells that changed are looked at again for how they're drawn. Water now and then moves a cell differently at a block's edge than it did, so level 11's tour was tuned again (it waits, out of sight, for the brute to drown).
+- **The sheet is drawn again in runs of rows,** a box round each run's marked tiles, not one box round every marked tile in a screenful: a valley's water rising and a reservoir's falling no longer redraw all the still water between.
+- **A note's size is measured once,** as the level is read, not each time it's drawn; and **a letter wholly off the screen** (or outside the part being drawn again) is skipped, not tried a pixel at a time.
+
+### Speed
+- At 386 speed in DOSBox-X, the dam bursting: 31.4 ms a frame to 28.4 (its logic 5.4 to 5.1, its sheet 9.3 to 6.6); the frame the blast goes off in, its sheet 15.8 ms to 10.9. The ten benchmark scenes cost what they did, or a little less (the walker 32.3 to 31.9, the jetpack 22.9 to 22.3).
+
 ## [0.23.0-alpha.3] - 2026-12-03
 
 The third of the player's ideas: water, with a test sheet to play with it.

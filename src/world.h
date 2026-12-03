@@ -123,6 +123,8 @@ extern int caption_count;
 typedef struct {
     int tx, ty, ax, ay;
     char text[160];
+    int w, lines;                   /* its size, measured as it's read: the longest line, in
+                                     * pixels, and how many lines */
 } LevelNote;
 #define MAX_LEVEL_NOTES 24
 extern LevelNote level_notes[MAX_LEVEL_NOTES];
