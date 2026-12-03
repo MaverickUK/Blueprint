@@ -20,6 +20,8 @@ typedef struct {
     int crush;              /* damage to whatever it comes down on */
     int leak_every, leak;   /* a leak: gas let out, every so many ticks */
     int hiss_every;         /* ticks between its hisses */
+    int flameout;           /* ticks a leak stops after its gas catches fire at the pipe, so
+                             * that the flame goes out rather than burning there for good */
     int tap_every, tap;     /* a tap: water poured in, every so many ticks (hard: poured
                              * slower, the edges of the puddle it makes dry as it spreads) */
 } MachineNumbers;
@@ -28,6 +30,7 @@ static const MachineNumbers machine_spec = {
     120, 35, FIX(6), 30, FIX(1) / 2, 50, 200,
     6, 45,
     210,
+    105,
     2, 120,
 };
 #define SPEC machine_spec
@@ -152,6 +155,12 @@ void machines_update(void)
             press_update(m);
             break;
         case 'L':                           /* gas, all the time */
+            if (world_fire_px(m->tx * TILE + 4, m->ty * TILE + 4))
+                m->timer = SPEC.flameout;   /* lit at the pipe: it flames out */
+            if (m->timer > 0) {
+                m->timer--;
+                break;
+            }
             if (clock_ % SPEC.leak_every == 0)
                 world_add_gas(m->tx, m->ty, SPEC.leak);
             if (rnd(4) == 0) {

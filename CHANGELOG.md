@@ -2,6 +2,11 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.23.0-alpha.7] - 2026-12-03
+
+### Fixed
+- A leak whose gas caught fire at the pipe went on burning there for good, a pilot light fed by its own gas, so a room never filled again. Now, lit at the pipe, it flames out: it stops for a second and a half, the flame dies, and it leaks again, filling the room for the next spark.
+
 ## [0.23.0-alpha.6] - 2026-12-03
 
 The last of the player's ideas for now: controls, with a test sheet of their own.

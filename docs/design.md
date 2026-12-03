@@ -189,7 +189,7 @@ Machinery that works by itself ([machine.c](../src/machine.c)), from `@` lines i
   - *The cycle:* it waits at the top for 120 ticks, flashing red for the last 35. It comes down at 6 px/tick, rests on the floor for 30 ticks with a thud, a shake and dust, then rises at half a pixel a tick. Several presses start 50 ticks apart, so a run through them has a rhythm.
   - *Crushing:* whatever is under it as it comes down takes 200 damage, so you, a grunt or a brute are crushed.
   - *Resting or rising:* it's in the way, and whoever walks into it is pushed back out to the nearer side.
-- **`@LEAK x y`:** a broken pipe at tile (x, y), letting out 45 of gas every 6 ticks, all the time. In an open hall that thins away; in a closed room it builds up, and chokes, and the first spark sets it off.
+- **`@LEAK x y`:** a broken pipe at tile (x, y), letting out 45 of gas every 6 ticks, all the time. In an open hall that thins away; in a closed room it builds up, and chokes, and the first spark sets it off. When the fire burns back to the pipe it flames out, and stops for 105 ticks (a second and a half) so that the flame dies, rather than burning there for good on its own gas; then it leaks again.
 - **`@FURNACE x y`:** a furnace's mouth, tiles (x, y) to (x+1, y+1), kept on fire. It burns whoever goes in, and lights gas that reaches it.
 - **`@TAP x y`:** a pipe pouring water into tile (x, y), 40 every 2 ticks, all the time.
 - **`@DRAIN x y`:** a grate in the floor of tile (x, y): any water that reaches it goes.
