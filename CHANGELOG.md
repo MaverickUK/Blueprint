@@ -2,6 +2,16 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.22.6] - 2026-12-05
+
+### Fixed
+
+- **Scrolling left marks on the screen on newer PCs whose MTRRs make video memory write-combining,** a setting some use under DOS to make the screen much faster. Write-combining lets the processor keep writes to video memory and send them when it likes; 0.22 writes only the plane bytes that changed, a few here and there, and the last of a plane's could reach the card after it had been told to write the next plane, or a latch copy's write after the read that follows it. Now each plane's writes are flushed (a locked `xchg`, which empties the processor's buffers) before the next plane's, and, on a processor with MTRRs, each byte of a latch copy before the next is read. On a 386 or 486, which can't combine writes, it costs nothing: the benchmark scenes at 386 speed in DOSBox-X are as they were. Reported by a player on a post-2010 PC; DOSBox-X can't combine writes, so the fix is checked by them on the real thing.
+
+### Added
+
+- `/BENCH`'s first line says when the processor has MTRRs (`MTRRs, so latch copies flushed`).
+
 ## [0.22.5] - 2026-12-02
 
 **Much faster on a 386.** On the owner's real 386, every benchmark scene takes 26-39% less time a frame than 0.20, and gas burning's worst frame less than half (271 ms to 130); most quiet scenes now draw 26-33 frames a second, where they drew 17-20.

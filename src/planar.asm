@@ -328,4 +328,37 @@ sent:
         ret
 send_writes endp
 
+; has_mtrr(): 1 if the processor has MTRRs (CPUID's leaf 1, bit 12 of edx), and so might
+; have been told to make video memory write-combining; 0 on one without, or without CPUID
+; (a 386, and early 486s: their ID flag, bit 21 of the flags, can't be changed). Changes
+; eax, ebx, ecx, edx.
+        public  has_mtrr
+has_mtrr proc near
+        pushfd
+        pop     eax
+        mov     ecx, eax
+        xor     eax, 200000h            ; try to change the ID flag
+        push    eax
+        popfd
+        pushfd
+        pop     eax
+        push    ecx
+        popfd                           ; and put it back as it was
+        xor     eax, ecx
+        jz      short no_mtrr           ; it wouldn't change: no CPUID
+        xor     eax, eax
+        db      0Fh, 0A2h               ; cpuid (leaf 0): the highest leaf there is, in eax
+        test    eax, eax
+        jz      short no_mtrr
+        mov     eax, 1
+        db      0Fh, 0A2h               ; cpuid (leaf 1): the features, in edx
+        mov     eax, edx
+        shr     eax, 12
+        and     eax, 1
+        ret
+no_mtrr:
+        xor     eax, eax
+        ret
+has_mtrr endp
+
         end

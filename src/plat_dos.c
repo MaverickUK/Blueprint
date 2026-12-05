@@ -341,6 +341,23 @@ void send_plane(const Planes *frame, unsigned char *vram, int shift);
 #pragma aux send_plane "*" parm [esi] [edi] [ecx] modify [eax ebx ecx edx esi edi]
 #pragma aux send_writes "*" parm [esi] [ecx] modify [eax ecx edx esi]
 
+/* Writes to video memory all reach the card, in order, before anything after this. The PC's
+ * video memory is uncached, and the EGA's ways of working depend on that: a byte goes to the
+ * planes the map mask has when it arrives, and a latch copy's write must arrive before the
+ * next read loads the latches again. But on a Pentium Pro or later, the MTRRs can be set to
+ * make the VGA's memory write-combining (some set them so: it makes the screen much faster),
+ * and then the processor keeps writes in buffers and sends them when it likes: the last few
+ * bytes for a plane could arrive after the map mask has moved on to the next. A locked
+ * instruction (xchg with memory always is) empties those buffers. After each plane it's a few
+ * clocks a frame, and done always; after each byte of a latch copy (relocate), only on a
+ * processor with MTRRs (has_mtrr, in planar.asm, once at the start), as on a 386 it would
+ * cost a few milliseconds each time a page is moved. */
+void wc_flush(void);
+#pragma aux wc_flush = "push eax" "xchg eax, [esp]" "pop eax" modify exact [];
+int has_mtrr(void);
+#pragma aux has_mtrr "*" value [eax] modify [eax ebx ecx edx]
+static int may_combine;                     /* has_mtrr(): video memory may be write-combining */
+
 static void add_run(const Planes *now, const Planes *old, unsigned at, int count)
 {
     Run *r;
@@ -488,7 +505,9 @@ static void find_writes(const Planes *frame, int pan, unsigned *origin)
  * (they may overlap). In write mode 1 the EGA writes its latches, which reading a byte
  * loaded with that byte of each plane: so each byte is a read and a write, where sending
  * it from the frame is four writes. A byte at a time: a 16- or 32-bit read on the ISA bus
- * would leave only its last byte in the latches. */
+ * would leave only its last byte in the latches. Each write is flushed (wc_flush) before the
+ * next read, where video memory may be write-combining: then the read could reach the card first and load the latches
+ * with the next byte before the write had stored this one. */
 static void relocate(unsigned to, unsigned from, unsigned n)
 {
     volatile unsigned char *d, *s;
@@ -500,13 +519,25 @@ static void relocate(unsigned to, unsigned from, unsigned n)
     if (to < from) {
         d = VRAM + to;
         s = VRAM + from;
-        while (n-- > 0)
-            *d++ = *s++;
+        if (may_combine)
+            while (n-- > 0) {
+                *d++ = *s++;
+                wc_flush();
+            }
+        else
+            while (n-- > 0)
+                *d++ = *s++;
     } else {                                /* from the end, as they may overlap */
         d = VRAM + to + n;
         s = VRAM + from + n;
-        while (n-- > 0)
-            *--d = *--s;
+        if (may_combine)
+            while (n-- > 0) {
+                *--d = *--s;
+                wc_flush();
+            }
+        else
+            while (n-- > 0)
+                *--d = *--s;
     }
     outp(GC_INDEX, 5);                      /* back to write mode 0 */
     outp(GC_INDEX + 1, 0);
@@ -520,6 +551,7 @@ static void send_whole(const Planes *frame, unsigned origin)
     for (plane = 0; plane < 4; plane++) {
         outp(SC_INDEX + 1, 1 << plane);
         send_plane(frame, VRAM + origin, plane * 8);     /* planar.asm */
+        wc_flush();                         /* all of it in this plane */
     }
 }
 STATIC_CHECK(send_plane_sizes, FRAME_SHOWN == 41 && FRAME_WORDS == 64 && WIDE == 42
@@ -553,6 +585,7 @@ void plat_present(const Planes *frame, int pan)
         for (plane = 0; plane < 4; plane++) {
             outp(SC_INDEX + 1, 1 << plane);
             send_writes(writes[plane], (int)(plat_write_end[plane] - writes[plane]));
+            wc_flush();                     /* all of them in this plane */
         }
     outp(SC_INDEX + 1, 0x0F);               /* back to writing all planes, the default */
 
@@ -589,7 +622,8 @@ int plat_wheel(void)
 
 const char *plat_video(void)
 {
-    return "256 KB, hardware scrolling";
+    return may_combine ? "256 KB, hardware scrolling; MTRRs, so latch copies flushed"
+                       : "256 KB, hardware scrolling";
 }
 
 /* Reads a page back from video memory as the screen shows it, a byte a pixel, into out:
@@ -761,6 +795,7 @@ int plat_init(void)
     }
     have_mouse = mouse_call(0, 0, 0, 0, 0, 0) == 0xFFFF;
     have_wheel = have_mouse && mouse_call(0x11, 0, 0, 0, 0, 0) == 0x574D;
+    may_combine = has_mtrr();
     set_mode(0x0D);
     set_palette();
     outp(CRTC_INDEX, 0x13);                 /* the Offset register: a line is twice it */
