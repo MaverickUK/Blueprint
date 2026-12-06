@@ -1,6 +1,6 @@
 ; Blueprint level 11: the waterworks, a test sheet for water. Made by
 ; tools/levelgen/level11.py, but it's a plain level file: edit it by hand as you like.
-; The keys for the tiles are in LEVEL1.TXT; new here:
+; The keys for the tiles are in TRAIN/LEVEL1.TXT; new here:
 ;   ~  a tile full of water
 @TITLE WATERWORKS
 @NUMBER BP-011

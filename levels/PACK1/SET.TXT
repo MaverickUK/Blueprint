@@ -1,0 +1,3 @@
+; The first map pack: levels to play.
+@SET MAP PACK 1
+@ORDER 2

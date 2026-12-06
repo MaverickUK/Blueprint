@@ -1,7 +1,7 @@
 /* main.c: the command line and the main loop.
  *
  *   BLUEPRT                       the level register: choose a level, Esc to come back
- *   BLUEPRT /LEVEL=FILE.TXT       play that level (Esc quits), in free play
+ *   BLUEPRT /LEVEL=LEVELS/PACK1/LEVEL1.TXT   play that level (Esc quits), in free play
  *   BLUEPRT /LEVEL=F /MISSION=n   ... with mission n (mission.h): 1 clear the sheet, 2 against
  *                                 the clock, 3 reach, 4 retrieve
  *   BLUEPRT /MENU /DUMP=F.BIN     draw the register, and write the screen to F.BIN
@@ -319,8 +319,9 @@ int main(int argc, char **argv)
     int i, demo = -1, ticks = 0, bench = 0, ok = 1, menu = 0, chosen = 0;
     unsigned long played = 0;
     Bench results[BENCH_SCENES];
-    /* SCENES.TXT (the start, gas burning, the door), the office block, the jumbo, the rig, the
-     * walker and the factory; and moving: the jetpack, and the climb up the office block. */
+    /* LEVELS/SCENES.TXT (the start, gas burning, the door), the office block, the jumbo, the
+     * rig, the walker and the factory; and moving: the jetpack, and the climb up the office
+     * block. */
     static int bench_demos[BENCH_SCENES] = {0, 6, 7, 20, 27, 31, 32, 33, 15, 36};
 
     for (i = 1; i < argc; i++) {
@@ -389,9 +390,9 @@ int main(int argc, char **argv)
         printf("There are demos 0 to %d\n", DEMO_COUNT - 1);
         return 1;
     }
-    /* The scripted scenes and the timing start in SCENES.TXT (the first level as it was),
+    /* The scripted scenes and the timing start in LEVELS/SCENES.TXT (the first level as it was),
      * unless told otherwise; play starts at the register, unless given a level. */
-    if ((level != 0 || demo >= 0 || bench || tour != 0) && !game_init(level != 0 ? level : "SCENES.TXT"))
+    if ((level != 0 || demo >= 0 || bench || tour != 0) && !game_init(level != 0 ? level : "LEVELS/SCENES.TXT"))
         return 1;
     if (!plat_init())
         return 1;

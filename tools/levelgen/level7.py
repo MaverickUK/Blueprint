@@ -1,4 +1,4 @@
-# Writes levels/LEVEL7.TXT, the abandoned factory. Run from the repo root:
+# Writes levels/PACK1/LEVEL6.TXT, the abandoned factory. Run from the repo root:
 # python3 tools/levelgen/level7.py. It overwrites the file: once the level has been edited
 # by hand, edit that instead.
 import os
@@ -114,7 +114,7 @@ for x, y in ((118, 19), (122, 19)):
     L.back(x, y, 'd')                                # desks, in the control room
 L.back(130, 19, 'c')
 
-head = """; Blueprint level 7: an abandoned factory. Keys in LEVEL1.TXT; new here:
+head = """; Blueprint level 7: an abandoned factory. Keys in TRAIN/LEVEL1.TXT; new here:
 ;   < >  a conveyor belt, carrying whoever stands on it that way
 ;   background: Q a cog  Y a hook on a chain (hangs)
 ;   @PRESS x y drop: a press, its housing on tiles x to x+2 of row y, its ram coming down
@@ -138,5 +138,5 @@ for x, y, t in ((6, 33, 'YARD'), (36, 13, 'PRESS LINE'), (82, 26, 'BOILER ROOM')
                 (104, 27, 'FURNACE'), (124, 26, 'LOADING BAY'), (124, 14, 'CONTROL ROOM')):
     head += '@LABEL %d %d %s\n' % (x, y, t)
 head += '@DATUM 2 38 GROUND\n@DATUM 16 24 CATWALK\n@DATUM 116 20 CONTROL\n'
-L.write('levels/LEVEL7.TXT', head)
-print('levels/LEVEL7.TXT')
+L.write('levels/PACK1/LEVEL6.TXT', head)
+print('levels/PACK1/LEVEL6.TXT')

@@ -1,4 +1,4 @@
-# Writes levels/LEVEL8.TXT, the fortress: a concrete stronghold, almost none of it breakable,
+# Writes levels/PACK1/LEVEL7.TXT, the fortress: a concrete stronghold, almost none of it breakable,
 # held by troopers (machine gun, shield, grenades) and grunts. Left to right: the approach,
 # with low concrete blocks for cover; a dry moat; the curtain wall, its gate the only way
 # through at ground level, its wall walk crenellated; the courtyard, with a wooden barracks,
@@ -166,7 +166,7 @@ L.back(156, FIRST - 1, 'c')
 L.back(118, G - 1, 't')
 
 head = """; Blueprint level 8: the fortress. Made by tools/levelgen/level8.py, but it's a plain
-; level file: edit it by hand as you like. Key as in LEVEL1.TXT, and:
+; level file: edit it by hand as you like. Key as in TRAIN/LEVEL1.TXT, and:
 ;   R  concrete (nothing breaks it)    t  trooper (machine gun, shield, grenades)
 ; Almost none of it breaks: the gates, the barracks, the canisters, the brick, the windows,
 ; the armoury's steel shutter (blasts only) and the hatch to the roof do.
@@ -185,9 +185,9 @@ for x, y, t in labels:
     head += '@LABEL %d %d %s\n' % (x, y, t)
 for x, y, ax, ay, t in notes:
     head += '@NOTE %d %d %d %d %s\n' % (x, y, ax, ay, t)
-L.write('levels/LEVEL8.TXT', head)
-with open('levels/LEVEL8.TXT', 'rb') as f:            # the other levels' line ends: LF
+L.write('levels/PACK1/LEVEL7.TXT', head)
+with open('levels/PACK1/LEVEL7.TXT', 'rb') as f:            # the other levels' line ends: LF
     data = f.read().replace(b'\r\n', b'\n')
-with open('levels/LEVEL8.TXT', 'wb') as f:
+with open('levels/PACK1/LEVEL7.TXT', 'wb') as f:
     f.write(data)
-print('levels/LEVEL8.TXT')
+print('levels/PACK1/LEVEL7.TXT')

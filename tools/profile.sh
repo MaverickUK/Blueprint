@@ -22,7 +22,8 @@ case "${2:-386}" in
     *)      echo "386, 486 or 486dx2" >&2; exit 1 ;;
 esac
 work=$(mktemp -d)
-cp build/BLUEPRT.EXE levels/*.TXT "$work/"
+cp build/BLUEPRT.EXE "$work/"
+cp -R levels "$work/LEVELS"
 cat > "$work/profile.conf" <<CONF
 [sdl]
 output=surface

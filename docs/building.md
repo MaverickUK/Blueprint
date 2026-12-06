@@ -18,7 +18,7 @@ It's a 32-bit protected-mode program: Open Watcom C, running under the DOS/32A e
 
 ## On a real PC
 
-Copy `BLUEPRT.EXE`, `SOUNDS.DAT` and the `LEVEL*.TXT` files to one directory and run `BLUEPRT`. The DOS/32A extender is bound into the EXE, so nothing else is needed. It needs an EGA with 256 KB of video memory (the most an EGA could have; every VGA has it), and a mouse driver for aiming; without one, you aim straight ahead. For a Sound Blaster (2.0 or later), DOS's `BLASTER` setting has to say where it is, as its install sets it: `SET BLASTER=A220 I5 D1`. On a newer PC with SBEMU or VSBHDA, see [Sound on a newer PC](playing.md#sound-on-a-newer-pc). Each [release](https://github.com/MaverickUK/Blueprint/releases) has these files zipped, ready to run.
+Copy `BLUEPRT.EXE` and `SOUNDS.DAT` to one directory, and `levels/` beside them as `LEVELS` (the map packs' folders in it), and run `BLUEPRT`. The DOS/32A extender is bound into the EXE, so nothing else is needed. It needs an EGA with 256 KB of video memory (the most an EGA could have; every VGA has it), and a mouse driver for aiming; without one, you aim straight ahead. For a Sound Blaster (2.0 or later), DOS's `BLASTER` setting has to say where it is, as its install sets it: `SET BLASTER=A220 I5 D1`. On a newer PC with SBEMU or VSBHDA, see [Sound on a newer PC](playing.md#sound-on-a-newer-pc). Each [release](https://github.com/MaverickUK/Blueprint/releases) has these files zipped, ready to run.
 
 ## Releases
 
@@ -40,7 +40,7 @@ The tag has to match `src/version.h`. The release gets the zip, and its notes fr
 | `make bench` | the frame rate at 386 and 486 speeds, and where the time goes |
 | `tools/profile.sh n` | where benchmark scene n's time goes, function by function, in DOSBox-X (`BLUEPRT /BENCH=n /PROFILE=F.BIN` on a real PC, then `tools/profile.py build/BLUEPRT.MAP F.BIN`) |
 | `tools/smoke.sh` | plays the real loop in DOSBox-X with typed keys, through the register, and checks Esc gets back to DOS |
-| `tools/video.sh [n]` | a video of each level (or level n) being played, from a scripted tour in `tools/tours/`, in `build/video/` (needs ffmpeg) |
+| `tools/video.sh [PACK/LEVELn]` | a video of each level (or that one, `TRAIN/LEVEL3`) being played, from its scripted tour in `tools/tours/PACK/`, in `build/video/` (needs ffmpeg) |
 | `make sounds` | makes the sound effects again (`tools/soundgen.py`, into `data/SOUNDS.DAT`) after a change to their recipes |
 | `tools/check_levels.py` | checks level files for spawns and furniture with nothing under them |
 | `tools/levelgen/` | the scripts that made levels 2 to 5 (they overwrite them: edit the levels by hand after) |

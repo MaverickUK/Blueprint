@@ -582,6 +582,25 @@ void plat_present(const Planes *frame, int pan)
     back_page = (back_page + 1) % PAGES;
 }
 
+int plat_folders(const char *path, char names[][13], int max)
+{
+    struct find_t f;
+    char pattern[64];
+    int n = 0;
+
+    sprintf(pattern, "%s\\*.*", path);      /* DOS's own search: INT 21h, 4Eh and 4Fh */
+    if (_dos_findfirst(pattern, _A_SUBDIR, &f) != 0)
+        return 0;
+    do
+        if ((f.attrib & _A_SUBDIR) && f.name[0] != '.' && n < max) {
+            strncpy(names[n], f.name, 12);
+            names[n++][12] = 0;
+        }
+    while (_dos_findnext(&f) == 0);
+    _dos_findclose(&f);
+    return n;
+}
+
 int plat_wheel(void)
 {
     return have_wheel;

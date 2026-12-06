@@ -1,4 +1,4 @@
-; Blueprint level 7: an abandoned factory. Keys in LEVEL1.TXT; new here:
+; Blueprint level 7: an abandoned factory. Keys in TRAIN/LEVEL1.TXT; new here:
 ;   < >  a conveyor belt, carrying whoever stands on it that way
 ;   background: Q a cog  Y a hook on a chain (hangs)
 ;   @PRESS x y drop: a press, its housing on tiles x to x+2 of row y, its ram coming down

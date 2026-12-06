@@ -63,6 +63,10 @@ int  plat_cpu(void);                           /* 3: a 386; 4: a 486 or better *
 int  plat_profile_start(void);
 int  plat_profile_write(const char *path);
 int  plat_dump(const char *path);              /* the frame on the screen, a byte a pixel */
+/* The folders in the folder path (not "." or ".."), their names (8.3, so 12 characters at
+ * most) into names, at most max, in no particular order: how many. For the level register's
+ * map packs. */
+int  plat_folders(const char *path, char names[][13], int max);
 
 /* Sound (sound.h decides what plays; this is the hardware).
  *  - The PC speaker plays a script, a timer divisor a tick (0: silent), stepped by the

@@ -1,4 +1,4 @@
-# Writes levels/LEVEL3.TXT (jumbo jet), LEVEL4.TXT (yacht) and LEVEL5.TXT (oil rig).
+# Writes levels/PACK1/LEVEL2.TXT (jumbo jet), PACK1/LEVEL3.TXT (yacht) and PACK1/LEVEL4.TXT (oil rig).
 # Run from the repo root: python3 tools/levelgen/levels345.py. It overwrites the files:
 # once a level has been edited by hand, edit that instead.
 
@@ -42,7 +42,7 @@ def header(comment, title, number, labels, datums):
         s += '@DATUM %d %d %s\n' % (x, y, t)
     return s
 
-KEY = """; The keys for the tiles and the background are in LEVEL1.TXT and LEVEL2.TXT; new here:
+KEY = """; The keys for the tiles and the background are in TRAIN/LEVEL1.TXT and PACK1/LEVEL1.TXT; new here:
 ;   A  aluminium (riveted plate)                     ~  water, in the background layer
 ;   background: o locker (hangs)  J wing and engine (hangs)  u landing gear  R control tower
 ;   q ship's wheel  r lifebuoy  M radar mast  K crane  X flare stack  n cabin window
@@ -134,7 +134,7 @@ def jumbo():
         [(80, 27, 'MAIN DECK'), (62, 28, 'GALLEY'), (112, 21, 'UPPER DECK'), (124, 21, 'COCKPIT'),
          (85, 35, 'CARGO HOLD')],
         [(140, 44, 'APRON'), (140, 39, 'HOLD'), (140, 33, 'MAIN DECK'), (140, 25, 'UPPER DECK')])
-    L.write('levels/LEVEL3.TXT', head)
+    L.write('levels/PACK1/LEVEL2.TXT', head)
 
 # ---------------------------------------------------------------- Level 4: a yacht
 def yacht():
@@ -207,7 +207,7 @@ def yacht():
         [(38, 27, 'AFT DECK'), (77, 27, 'SALON'), (95, 21, 'BRIDGE'), (74, 15, 'SUN DECK'),
          (50, 34, 'CABINS'), (100, 34, 'MASTER CABIN')],
         [(132, 37, 'WATERLINE'), (132, 32, 'MAIN DECK'), (132, 25, 'BRIDGE DECK'), (132, 19, 'SUN DECK')])
-    L.write('levels/LEVEL4.TXT', head)
+    L.write('levels/PACK1/LEVEL3.TXT', head)
 
 # ---------------------------------------------------------------- Level 5: an oil rig
 def rig():
@@ -281,7 +281,7 @@ def rig():
          (74, 35, 'CELLAR DECK'), (85, 20, 'CRANE'), (18, 18, 'FLARE')],
         [(123, 44, 'SEA LEVEL'), (123, 40, 'CELLAR'), (123, 32, 'PRODUCTION'), (123, 24, 'MAIN'),
          (143, 14, 'HELIDECK')])
-    L.write('levels/LEVEL5.TXT', head)
+    L.write('levels/PACK1/LEVEL4.TXT', head)
 
 if __name__ == '__main__':             # not when another script borrows Level
     jumbo()

@@ -1,4 +1,4 @@
-# Writes levels/LEVEL12.TXT, the acid works: a test sheet for acid. A lesson each, left to
+# Writes levels/TRAIN/LEVEL5.TXT, the acid works: a test sheet for acid. A lesson each, left to
 # right:
 #   1. the start: what acid does;
 #   2. a brick wall too high to climb, and a tank of acid on a plinth at its foot: the acid
@@ -97,7 +97,7 @@ note(76, 14, '5. THE VAT|ACID ON THE ROOF EATS ITS WAY IN.|THE DOORS: GRENADES.'
 
 head = """; Blueprint level 12: the acid works, a test sheet for acid. Made by
 ; tools/levelgen/level12.py, but it's a plain level file: edit it by hand as you like.
-; The keys for the tiles are in LEVEL1.TXT; new here:
+; The keys for the tiles are in TRAIN/LEVEL1.TXT; new here:
 ;   %%  a tile full of acid
 ;   ~  a tile full of water
 @TITLE ACID WORKS
@@ -118,4 +118,4 @@ for x, y, t in labels:
     head += '@LABEL %d %d %s\n' % (x, y, t)
 for x, y, ax, ay, t in notes:
     head += '@NOTE %d %d %d %d %s\n' % (x, y, ax, ay, t)
-L.write('levels/LEVEL12.TXT', head)
+L.write('levels/TRAIN/LEVEL5.TXT', head)

@@ -1,4 +1,4 @@
-# Writes levels/LEVEL9.TXT, the optics lab: a test sheet for the laser and mirrors, to play
+# Writes levels/TRAIN/LEVEL2.TXT, the optics lab: a test sheet for the laser and mirrors, to play
 # with and tune them. The first half teaches, a lesson each; the second puts them together.
 #
 # Left to right:
@@ -135,7 +135,7 @@ note(140, TOP - 9, '8. THE WATCHTOWER|WOOD SPANS THREE TILES.|CUT ITS LEGS.', 14
 
 head = """; Blueprint level 9: the optics lab, a test sheet for the laser and mirrors. Made by
 ; tools/levelgen/level9.py, but it's a plain level file: edit it by hand as you like.
-; The keys for the tiles are in LEVEL1.TXT; new here:
+; The keys for the tiles are in TRAIN/LEVEL1.TXT; new here:
 ;   /  a mirror, corner to corner: the laser turns off it as off a mirror at 45 degrees
 ;   \\  the other way
 ;   M  a flat mirror: the laser comes back off whichever face it meets
@@ -156,4 +156,4 @@ for x, y, t in labels:
     head += '@LABEL %d %d %s\n' % (x, y, t)
 for x, y, ax, ay, t in notes:
     head += '@NOTE %d %d %d %d %s\n' % (x, y, ax, ay, t)
-L.write('levels/LEVEL9.TXT', head)
+L.write('levels/TRAIN/LEVEL2.TXT', head)

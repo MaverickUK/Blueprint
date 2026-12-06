@@ -1,4 +1,4 @@
-# Writes levels/LEVEL2.TXT, the office block. Run from the repo root: python3 tools/levelgen/level2.py
+# Writes levels/PACK1/LEVEL1.TXT, the office block. Run from the repo root: python3 tools/levelgen/level2.py
 # It overwrites the file: once a level has been edited by hand, edit that instead.
 W, H = 120, 52
 FLOORS = [46, 38, 30, 22]          # the top of each floor (a tile row), ground first
@@ -87,7 +87,7 @@ for F, items in furniture.items():
         b[F - 3][x] = 'p'
 
 head = """; Blueprint level 2: an office block. Made by a script, but it's a plain level file: edit it
-; by hand as you like. The key for the tiles is in LEVEL1.TXT; new here:
+; by hand as you like. The key for the tiles is in TRAIN/LEVEL1.TXT; new here:
 ;   |  a thin pane of glass    G  double glazing    H  thick glass (takes a few shots)
 ;   A hit that breaks glass breaks the whole pane: every glass tile of its kind joined to it.
 ; After @BACK comes the background layer, the same size: ':' is inside the building (its
@@ -122,7 +122,7 @@ head = """; Blueprint level 2: an office block. Made by a script, but it's a pla
 @DATUM 96 22 THIRD
 @DATUM 96 14 ROOF
 """
-with open('levels/LEVEL2.TXT', 'w', newline='\r\n') as f:
+with open('levels/PACK1/LEVEL1.TXT', 'w', newline='\r\n') as f:
     f.write(head)
     for row in m:
         f.write(''.join(row) + '\n')

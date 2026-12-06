@@ -23,7 +23,8 @@ source tools/dosbox.sh
 
 attempt() {
 work=$(mktemp -d)
-cp build/BLUEPRT.EXE build/SOUNDS.DAT levels/*.TXT "$work/"
+cp build/BLUEPRT.EXE build/SOUNDS.DAT "$work/"
+cp -R levels "$work/LEVELS"
 cat > "$work/smoke.conf" <<CONF
 [sdl]
 output=surface

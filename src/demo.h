@@ -1,5 +1,6 @@
 /* demo.h: scripted scenes, for screenshots (/DEMO=n /DUMP=file) and timing (/BENCH).
- * Each puts the player somewhere in LEVEL1.TXT and plays a few seconds of input. */
+ * Each puts the player somewhere in a level (LEVELS/SCENES.TXT, or one of the packs') and
+ * plays a few seconds of input. */
 #ifndef DEMO_H
 #define DEMO_H
 

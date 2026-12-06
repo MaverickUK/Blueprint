@@ -35,7 +35,10 @@ SRC = main.c common.c gfx.c world.c particle.c gib.c fx.c body.c weapon.c prop.c
 OBJ = $(patsubst %.c,build/%.obj,$(SRC)) build/planar.obj build/particles.obj
 HDR = $(wildcard src/*.h)
 
-all: build/BLUEPRT.EXE $(patsubst levels/%,build/%,$(wildcard levels/*.TXT)) build/SOUNDS.DAT
+# The levels: levels/ as build/LEVELS/, its map packs' folders and all (LEVELS/PACK1/...).
+LEVELS = $(patsubst levels/%,build/LEVELS/%,$(wildcard levels/*.TXT levels/*/*.TXT))
+
+all: build/BLUEPRT.EXE $(LEVELS) build/SOUNDS.DAT
 
 # system dos32a: a DOS/4G-style ("LE") program with the DOS/32A extender bound in as its
 # stub, so BLUEPRT.EXE runs by itself. (With system dos4g the stub looks for DOS4GW.EXE,
@@ -50,7 +53,8 @@ build/%.obj: src/%.c $(HDR) | build
 build/%.obj: src/%.asm | build
 	$(OWBIN)/wasm -q -fo=$@ $<
 
-build/%.TXT: levels/%.TXT | build
+build/LEVELS/%.TXT: levels/%.TXT | build
+	mkdir -p $(dir $@)
 	cp $< $@
 
 # The sounds, made by tools/soundgen.py (kept in data/, so building needs no Python;

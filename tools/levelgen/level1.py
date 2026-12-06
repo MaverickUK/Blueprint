@@ -1,4 +1,4 @@
-# Writes levels/LEVEL1.TXT, the test range: a guided course through what the game does, a
+# Writes levels/TRAIN/LEVEL1.TXT, the test range: a guided course through what the game does, a
 # lesson at a time, each with a numbered note on the drawing. Along the surface to the right,
 # down a shaft, then back left along a tunnel underneath, to the live firing range at its far
 # end, and up a shaft to where you started. Each obstacle needs what its note has just shown
@@ -181,7 +181,7 @@ head = """; Blueprint level 1: the test range, a guided course. Made by tools/le
 ;   C  gas canister: shoot it to let the gas out, then light it
 ;   A  aluminium (a skin of riveted plate)    F  frame: holds things up, but you pass through it
 ;   P  player start    g  grunt (pistol)    b  brute (shotgun)    T  the walker (a boss)
-;   t  trooper (machine gun, shield, grenades)    R  concrete (nothing breaks it: LEVEL8.TXT)
+;   t  trooper (machine gun, shield, grenades)    R  concrete (nothing breaks it: PACK1/LEVEL7.TXT)
 ;   2 to 6  a spot for a weapon to pick up: which, and how many, is chosen each game, unless
 ;      @WEAPONS FIXED, when each holds the weapon its digit names (2 shotgun, 3 machine gun,
 ;      4 rockets, 5 flamer, 6 grenades)
@@ -195,7 +195,7 @@ head = """; Blueprint level 1: the test range, a guided course. Made by tools/le
 ; from the top left of tile (x, y), | between lines, the first line in white, and a leader
 ; to tile (ax, ay) (0 0 for none). The font has letters, digits and - : . / ! ? % + ( ) < >.
 ; The player is 22 pixels tall, about 1.8 m, so at this scale 12 pixels is a metre.
-; After @BACK comes the background layer (see LEVEL2.TXT): O a cloud, v a bird, T a tree,
+; After @BACK comes the background layer (see PACK1/LEVEL1.TXT): O a cloud, v a bird, T a tree,
 ; l a ceiling light.
 @TITLE TEST RANGE
 @NUMBER BP-001
@@ -213,9 +213,9 @@ for x, y, t in labels:
     head += '@LABEL %d %d %s\n' % (x, y, t)
 for x, y, ax, ay, t in notes:
     head += '@NOTE %d %d %d %d %s\n' % (x, y, ax, ay, t)
-L.write('levels/LEVEL1.TXT', head)
-with open('levels/LEVEL1.TXT', 'rb') as f:            # the other levels' line ends: LF
+L.write('levels/TRAIN/LEVEL1.TXT', head)
+with open('levels/TRAIN/LEVEL1.TXT', 'rb') as f:            # the other levels' line ends: LF
     data = f.read().replace(b'\r\n', b'\n')
-with open('levels/LEVEL1.TXT', 'wb') as f:
+with open('levels/TRAIN/LEVEL1.TXT', 'wb') as f:
     f.write(data)
-print('levels/LEVEL1.TXT')
+print('levels/TRAIN/LEVEL1.TXT')

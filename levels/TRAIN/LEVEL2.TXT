@@ -1,6 +1,6 @@
 ; Blueprint level 9: the optics lab, a test sheet for the laser and mirrors. Made by
 ; tools/levelgen/level9.py, but it's a plain level file: edit it by hand as you like.
-; The keys for the tiles are in LEVEL1.TXT; new here:
+; The keys for the tiles are in TRAIN/LEVEL1.TXT; new here:
 ;   /  a mirror, corner to corner: the laser turns off it as off a mirror at 45 degrees
 ;   \  the other way
 ;   M  a flat mirror: the laser comes back off whichever face it meets

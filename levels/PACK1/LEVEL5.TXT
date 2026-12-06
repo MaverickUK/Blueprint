@@ -1,4 +1,4 @@
-; Blueprint level 6: the walker, TW-1, on its own. Key as in LEVEL1.TXT, and:
+; Blueprint level 6: the walker, TW-1, on its own. Key as in TRAIN/LEVEL1.TXT, and:
 ;   T  the walker, TW-1 (a boss): feet on this tile
 ; It's in the test hall at the far end, and walks out through the wall. Its parts are its
 ; health: shoot off a leg and it falls (onto the slab over the cellar, if it's there); the

@@ -37,7 +37,7 @@ Gameplay and the physics engine first. The look is an annotated blueprint (docs/
 - `tools/profile.sh n`: where benchmark scene n's time goes, by function, in DOSBox-X. Before optimising anything, look here first.
 - `tools/run.sh [386|486|486dx2|fast]`: play it.
 - `make sounds` (`tools/soundgen.py`): the sound effects, into `data/SOUNDS.DAT`, which is committed so building needs no Python. Change a sound there, and keep the order of `SND_` in `src/sound.h` the same as the file's. Sound never feeds back into the game.
-- `tools/video.sh [n]`: MP4s of the levels played by the scripted tours in `tools/tours/` (format in `src/tour.h`), in `build/video/`. Tours are chaotic: change one step and everything after it plays out differently, so check the progress it prints (and a contact sheet) after any change to a tour, or to the physics.
+- `tools/video.sh [PACK/LEVELn]`: MP4s of the levels played by the scripted tours in `tools/tours/PACK/` (format in `src/tour.h`), in `build/video/`. Levels are in map packs, a folder each in `levels/` with a `SET.TXT` (docs/levels.md); the build copies them to `build/LEVELS/`. Tours are chaotic: change one step and everything after it plays out differently, so check the progress it prints (and a contact sheet) after any change to a tour, or to the physics.
 - From Git Bash on Windows, pass the host build `-DEMO=` rather than `/DEMO=` (MSYS turns `/…` into a path).
 
 ## Versioning

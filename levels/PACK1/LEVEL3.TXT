@@ -1,7 +1,7 @@
 ; Blueprint level 4: a yacht at the quay. Over the gangway onto the aft deck, into the
 ; salon, up to the bridge and the sun deck, or down to the cabins. The hull is steel, the
 ; deck teak (it burns), the superstructure aluminium; the bridge's windscreen is thick glass.
-; The keys for the tiles and the background are in LEVEL1.TXT and LEVEL2.TXT; new here:
+; The keys for the tiles and the background are in TRAIN/LEVEL1.TXT and PACK1/LEVEL1.TXT; new here:
 ;   A  aluminium (riveted plate)                     ~  water, in the background layer
 ;   background: o locker (hangs)  J wing and engine (hangs)  u landing gear  R control tower
 ;   q ship's wheel  r lifebuoy  M radar mast  K crane  X flare stack  n cabin window

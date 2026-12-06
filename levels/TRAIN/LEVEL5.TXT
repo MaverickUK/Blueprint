@@ -1,6 +1,6 @@
 ; Blueprint level 12: the acid works, a test sheet for acid. Made by
 ; tools/levelgen/level12.py, but it's a plain level file: edit it by hand as you like.
-; The keys for the tiles are in LEVEL1.TXT; new here:
+; The keys for the tiles are in TRAIN/LEVEL1.TXT; new here:
 ;   %  a tile full of acid
 ;   ~  a tile full of water
 @TITLE ACID WORKS

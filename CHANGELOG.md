@@ -2,6 +2,15 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.23.0-alpha.8] - 2026-12-06
+
+### Changed
+- **Levels are in map packs, a folder each:** `LEVELS\TRAIN`, `LEVELS\PACK1`, each with a `SET.TXT` naming it (`@SET MAP PACK 1`) and placing it (`@ORDER 2`), and its own `LEVEL1.TXT` on. The register finds the folders itself (`plat_folders`: DOS's own search; `opendir` on the host), so a new pack is a new folder.
+  - **Training** (`TRAIN`): 1 the test range; 2 the optics lab; 3 the blasting range; 4 the waterworks; 5 the acid works; 6 the control room (levels 1 and 9 to 13 before).
+  - **Map Pack 1** (`PACK1`): 1 the office block to 7 the fortress (levels 2 to 8 before).
+  - `SCENES.TXT` is `LEVELS\SCENES.TXT`; `/LEVEL=` takes a path (`/LEVEL=LEVELS\PACK1\LEVEL2.TXT`). The tours mirror the folders (`tools/tours/PACK1/LEVEL2.TXT`), and `tools/video.sh` takes `PACK1/LEVEL2`.
+- **The register lists the levels by pack,** each under its heading. The sheets are numbered within their pack; up and down pass over the headings; arrows at the side show there's more above or below. Finishing a level opens the next in its pack, and after its last, the register.
+
 ## [0.23.0-alpha.7] - 2026-12-03
 
 ### Fixed

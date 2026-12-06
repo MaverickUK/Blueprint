@@ -26,10 +26,10 @@ scenes=${1:-$(seq 0 $((${#names[@]} - 1)))}
 
 if [ $dos = 0 ]; then
     tools/host.sh > /dev/null
-    cp levels/*.TXT build/              # scenes in other levels load them from here
+    rm -rf build/LEVELS && cp -R levels build/LEVELS     # the levels, as the game finds them
     for n in $scenes; do
         out="$OUT/demo$n-${names[$n]}.png"
-        (cd build && host/blueprt -LEVEL=../levels/SCENES.TXT -DEMO=$n -DUMP=host/frame.bin)
+        (cd build && host/blueprt -DEMO=$n -DUMP=host/frame.bin)
         "$PYTHON" tools/dump2png.py build/host/frame.bin "$out"
         echo "$out"
     done
@@ -46,7 +46,8 @@ fi
 
 [ -f build/BLUEPRT.EXE ] || { echo "Build first: make" >&2; exit 1; }
 work=$(mktemp -d)
-cp build/BLUEPRT.EXE levels/*.TXT "$work/"
+cp build/BLUEPRT.EXE "$work/"
+cp -R levels "$work/LEVELS"
 {
     echo "@echo off"
     for n in $scenes; do echo "BLUEPRT /DEMO=$n /DUMP=D$n.BIN ${SHOT_ARGS:-}"; done

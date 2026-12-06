@@ -2,7 +2,23 @@
 
 [← Back to the README](../README.md)
 
-A level is a text file, `LEVEL1.TXT` to `LEVEL9.TXT`; the register lists every one it finds. `BLUEPRT /LEVEL=MINE.TXT` plays any other. (`SCENES.TXT` is the first level as it was, kept for the scripted scenes and the benchmark; it isn't on the register.)
+A level is a text file, `LEVEL1.TXT` to `LEVEL99.TXT`, in a map pack: a folder in `LEVELS` (`levels/` here), such as `LEVELS\PACK1`. The register lists each pack under its name, and in it every level it finds, in order. `BLUEPRT /LEVEL=MINE.TXT` plays any other file. (`LEVELS\SCENES.TXT` is the first level as it was, kept for the scripted scenes and the benchmark; it isn't on the register.)
+
+## Map packs
+
+A pack's folder has an 8.3 name, and a `SET.TXT` with its name on the register and its place there:
+
+```
+@SET MAP PACK 1
+@ORDER 2
+```
+
+Packs are listed by `@ORDER`, lowest first (a folder without a `SET.TXT` is listed by its own name, after the rest). Each pack numbers its own levels from 1, so a new pack is a new folder, with its own `LEVEL1.TXT`. Finishing a level opens the next in its pack. There are two:
+
+| Folder | On the register | |
+|---|---|---|
+| `TRAIN` | TRAINING | 1 the test range; 2 the optics lab (the laser); 3 the blasting range (TNT); 4 the waterworks; 5 the acid works; 6 the control room |
+| `PACK1` | MAP PACK 1 | 1 the office block; 2 the jumbo jet; 3 the yacht; 4 the oil rig; 5 the walker; 6 the factory; 7 the fortress |
 
 ## The map
 
@@ -53,7 +69,7 @@ Lines starting `@` go above the map:
 | `@LEAK x y` | a broken pipe at tile (x, y), letting out gas all the time |
 | `@FURNACE x y` | a furnace's mouth, 2 by 2 tiles from (x, y), always on fire |
 
-Lines starting `;` are comments. [levels/LEVEL1.TXT](../levels/LEVEL1.TXT) has the whole key at its top.
+Lines starting `;` are comments. [levels/TRAIN/LEVEL1.TXT](../levels/TRAIN/LEVEL1.TXT) has the whole key at its top.
 
 ## The background layer
 
@@ -61,4 +77,4 @@ After a line `@BACK` comes a second grid the same size. `:` is inside a building
 
 ## Checking a level
 
-`tools/check_levels.py levels/*.TXT` finds spawns and furniture with nothing under them. `tools/levelgen/` has the scripts that made levels 1 to 5 and 7. A tour (`tools/tours/`, format in `src/tour.h`) plays a level from end to end; `BLUEPRT /LEVEL=LEVEL1.TXT /MISSION=3 /TOUR=...` plays it as a mission, which is how the first level is checked to be finishable on what it hands out.
+`tools/check_levels.py levels/*/LEVEL*.TXT` finds spawns and furniture with nothing under them. `tools/levelgen/` has the scripts that made most of the levels (each says which file it writes). A tour (`tools/tours/PACK/LEVELn.TXT`, beside the level it plays, format in `src/tour.h`) plays a level from end to end; `BLUEPRT /LEVEL=LEVELS\TRAIN\LEVEL1.TXT /MISSION=3 /TOUR=...` plays it as a mission, which is how the first level is checked to be finishable on what it hands out.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks level files for mistakes the game won't tell you about:
 
-    tools/check_levels.py levels/LEVEL*.TXT
+    tools/check_levels.py levels/*/LEVEL*.TXT
 
 - a spawn (P, g, b, t) or fuel (j) with nothing to stand on right under it;
 - furniture in the background layer with no floor under it (it falls apart at once).

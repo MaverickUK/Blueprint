@@ -1,4 +1,4 @@
-# Writes levels/LEVEL13.TXT, the control room: a test sheet for levers, buttons, pressure
+# Writes levels/TRAIN/LEVEL6.TXT, the control room: a test sheet for levers, buttons, pressure
 # plates, gates, hatches and valves (control.h). A lesson each, left to right:
 #   1. a lever and the gate it's wired to;
 #   2. a button: three seconds to get through its gate;
@@ -117,7 +117,7 @@ note(120, 14, '7. THE VAT|ITS FLOOR IS A HATCH: ONE LEVER|OPENS IT. THE OTHER OP
 
 head = """; Blueprint level 13: the control room, a test sheet for levers, buttons, plates, gates,
 ; hatches and valves. Made by tools/levelgen/level13.py, but it's a plain level file: edit
-; it by hand as you like. The keys for the tiles are in LEVEL1.TXT; the controls are @ lines
+; it by hand as you like. The keys for the tiles are in TRAIN/LEVEL1.TXT; the controls are @ lines
 ; (control.h): @LEVER x y A, @BUTTON x y seconds A, @PLATE x y width A, @GATE x y height A,
 ; @HATCH x y width A; and a machine with a letter at the end follows that channel.
 @TITLE CONTROL ROOM
@@ -137,4 +137,4 @@ for x, y, t in labels:
     head += '@LABEL %d %d %s\n' % (x, y, t)
 for x, y, ax, ay, t in notes:
     head += '@NOTE %d %d %d %d %s\n' % (x, y, ax, ay, t)
-L.write('levels/LEVEL13.TXT', head)
+L.write('levels/TRAIN/LEVEL6.TXT', head)

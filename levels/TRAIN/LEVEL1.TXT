@@ -9,7 +9,7 @@
 ;   C  gas canister: shoot it to let the gas out, then light it
 ;   A  aluminium (a skin of riveted plate)    F  frame: holds things up, but you pass through it
 ;   P  player start    g  grunt (pistol)    b  brute (shotgun)    T  the walker (a boss)
-;   t  trooper (machine gun, shield, grenades)    R  concrete (nothing breaks it: LEVEL8.TXT)
+;   t  trooper (machine gun, shield, grenades)    R  concrete (nothing breaks it: PACK1/LEVEL7.TXT)
 ;   2 to 6  a spot for a weapon to pick up: which, and how many, is chosen each game, unless
 ;      @WEAPONS FIXED, when each holds the weapon its digit names (2 shotgun, 3 machine gun,
 ;      4 rockets, 5 flamer, 6 grenades)
@@ -23,7 +23,7 @@
 ; from the top left of tile (x, y), | between lines, the first line in white, and a leader
 ; to tile (ax, ay) (0 0 for none). The font has letters, digits and - : . / ! ? % + ( ) < >.
 ; The player is 22 pixels tall, about 1.8 m, so at this scale 12 pixels is a metre.
-; After @BACK comes the background layer (see LEVEL2.TXT): O a cloud, v a bird, T a tree,
+; After @BACK comes the background layer (see PACK1/LEVEL1.TXT): O a cloud, v a bird, T a tree,
 ; l a ceiling light.
 @TITLE TEST RANGE
 @NUMBER BP-001

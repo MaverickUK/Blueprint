@@ -67,7 +67,8 @@ jobs:
         run: |
           dir=build/package/BLUEPRT
           mkdir -p "$dir"
-          cp build/BLUEPRT.EXE levels/*.TXT data/SOUNDS.DAT "$dir/"
+          cp build/BLUEPRT.EXE data/SOUNDS.DAT "$dir/"
+          cp -R levels "$dir/LEVELS"
           (cd build/package && zip -qr "../blueprint-${{ steps.version.outputs.version }}-dos.zip" BLUEPRT)
           unzip -l "build/blueprint-${{ steps.version.outputs.version }}-dos.zip"
 

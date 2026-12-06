@@ -1,6 +1,6 @@
 ; The scripted scenes' level (src/demo.c, and so make shots and the benchmark): the first
 ; level as it was, kept as it is so the scenes play the same. It isn't on the register; the
-; first level is now LEVEL1.TXT, a guided course.
+; first level is now TRAIN/LEVEL1.TXT, a guided course.
 ; One character a tile (8x8 pixels); the edges are always bedrock.
 ;   .  air          #  bedrock (indestructible)     S  steel (only rockets dent it)
 ;   s  stone        B  brick       W  wood (burns)   G  glass (one shot)

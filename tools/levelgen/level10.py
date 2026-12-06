@@ -1,4 +1,4 @@
-# Writes levels/LEVEL10.TXT, the blasting range: a test sheet for TNT, the only weapon on it
+# Writes levels/TRAIN/LEVEL3.TXT, the blasting range: a test sheet for TNT, the only weapon on it
 # (@WEAPONS ONLY TNT: no pistol, and the charges never run out). A lesson each, left to right:
 #   1. the start: what a charge does, and its ring;
 #   2. a brick wall, too high to climb: one charge at its foot, and what's above comes down;
@@ -89,7 +89,7 @@ note(134, 21, '8. THE CHIMNEY|TAKE OUT ITS FOOT.|THEN STAND CLEAR:|IT ALL COMES 
 
 head = """; Blueprint level 10: the blasting range, a test sheet for TNT. Made by
 ; tools/levelgen/level10.py, but it's a plain level file: edit it by hand as you like.
-; The keys for the tiles are in LEVEL1.TXT; new here:
+; The keys for the tiles are in TRAIN/LEVEL1.TXT; new here:
 ;   8  TNT: always this weapon (and not on this level, where you have nothing else)
 @TITLE BLASTING RANGE
 @NUMBER BP-010
@@ -107,4 +107,4 @@ for x, y, t in labels:
     head += '@LABEL %d %d %s\n' % (x, y, t)
 for x, y, ax, ay, t in notes:
     head += '@NOTE %d %d %d %d %s\n' % (x, y, ax, ay, t)
-L.write('levels/LEVEL10.TXT', head)
+L.write('levels/TRAIN/LEVEL3.TXT', head)

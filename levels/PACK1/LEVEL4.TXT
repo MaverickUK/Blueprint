@@ -1,7 +1,7 @@
 ; Blueprint level 5: an oil rig at sea. You land on the helideck; below it are the main
 ; deck (accommodation, the crane, the flare boom), the production deck with its gas tanks,
 ; and the cellar deck over the sea. The decks are steel: rockets dent them, bullets don't.
-; The keys for the tiles and the background are in LEVEL1.TXT and LEVEL2.TXT; new here:
+; The keys for the tiles and the background are in TRAIN/LEVEL1.TXT and PACK1/LEVEL1.TXT; new here:
 ;   A  aluminium (riveted plate)                     ~  water, in the background layer
 ;   background: o locker (hangs)  J wing and engine (hangs)  u landing gear  R control tower
 ;   q ship's wheel  r lifebuoy  M radar mast  K crane  X flare stack  n cabin window

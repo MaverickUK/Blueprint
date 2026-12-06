@@ -31,7 +31,7 @@ Your aim is a dashed line, labelled with what it will hit and how much is left o
 
 ## The register and the levels
 
-The game starts at the drawing register: the levels, listed as the sheets of a drawing set.
+The game starts at the drawing register: the levels, listed as the sheets of drawing sets. **Training** is the test range and a sheet for each thing it teaches (the laser, TNT, water, acid, the controls); **Map Pack 1** is the levels to play. Each is a folder in `LEVELS` ([making levels](levels.md#map-packs)). Finishing a level takes you to the next in its set.
 - *Choosing:* up and down (or W and S, or the mouse) choose a sheet, left and right choose a mission, and Enter, Space or a click opens it.
 - *Leaving:* Esc in a level comes back to the register.
 - *Settings:* down past the last sheet is the SETTINGS row; Enter or a click opens the settings sheet. There, up and down choose a setting, left, right or Enter change it, and Esc goes back. They're kept in `BLUEPRT.CFG`.
@@ -90,11 +90,11 @@ The objectives are the drawing's notes, in the bottom left, struck through as th
 | | |
 |---|---|
 | `BLUEPRT` | start at the register |
-| `BLUEPRT /LEVEL=LEVEL3.TXT` | play one level straight away, in free play (Esc quits) |
-| `BLUEPRT /LEVEL=LEVEL3.TXT /MISSION=n` | the same as mission n: 1 clear the sheet, 2 against the clock, 3 reach, 4 retrieve |
+| `BLUEPRT /LEVEL=LEVELS\PACK1\LEVEL2.TXT` | play one level straight away, in free play (Esc quits) |
+| `BLUEPRT /LEVEL=LEVELS\PACK1\LEVEL2.TXT /MISSION=n` | the same as mission n: 1 clear the sheet, 2 against the clock, 3 reach, 4 retrieve |
 | `... /DETAIL=ESSENTIAL /LETTERBOX /HALF` | play with these settings this time, instead of `BLUEPRT.CFG`'s (`/DETAIL=FULL`, `ESSENTIAL` or `OFF`) |
 
-`tools/run.sh 486dx2 LEVEL3.TXT` does the same in DOSBox-X.
+`tools/run.sh 486dx2 LEVELS/PACK1/LEVEL2.TXT` does the same in DOSBox-X.
 
 ## Sound on a newer PC
 

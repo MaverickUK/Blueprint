@@ -1,0 +1,3 @@
+; The training set: the test range, and a sheet for each thing it teaches.
+@SET TRAINING
+@ORDER 1

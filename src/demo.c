@@ -1,5 +1,6 @@
-/* demo.c: the scripted scenes. Tile positions are in levels/SCENES.TXT (the first level as
- * it was, kept for them), or LEVEL2.TXT and on for the scenes that load those. */
+/* demo.c: the scripted scenes. Tile positions are in LEVELS/SCENES.TXT (the first level as
+ * it was, kept for them), or in the level each of the others loads, by its path
+ * (LEVELS/PACK1/LEVEL1.TXT). */
 #include <string.h>
 #include "common.h"
 #include "world.h"
@@ -55,42 +56,42 @@ static const Demo demos[DEMO_COUNT] = {
     {"landing",      7, 30, W_PISTOL,     100, 230,   0,   0,  LANDING_TICKS,
                     0, 0, 0, 0, 0,                  0,  0,  0,   2,  8,  18,  34},
     {"span",        52, 30, W_MACHINEGUN, 452, 245,   5,  40, 260},
-    /* In LEVEL2.TXT, the office block. */
+    /* In the office block (map pack 1, level 1). */
     {"office",      20, 45, W_PISTOL,     214, 352,   0,   0,  30,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL2.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK1/LEVEL1.TXT"},
     {"office-inside", 40, 37, W_PISTOL,   600, 280,   0,   0,  20,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL2.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK1/LEVEL1.TXT"},
     {"window",      88, 29, W_PISTOL,     764, 212,   5,   6,  26,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL2.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK1/LEVEL1.TXT"},
     {"furniture",   38, 29, W_MACHINEGUN, 372, 228,   5,  75,  80,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL2.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK1/LEVEL1.TXT"},
     {"partition",   52, 29, W_ROCKET,     484, 220,   5,   6,  30,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL2.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK1/LEVEL1.TXT"},
     {"facade",      92, 13, W_PISTOL,     860, 200,   0,   0,  60,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL2.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK1/LEVEL1.TXT"},
     {"shield",      34, 29, W_PISTOL,     324, 226,   0,   0, 110,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL2.TXT", 1},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK1/LEVEL1.TXT", 1},
     /* Levels 3 to 5: the jumbo jet, the yacht, the oil rig. */
     {"jumbo",       20, 43, W_PISTOL,     300, 290,   0,   0,  20,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL3.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK1/LEVEL2.TXT"},
     {"jumbo-cabin", 56, 32, W_PISTOL,     640, 250,   0,   0,  20,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL3.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK1/LEVEL2.TXT"},
     {"yacht",       20, 33, W_PISTOL,     400, 240,   0,   0,  20,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL4.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK1/LEVEL3.TXT"},
     {"yacht-salon", 58, 31, W_PISTOL,     700, 236,   0,   0,  20,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL4.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK1/LEVEL3.TXT"},
     {"rig",        126, 13, W_PISTOL,     900, 140,   0,   0,  20,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL5.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK1/LEVEL4.TXT"},
     {"rig-deck",    56, 31, W_PISTOL,     620, 236,   0,   0,  20,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL5.TXT"},
-    /* Level 6: the walker, out of its hall and coming for you. */
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK1/LEVEL4.TXT"},
+    /* Map pack 1, level 5: the walker, out of its hall and coming for you. */
     {"walker",      40, 26, W_ROCKET,     520, 170,   0,   0, 560,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL6.TXT"},
-    /* Level 7: the factory. The press line, from the steps; the boiler room. */
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK1/LEVEL5.TXT"},
+    /* Map pack 1, level 6: the factory. The press line, from the steps; the boiler room. */
     {"factory",     19, 28, W_PISTOL,     300, 270,   0,   0, 150,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL7.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK1/LEVEL6.TXT"},
     {"factory-boiler", 68, 37, W_PISTOL,  700, 290,   0,   0,  40,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL7.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK1/LEVEL6.TXT"},
     /* A grenade dropped at your feet, and the shield held under you: a grenade jump. */
     {"shield-jump",  4, 30, W_GRENADE,     36, 400,  10,  11, SHIELD_JUMP_TICKS,
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, 0,           1, 12},
@@ -98,81 +99,81 @@ static const Demo demos[DEMO_COUNT] = {
      * the camera moving a long way up, for the benchmark (its pages wander, and are moved
      * back in video memory). */
     {"climb",       12, 45, W_PISTOL,     160, 300,   0,   0, CLIMB_TICKS,
-                    0, 0, 0, 0, 0,   0,  0,  0,   2,  8,  18, CLIMB_TICKS, "LEVEL2.TXT"},
-    /* Level 8: the fortress. Its start, with the title block; and a trooper in the
+                    0, 0, 0, 0, 0,   0,  0,  0,   2,  8,  18, CLIMB_TICKS, "LEVELS/PACK1/LEVEL1.TXT"},
+    /* Map pack 1, level 7: the fortress. Its start, with the title block; and a trooper in the
      * courtyard, in the open, behind its shield between bursts: you fire at it. */
     {"fortress",     3, 35, W_PISTOL,     100, 260,   0,   0,  60,
-                    0, 0, 0, 0, 0,   1,  0,  0,   0,  0,   0,   0, "LEVEL8.TXT"},
+                    0, 0, 0, 0, 0,   1,  0,  0,   0,  0,   0,   0, "LEVELS/PACK1/LEVEL7.TXT"},
     {"trooper",     54, 35, W_MACHINEGUN, 508, 280,  20, 120, TROOPER_TICKS,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL8.TXT"},
-    /* Level 9: the optics lab. The laser cutting steel; aimed straight up, turned by two
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK1/LEVEL7.TXT"},
+    /* Training, level 2: the optics lab. The laser cutting steel; aimed straight up, turned by two
      * mirrors over the wall into the gas store, and what that does; through thick glass. */
     {"laser-cut",   31, 35, W_LASER,      268, 284,   5,  45,  45,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL9.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL2.TXT"},
     {"laser-mirrors", 50, 35, W_LASER,    404, 124,   5,  60,  40,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL9.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL2.TXT"},
     {"laser-mirrors-after", 50, 35, W_LASER, 404, 124, 5,  60, 110,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL9.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL2.TXT"},
     {"laser-glass", 76, 35, W_LASER,      700, 274,   5,  30,  25,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL9.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL2.TXT"},
     /* Its second half: the beam banked off the mirrored ceiling, behind the wall; through
      * the vault's window at its guard; and the watchtower's leg cut, and what falls. */
     {"laser-bank", 102, 35, W_LASER,      900, 214,   5,  71,  70,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL9.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL2.TXT"},
     {"laser-vault", 120, 35, W_LASER,    1040, 274,   5,  41,  40,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL9.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL2.TXT"},
     {"laser-tower", 143, 35, W_LASER,    1172, 284,   5,  60, 140,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL9.TXT"},
-    /* Level 10: the blasting range. A charge thrown at the brick wall's foot, stuck there
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL2.TXT"},
+    /* Training, level 3: the blasting range. A charge thrown at the brick wall's foot, stuck there
      * with its seconds and its ring; and what's left of the wall after. Three against the
      * stone wall, going off one after another; and the chimney, its foot gone, coming down
      * (the busiest of them: TNT's scenes for /BENCH). */
     {"tnt-throw",   17, 35, W_TNT,        196, 270,   5,   6,  60,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL10.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL3.TXT"},
     {"tnt-wall",    17, 35, W_TNT,        196, 270,   5,   6, 240,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL10.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL3.TXT"},
     {"tnt-chain",   37, 35, W_TNT,        350, 270,   5,  80, 225,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL10.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL3.TXT"},
     {"tnt-chimney", 137, 35, W_TNT,      1150, 280,   5,  40, 330,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL10.TXT"},
-    /* Level 11: the waterworks. At the bottom of the pool, holding its breath; the hut set
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL3.TXT"},
+    /* Training, level 4: the waterworks. At the bottom of the pool, holding its breath; the hut set
      * alight and then the tank over it shot; the flush, as the wave comes, and after, the
      * grunts in the pit; and the dam, blown, the valley flooding (the busiest: for /BENCH). */
     {"water-dive",  18, 41, W_PISTOL,     240, 320,   0,   0, 150,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL11.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL4.TXT"},
     {"water-hut",   27, 35, W_FLAMER,     290, 250,   5,  60, 160,
-                    W_PISTOL, 80, 90, 268, 195,   0,  0,  0,   0,  0,   0,   0, "LEVEL11.TXT"},
+                    W_PISTOL, 80, 90, 268, 195,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL4.TXT"},
     {"water-flush", 41, 35, W_PISTOL,     522, 190,   5,  10,  75,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL11.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL4.TXT"},
     {"water-flush-after", 41, 35, W_PISTOL, 522, 190, 5, 10, 400,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL11.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL4.TXT"},
     {"water-dam",  105, 29, W_TNT,       1001, 181,   5,   6, 360,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL11.TXT"},
-    /* Level 12: the acid works. The glass at the wall's foot shot, and the acid eating it;
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL4.TXT"},
+    /* Training, level 5: the acid works. The glass at the wall's foot shot, and the acid eating it;
      * the tank of water shot over the moat of acid; the vat over the deck shot, the grunts
      * in it (the busiest: for /BENCH); and the vat on the house's roof eating its way in. */
     {"acid-wall",   16, 35, W_PISTOL,     190, 290,   5,   6, 330,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL12.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL5.TXT"},
     {"acid-moat",   31, 35, W_PISTOL,     320, 170,   5,   6, 120,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL12.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL5.TXT"},
     {"acid-deck",   48, 35, W_PISTOL,     452, 166,   5,   6, 240,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL12.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL5.TXT"},
     {"acid-house",  70, 35, W_PISTOL,     655, 170,   5,   6, 330,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL12.TXT"},
-    /* Level 13: the control room. The lever shot, and its gate opening; standing on the
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL5.TXT"},
+    /* Training, level 6: the control room. The lever shot, and its gate opening; standing on the
      * plate, the hatch open under the grunt; the lift's button shot, the water rising; the gas
      * let into the boiler room, then the furnace lit; and the vat's floor opened on the yard
      * (the busiest: for /BENCH). */
     {"control-lever",  4, 35, W_PISTOL,    84, 252,   5,   6,  40,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL13.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL6.TXT"},
     {"control-plate", 37, 35, W_PISTOL,   400, 270,   0,   0,  80,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL13.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL6.TXT"},
     {"control-lift",  60, 41, W_PISTOL,   452, 300,   5,   6, 200,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL13.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL6.TXT"},
     {"control-boiler", 68, 35, W_PISTOL,  580, 252,   5,   6, 330,
-                    W_PISTOL, 260, 261, 604, 252,   0,  0,  0,   0,  0,   0,   0, "LEVEL13.TXT"},
+                    W_PISTOL, 260, 261, 604, 252,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL6.TXT"},
     {"control-vat",  123, 35, W_PISTOL,   996, 220,   5,   6, 150,
-                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVEL13.TXT"},
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL6.TXT"},
 };
 
 const char *demo_name(int n)

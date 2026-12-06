@@ -9,6 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <dirent.h>
+#include <sys/stat.h>
 #include "common.h"
 #include "plat.h"
 
@@ -157,4 +159,24 @@ int plat_profile_write(const char *path)
 {
     (void)path;
     return 0;
+}
+
+int plat_folders(const char *path, char names[][13], int max)
+{
+    DIR *d = opendir(path);
+    struct dirent *e;
+    struct stat st;
+    char full[512];
+    int n = 0;
+
+    if (d == 0)
+        return 0;
+    while ((e = readdir(d)) != 0 && n < max) {
+        snprintf(full, sizeof full, "%s/%s", path, e->d_name);
+        if (e->d_name[0] != '.' && strlen(e->d_name) <= 12 && stat(full, &st) == 0
+                && S_ISDIR(st.st_mode))
+            strcpy(names[n++], e->d_name);
+    }
+    closedir(d);
+    return n;
 }

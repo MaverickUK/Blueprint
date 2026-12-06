@@ -1,4 +1,4 @@
-# Writes levels/LEVEL11.TXT, the waterworks: a test sheet for water. A lesson each, left to
+# Writes levels/TRAIN/LEVEL4.TXT, the waterworks: a test sheet for water. A lesson each, left to
 # right:
 #   1. the start: what water does to you, and your air;
 #   2. a pool, deep, with the grenades at the bottom of it: dive for them;
@@ -108,7 +108,7 @@ note(100, 16, '6. THE DAM|BRICK. BLOW ITS FOOT FROM THE HILL|AND STAY UP THERE: 
 
 head = """; Blueprint level 11: the waterworks, a test sheet for water. Made by
 ; tools/levelgen/level11.py, but it's a plain level file: edit it by hand as you like.
-; The keys for the tiles are in LEVEL1.TXT; new here:
+; The keys for the tiles are in TRAIN/LEVEL1.TXT; new here:
 ;   ~  a tile full of water
 @TITLE WATERWORKS
 @NUMBER BP-011
@@ -128,4 +128,4 @@ for x, y, t in labels:
     head += '@LABEL %d %d %s\n' % (x, y, t)
 for x, y, ax, ay, t in notes:
     head += '@NOTE %d %d %d %d %s\n' % (x, y, ax, ay, t)
-L.write('levels/LEVEL11.TXT', head)
+L.write('levels/TRAIN/LEVEL4.TXT', head)
