@@ -174,6 +174,13 @@ static const Demo demos[DEMO_COUNT] = {
                     W_PISTOL, 260, 261, 604, 252,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL6.TXT"},
     {"control-vat",  123, 35, W_PISTOL,   996, 220,   5,   6, 150,
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/TRAIN/LEVEL6.TXT"},
+    /* Map pack 2, level 1: inside the 486. The tall can of acid on card 4 shot from the floor:
+     * card 4 flooded and eaten through, the acid falling onto card 2 (its busiest, for
+     * /BENCH); the laser turned by the mirror onto the POWER switch. */
+    {"pc-acid",      47, 56, W_PISTOL,    305, 300,   5,   6, 200,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK2/LEVEL1.TXT"},
+    {"pc-power",     35, 29, W_LASER,     284,  44,   5,  15,  16,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK2/LEVEL1.TXT"},
 };
 
 const char *demo_name(int n)

@@ -1,0 +1,3 @@
+; The second map pack: levels at other scales, from 1:5 to 1:1000.
+@SET MAP PACK 2
+@ORDER 3

@@ -3,6 +3,9 @@
 scaled to 640x480 so it looks as it would on a 4:3 monitor. Standard library only.
 
     dump2png.py FRAME.BIN out.png
+
+It also reads a level's map (BLUEPRT /MAP=: "BPMP", the width and height in pixels, 16 bits
+each, low byte first, then a byte a pixel), scaled the same way as a frame.
 """
 import struct
 import sys
@@ -26,16 +29,25 @@ def chunk(kind, data):
 def main():
     src, dst = sys.argv[1], sys.argv[2]
     pixels = open(src, "rb").read()
-    if len(pixels) != W * H:
-        sys.exit(f"{src}: {len(pixels)} bytes, not {W * H}")
+    w, h = W, H
+    if pixels[:4] == b"BPMP":                   # a level's map (BLUEPRT /MAP=)
+        w, h = struct.unpack("<HH", pixels[4:8])
+        pixels = pixels[8:]
+    if len(pixels) != w * h:
+        sys.exit(f"{src}: {len(pixels)} bytes, not {w * h}")
+    write_png(dst, pixels, w, h, w * OUT_W // W, h * OUT_H // H)
+
+
+def write_png(dst, pixels, w, h, out_w, out_h):
     rows = bytearray()
-    for oy in range(OUT_H):
-        y = oy * H // OUT_H
+    for oy in range(out_h):
+        y = oy * h // out_h
         rows.append(0)                          # PNG filter: none
-        for ox in range(OUT_W):
-            rows.append(pixels[y * W + ox * W // OUT_W] & 15)
+        row = y * w
+        for ox in range(out_w):
+            rows.append(pixels[row + ox * w // out_w] & 15)
     plte = b"".join(bytes(c) for c in PALETTE)
-    ihdr = struct.pack(">IIBBBBB", OUT_W, OUT_H, 8, 3, 0, 0, 0)   # 8-bit palette
+    ihdr = struct.pack(">IIBBBBB", out_w, out_h, 8, 3, 0, 0, 0)   # 8-bit palette
     png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"PLTE", plte)
            + chunk(b"IDAT", zlib.compress(bytes(rows), 9)) + chunk(b"IEND", b""))
     open(dst, "wb").write(png)

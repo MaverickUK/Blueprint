@@ -1,0 +1,67 @@
+; Map pack 2, level 1, inside the 486: ticks keys aim-x aim-y (see src/tour.h).
+; Out from under the cards; the grunt on the floor
+30  -    80    0
+100 R    80    0
+80  F   200    2
+100 R    80    0
+; the tall can of acid on card 4, from the floor: it floods the trough on card 4, eats
+; through, and drips onto card 2; shield up while it works
+10  -   -49 -140
+15  F   -49 -140
+200 S   -49 -140
+; up beside the shelf with the jetpack, onto the step under the mirror; the trooper
+30  L    80    0
+15  -     0  -80
+8   J     0  -80
+108 J     0  -80
+10  LJ    0  -80
+25  L     0  -80
+90  AF    0  -80
+; the laser: up, off the mirror, onto the POWER switch: the power supply lights
+5   7     0  -80
+15  F     0  -80
+200 -     0  -80
+; across the case to the bays, the jet in pulses; down into the tape bay
+60  -     0  -80
+5   1    80    0
+8   J    80  -20
+66  RJ   80  -20
+10  R    80    0
+12  RJ   80    0
+10  R    80    0
+12  RJ   80    0
+10  R    80    0
+12  RJ   80    0
+10  R    80    0
+12  RJ   80    0
+10  R    80    0
+12  RJ   80    0
+10  R    80    0
+12  RJ   80    0
+10  R    80    0
+12  RJ   80    0
+10  R    80    0
+12  RJ   80    0
+10  R    80    0
+12  RJ   80    0
+40  R    80    0
+; a rocket for the brute, then the pistol: the EJECT button opens the floppy bay
+5   4    80    0
+40  AF   80    0
+5   1    80    0
+15  R    80    0
+30  -    80  -20
+40  F    80  -20
+10  -    80  -20
+15  L    80  -20
+; out of the bay along its roof, up, and in through the gate before it shuts, shooting
+8   J    80  -20
+4   -    80  -20
+18  LJ   80  -20
+30  J    80  -20
+20  RJ   80    0
+70  RAFJ 80    0
+75  RJ   80    0
+; along the floppy bay to the boot floppy
+90  R    80    0
+70  -    80    0

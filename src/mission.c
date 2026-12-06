@@ -168,7 +168,8 @@ static int notes(Note *n)
     case MISSION_RETRIEVE:
         target(&x, &y);
         d = level_info.ruler > 0 ? isqrt((UNFIX(player->x) - x) * (UNFIX(player->x) - x)
-                + (UNFIX(player->y) - y) * (UNFIX(player->y) - y)) / level_info.ruler : 0;
+                + (UNFIX(player->y) - y) * (UNFIX(player->y) - y))
+                * MAX(1, level_info.ruler_units) / level_info.ruler : 0;
         if (mode == MISSION_REACH) {
             sprintf(n[0].text, "REACH %s", level_info.reach);
             sprintf(n[0].value, "%d %s", d, level_info.unit);

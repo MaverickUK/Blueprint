@@ -1024,7 +1024,7 @@ static void parts_list(void)
 void boss_annotate(int camx, int camy)
 {
     char buf[32];
-    int i, total = 0, x, y, top, ground, hgt;
+    int i, total = 0, x, y, top, ground;
     Pt c, b;
 
     for (i = 0; i < MAX_NOTES; i++) {
@@ -1072,11 +1072,10 @@ void boss_annotate(int camx, int camy)
         x = UNFIX(w.x) - w.face * 44 - camx;
         top = to_world(4, -41).y - camy;
         ground = UNFIX(w.hy) + SPEC.stand - camy;
-        hgt = (ground - top) * 10 / level_info.ruler;
         gfx_line(x, top, x, ground, C_LCYAN);
         gfx_rect(x - 2, top, 5, 1, C_LCYAN);
         gfx_rect(x - 2, ground, 5, 1, C_LCYAN);
-        sprintf(buf, "%d.%d %s", hgt / 10, hgt % 10, level_info.unit);
+        world_length(buf, ground - top, 0);
         y = (top + ground) / 2 - 3;
         gfx_label(x - gfx_text_width(buf) / 2, y, buf, C_LCYAN);
     }

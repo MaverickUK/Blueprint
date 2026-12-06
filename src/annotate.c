@@ -323,14 +323,7 @@ static int dim_count;
 /* A length in pixels, in the level's units: "4.0 M". Pixels if the level has no ruler. */
 static void measure(char *buf, int px)
 {
-    int tenths;
-
-    if (level_info.ruler <= 0) {
-        int_text(buf, px);
-        return;
-    }
-    tenths = px * 10 / level_info.ruler;
-    sprintf(buf, "%d.%d %s", tenths / 10, tenths % 10, level_info.unit);
+    world_length(buf, px, 0);
 }
 
 /* Adds an edge found from (tx, ty), len tiles long, if there's room. A span in danger is

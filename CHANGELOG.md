@@ -2,6 +2,25 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.23.0-alpha.9] - 2026-12-06
+
+### Added
+- **Map pack 2** (`LEVELS\PACK2`): the levels at other scales from 0.21.0, coming over one at a time and reworked where they weren't much fun. **Level 1, inside the 486** (1:5, `tools/levelgen/pack2_level1.py`), revision B: the case now works against its guards.
+  - Capacitors on the expansion cards are glass cans of acid: shot, one shatters, the acid pools in a trough among its guards, burning them, and eats through the aluminium card, which falls; the tall one on card 4 eats through and drips onto card 2's.
+  - The guards stand in twos and threes behind chips.
+  - The power supply is a low box of guards; its POWER switch is in a slot by the roof that only the laser (in the CD-ROM bay) reaches, off a mirror: it lights the transformer and vents a capacitor's gas among them.
+  - The floppy bay is behind a gate: the EJECT button in the tape bay opens it for six seconds.
+  - A tour (`tools/tours/PACK2/LEVEL1.TXT`), and two scenes, `pc-acid` (the busiest: for `/BENCH=64`) and `pc-power`.
+- **A ruler in any unit,** from 0.21.0: `@RULER 12 5 CM` is 12 pixels to 5 cm. Every length on the drawing goes through `world_length`.
+- **Drawings** from 0.21.0, for the pack: a chip, circuit tracks, a case fan, a locomotive, a cat, stars, the earth, a firework rocket, a mine cart.
+- **`/MAP=M.BIN`**: the whole level drawn as it starts (or as a tour leaves it); `tools/dump2png.py` makes it a PNG.
+
+### Changed
+- `tools/shot.sh` gives DOSBox-X four minutes for the scenes, not two: there are 66.
+
+### Speed
+- At 386 speed in DOSBox-X the ten benchmark scenes cost what they did (within 0.1 ms). `pc-acid`, the heaviest scene there is, averages 42.6 ms a frame (worst 85.9), against gas burning's 40.1: acid's own work is 1.4% of it, the rest what it sets off (the structure, debris, the sheet redrawn).
+
 ## [0.23.0-alpha.8] - 2026-12-06
 
 ### Changed

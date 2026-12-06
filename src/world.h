@@ -96,7 +96,9 @@ extern int spawn_count;
  * "@TITLE TEST RANGE" or "@RULER 12 M". Empty strings are left out of the block. */
 typedef struct {
     char title[20], number[16], sheet[16], scale[16], rev[8], date[16];
-    int ruler;                      /* pixels in one unit of the scale bar; 0: no bar */
+    int ruler;                      /* pixels in one step of the scale bar; 0: no bar */
+    int ruler_units;                /* how many units a step is: "@RULER 12 5 CM" is 12 pixels
+                                     * to 5 cm (1 if it's left out, as in "12 M") */
     char unit[8];                   /* that unit, such as M */
     /* For the missions (mission.h): "@REACH x y THE ROOF" is a place to get to, "@ITEM x y
      * HARD DRIVE" a thing to fetch and bring back to the start, "@CLOCK 240" the seconds
@@ -136,6 +138,11 @@ typedef struct {
 #define MAX_LEVEL_NOTES 24
 extern LevelNote level_notes[MAX_LEVEL_NOTES];
 extern int level_note_count;
+
+/* A length of px pixels in the level's units, into buf: "4.0 M", or "120 MM" when the
+ * ruler counts in tens or more of them; with plus, signed ("+10.6 M"). Pixels, if the
+ * level has no ruler. 16 characters at most. */
+void world_length(char *buf, int px, int plus);
 
 int  world_load(const char *path);
 /* Just the title block of the level in path, for the level register. 0 if there's no file. */

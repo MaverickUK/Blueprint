@@ -19,6 +19,7 @@ Packs are listed by `@ORDER`, lowest first (a folder without a `SET.TXT` is list
 |---|---|---|
 | `TRAIN` | TRAINING | 1 the test range; 2 the optics lab (the laser); 3 the blasting range (TNT); 4 the waterworks; 5 the acid works; 6 the control room |
 | `PACK1` | MAP PACK 1 | 1 the office block; 2 the jumbo jet; 3 the yacht; 4 the oil rig; 5 the walker; 6 the factory; 7 the fortress |
+| `PACK2` | MAP PACK 2 | the levels at other scales, coming over from 0.21.0 one at a time, reworked: 1 inside the 486 (1:5) |
 
 ## The map
 
@@ -57,7 +58,7 @@ Lines starting `@` go above the map:
 | | |
 |---|---|
 | `@TITLE`, `@NUMBER`, `@SHEET`, `@SCALE`, `@REV`, `@DATE` | the title block shown as the level starts |
-| `@RULER 12 M` | the scale bar: pixels to one unit, then the unit (the player is 22 px, about 1.8 m) |
+| `@RULER 12 M` | the scale bar: pixels to one unit, then the unit (the player is 22 px, about 1.8 m); `@RULER 12 5 CM`, pixels to so many units |
 | `@LABEL x y TEXT` | a room's name, centred on tile (x, y) |
 | `@NOTE x y ax ay TEXT` | a note: its lines (`\|` between them) from the top left of tile (x, y), the first in white, and a leader to tile (ax, ay), or none if ax is 0. Keep them off the walls: tiles draw over them |
 | `@WEAPONS FIXED` | each weapon spot holds the weapon its digit names: 2 shotgun, 3 machine gun, 4 rockets, 5 flamer, 6 grenades |
@@ -77,4 +78,4 @@ After a line `@BACK` comes a second grid the same size. `:` is inside a building
 
 ## Checking a level
 
-`tools/check_levels.py levels/*/LEVEL*.TXT` finds spawns and furniture with nothing under them. `tools/levelgen/` has the scripts that made most of the levels (each says which file it writes). A tour (`tools/tours/PACK/LEVELn.TXT`, beside the level it plays, format in `src/tour.h`) plays a level from end to end; `BLUEPRT /LEVEL=LEVELS\TRAIN\LEVEL1.TXT /MISSION=3 /TOUR=...` plays it as a mission, which is how the first level is checked to be finishable on what it hands out.
+`BLUEPRT /LEVEL=LEVELS\PACK2\LEVEL1.TXT /MAP=M.BIN`, then `tools/dump2png.py M.BIN M.PNG`, draws a level whole. `tools/check_levels.py levels/*/LEVEL*.TXT` finds spawns and furniture with nothing under them. `tools/levelgen/` has the scripts that made most of the levels (each says which file it writes). A tour (`tools/tours/PACK/LEVELn.TXT`, beside the level it plays, format in `src/tour.h`) plays a level from end to end; `BLUEPRT /LEVEL=LEVELS\TRAIN\LEVEL1.TXT /MISSION=3 /TOUR=...` plays it as a mission, which is how the first level is checked to be finishable on what it hands out.

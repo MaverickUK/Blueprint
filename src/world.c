@@ -1140,9 +1140,15 @@ static void read_info(char *line, LevelInfo *li, int with_captions)
     } else if (strcmp(line, "CLOCK") == 0) {
         li->clock = atoi(value);
     } else if (strcmp(line, "RULER") == 0) {      /* "12 M": 12 pixels to a metre */
-        li->ruler = atoi(value);
+        li->ruler = atoi(value);                        /* "12 5 CM": 12 pixels to 5 cm */
         value += strspn(value, "0123456789");
         value += strspn(value, " \t");
+        li->ruler_units = 1;
+        if (*value >= '0' && *value <= '9') {
+            li->ruler_units = MAX(1, atoi(value));
+            value += strspn(value, "0123456789");
+            value += strspn(value, " \t");
+        }
         copy_field(li->unit, value, sizeof li->unit);
     }
 }
@@ -1185,6 +1191,22 @@ int world_peek(const char *path, LevelInfo *li)
     }
     fclose(f);
     return 1;
+}
+
+void world_length(char *buf, int px, int plus)
+{
+    int tenths, units = MAX(1, level_info.ruler_units);
+    const char *sign = plus ? "+" : "";
+
+    if (level_info.ruler <= 0) {
+        sprintf(buf, "%s%d", sign, px);
+        return;
+    }
+    tenths = px * units * 10 / level_info.ruler;
+    if (units >= 10)                                /* in tens: no tenths worth showing */
+        sprintf(buf, "%s%d %s", sign, (tenths + 5) / 10, level_info.unit);
+    else
+        sprintf(buf, "%s%d.%d %s", sign, tenths / 10, tenths % 10, level_info.unit);
 }
 
 int world_load(const char *path)

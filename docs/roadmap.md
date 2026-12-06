@@ -6,7 +6,7 @@
 
 Before that: 0.20.1 fixed the Sound Blaster under SBEMU and VSBHDA; 0.20.0 brought troopers, the fortress and the first tuning for a 386; 0.19.0 the shield held where you aim, and crawling and relocating pages; 0.18.0 hardware scrolling; 0.17.0 jetpack fuel; 0.16.0 the sheet, the settings and level 7, the factory; 0.15.0 ducking and choking gas; 0.14.0 sound effects; 0.13.0 local damage and frames; 0.12.0 missions, pickups and the walker. The changelog has the details.
 
-**On a branch, not merged: levels at other scales and a map of every level** (`feature/scales`, numbered 0.21.0 before 0.22 was released). Rebase it onto main and release it as 0.23.0.
+**Levels at other scales, coming over as map pack 2** (from `feature/scales`, 0.21.0): one level at a time, each reviewed and reworked with the newer mechanics (0.23.0-alpha.9: inside the 486). Still to come: the loft railway, the greenhouse, the coal mine (timber props), the space station (gravity and vacuum), the river bridge, the fireworks works (powder), the tower going up, the container port and the city (the Demolition mission).
 
 **Speed is done for now.** [2](#2-redrawing-only-what-changed) is finished, and the last round (0.22.4) measured no faster on the real 386, so further gains would need something new: fewer particles drawn in the busiest moments, or less drawn each frame (see "Still worth trying" below). Measure with `make bench`, `tools/profile.sh n`, and on the owner's 386; DOSBox-X counts instructions, and the 386 rewards less memory traffic instead.
 

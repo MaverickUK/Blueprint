@@ -21,7 +21,8 @@ names=(start shotgun rocket rocket-after flamer gas gas-fire door door-after roc
        tnt-throw tnt-wall tnt-chain tnt-chimney
        water-dive water-hut water-flush water-flush-after water-dam
        acid-wall acid-moat acid-deck acid-house
-       control-lever control-plate control-lift control-boiler control-vat)
+       control-lever control-plate control-lift control-boiler control-vat
+       pc-acid pc-power)
 scenes=${1:-$(seq 0 $((${#names[@]} - 1)))}
 
 if [ $dos = 0 ]; then
@@ -69,7 +70,7 @@ c:
 call SHOTS.BAT > LOG.TXT
 exit
 CONF
-dosbox_run "$work/shot.conf" 120
+dosbox_run "$work/shot.conf" 240
 for n in $scenes; do
     if [ ! -f "$work/D$n.BIN" ]; then
         echo "no dump for scene $n; see $work/LOG.TXT" >&2

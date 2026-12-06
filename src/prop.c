@@ -113,6 +113,61 @@ static const signed char hook[] = {          /* a chain hung from the roof, and 
     S_LINE, 0, 30, 0, 37,  S_LINE, 0, 37, 2, 39,  S_LINE, 2, 39, 5, 39,  S_LINE, 5, 39, 6, 37,
     S_LINE, 6, 37, 6, 35,  S_END
 };
+/* For the levels at other scales: inside a PC, a model railway, space. */
+static const signed char chip[] = {          /* a chip on a circuit board: its legs, a notch */
+    S_BOX, -12, -15, 24, 9,  S_ARC, -12, -10, 2, 0,
+    S_LINE, -9, -18, -9, -16,  S_LINE, -5, -18, -5, -16,  S_LINE, -1, -18, -1, -16,
+    S_LINE, 3, -18, 3, -16,  S_LINE, 7, -18, 7, -16,  S_LINE, -9, -5, -9, -3,
+    S_LINE, -5, -5, -5, -3,  S_LINE, -1, -5, -1, -3,  S_LINE, 3, -5, 3, -3,
+    S_LINE, 7, -5, 7, -3,  S_END
+};
+static const signed char traces[] = {        /* a circuit board's tracks, and their vias */
+    S_LINE, -28, -4, -8, -4,  S_LINE, -8, -4, -2, -10,  S_LINE, -2, -10, 24, -10,
+    S_CIRCLE, 26, -10, 2, 0,  S_LINE, -28, -14, -14, -14,  S_LINE, -14, -14, -8, -20,
+    S_LINE, -8, -20, 16, -20,  S_CIRCLE, 18, -20, 2, 0,  S_CIRCLE, -30, -14, 2, 0,
+    S_LINE, 4, -4, 28, -4,  S_CIRCLE, 2, -4, 2, 0,  S_END
+};
+static const signed char fan[] = {           /* a case fan, face on */
+    S_BOX, -12, -25, 24, 24,  S_CIRCLE, 0, -13, 10, 0,  S_LAMP, 0, -13, 2, 0,
+    S_LINE, 2, -15, 7, -20,  S_LINE, 2, -11, 8, -9,  S_LINE, -2, -11, -6, -5,
+    S_LINE, -2, -15, -8, -17,  S_END
+};
+static const signed char loco[] = {          /* a model locomotive on its rails */
+    S_BOX, -22, -15, 28, 10,  S_BOX, 6, -21, 12, 16,  S_BOX, -18, -22, 4, 7,
+    S_LINE, 8, -18, 16, -18,  S_CIRCLE, -15, -3, 3, 0,  S_CIRCLE, -5, -3, 3, 0,
+    S_CIRCLE, 12, -3, 3, 0,  S_LINE, -15, -3, 12, -3,  S_LINE, -26, -9, -22, -9,
+    S_END
+};
+static const signed char cat[] = {           /* a cat, asleep: it'll wake one day */
+    S_ARC, 0, 0, 10, 0,  S_LINE, -10, 0, 14, 0,  S_CIRCLE, 11, -5, 4, 0,
+    S_LINE, 8, -8, 9, -11,  S_LINE, 9, -11, 11, -9,  S_LINE, 12, -9, 14, -11,
+    S_LINE, 14, -11, 14, -8,  S_LINE, -10, 0, -16, -2,  S_LINE, -16, -2, -18, -6,  S_END
+};
+static const signed char stars[] = {         /* stars: points, and one that shines */
+    S_LINE, -30, -40, -30, -40,  S_LINE, -12, -22, -12, -22,  S_LINE, 6, -50, 6, -50,
+    S_LINE, 22, -14, 22, -14,  S_LINE, 34, -36, 34, -36,  S_LINE, -24, -8, -24, -8,
+    S_LINE, 0, -31, 0, -27,  S_LINE, -2, -29, 2, -29,  S_END
+};
+static const signed char earth[] = {         /* the earth far below: its curve, its air */
+    S_LINE, -120, 0, -90, -13,  S_LINE, -90, -13, -60, -21,  S_LINE, -60, -21, -30, -27,
+    S_LINE, -30, -27, 0, -28,  S_LINE, 0, -28, 30, -27,  S_LINE, 30, -27, 60, -21,
+    S_LINE, 60, -21, 90, -13,  S_LINE, 90, -13, 120, 0,  S_LINE, -90, -17, -60, -25,
+    S_LINE, -60, -25, -30, -31,  S_LINE, -30, -31, 0, -32,  S_LINE, 0, -32, 30, -31,
+    S_LINE, 30, -31, 60, -25,  S_LINE, 60, -25, 90, -17,  S_LINE, -50, -12, -30, -18,
+    S_LINE, -30, -18, -10, -14,  S_LINE, 20, -20, 46, -14,
+    S_END
+};
+static const signed char rocket[] = {        /* a firework rocket on its stick */
+    S_LINE, 0, 0, 0, -18,  S_BOX, -2, -28, 5, 10,  S_LINE, -2, -28, 0, -32,
+    S_LINE, 0, -32, 2, -28,  S_END
+};
+
+static const signed char cart[] = {          /* a mine cart: a tub on two wheels */
+    S_LINE, -10, -14, 10, -14,  S_LINE, -10, -14, -7, -5,  S_LINE, 10, -14, 7, -5,
+    S_LINE, -7, -5, 7, -5,  S_CIRCLE, -5, -3, 2, 0,  S_CIRCLE, 5, -3, 2, 0,
+    S_LINE, -9, -11, 9, -11,  S_END
+};
+
 static const signed char seat[] = {           /* an airliner's seat, facing right */
     S_LINE, -3, -6, 4, -6,  S_LINE, -3, -6, -5, -16,  S_LINE, -6, -17, -4, -17,
     S_LINE, 0, -6, 0, -1,  S_LINE, -3, 0, 3, 0,  S_LINE, 2, -9, 4, -9,  S_END
@@ -188,6 +243,15 @@ static const PropKind prop_kinds[] = {
     {"bracing",       'z', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  brace},
     {"cog",           'Q', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  cog},
     {"hook",          'Y', 0, 1,    0, 0, MOVE_NONE,   C_LBLUE,  hook},
+    {"chip",          'U', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  chip},
+    {"tracks",        'x', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  traces},
+    {"fan",           'F', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  fan},
+    {"locomotive",    'N', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  loco},
+    {"cat",           'Z', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  cat},
+    {"stars",         'y', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  stars},
+    {"earth",         'E', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  earth},
+    {"rocket",        'm', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  rocket},
+    {"mine cart",     'V', 0, 0,    0, 0, MOVE_NONE,   C_LBLUE,  cart},
     {"table",         't', 1, 0,   20, 1, MOVE_NONE,   C_WHITE,  table},
     {"chair",         'h', 1, 0,   10, 1, MOVE_NONE,   C_WHITE,  chair},
     {"desk",          'd', 1, 0,   30, 1, MOVE_NONE,   C_WHITE,  desk},
@@ -564,7 +628,8 @@ static char caption_text[MAX_CAPTIONS][40];
 
 static void make_captions(void)
 {
-    int i, base = -1, tenths;
+    int i, base = -1;
+    char len[16];
     const Caption *c;
 
     for (i = 0; i < caption_count; i++)
@@ -576,8 +641,8 @@ static void make_captions(void)
             strcpy(caption_text[i], c->text);
             continue;
         }
-        tenths = level_info.ruler > 0 ? (base - c->ty) * TILE * 10 / level_info.ruler : 0;
-        sprintf(caption_text[i], "%s +%d.%d %s", c->text, tenths / 10, tenths % 10, level_info.unit);
+        world_length(len, (base - c->ty) * TILE, 1);
+        sprintf(caption_text[i], "%s %s", c->text, len);
     }
 }
 

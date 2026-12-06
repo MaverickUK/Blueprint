@@ -8,6 +8,10 @@
  *   BLUEPRT /DEMO=n /DUMP=F.BIN   play scripted scene n, then write the screen to F.BIN
  *   BLUEPRT /LEVEL=F /TOUR=T.TXT /RECORD=R.BIN   play a scripted tour (tour.h) of level F,
  *                                 writing every other frame to R.BIN: 35 a second, for a video
+ *   BLUEPRT /LEVEL=F /MAP=M.BIN   the whole level as it starts, into M.BIN: "BPMP", its width
+ *                                 and height in pixels (16 bits each, low byte first), then
+ *                                 a byte a pixel (tools/dump2png.py makes it a PNG); with
+ *                                 /TOUR, the level as the tour leaves it
  *   BLUEPRT /BENCH                time the logic and the drawing on the busiest scenes
  *   BLUEPRT /BENCH /NOVSYNC       the same without waiting for the screen: the raw speed
  *   ... /PROFILE=F.BIN            sample where the time goes, into F.BIN (DOS: tools/profile.sh)
@@ -180,6 +184,39 @@ static int run_demo(int n, int ticks, const char *dump)
 
 /* A tour, with every other frame appended to record (320x200 bytes each, a colour a byte).
  * Once a second it prints where the player is and how many are left, to help write one. */
+/* The whole level, put together from frames drawn as they'd be at tick 0 (game_render_view),
+ * into path. Frames past the level's right or bottom edge are moved back onto it. */
+static int run_map(const char *path)
+{
+    int w = world_w * TILE, h = world_h * TILE, cx, cy, x, y, row;
+    unsigned char *map = (unsigned char *)malloc((size_t)w * h), head[8];
+    static unsigned char view[SCREEN_W * SCREEN_H];
+    FILE *f;
+
+    if (map == 0 || (f = fopen(path, "wb")) == 0) {
+        printf("Can't write the map %s\n", path);
+        free(map);
+        return 0;
+    }
+    for (y = 0; y < h; y += SCREEN_H)
+        for (x = 0; x < w; x += SCREEN_W) {
+            cx = MIN(x, w - SCREEN_W);
+            cy = MIN(y, h - SCREEN_H);
+            game_render_view(cx, cy);
+            gfx_unpack(gfx_frame, gfx_pan, view);
+            for (row = 0; row < SCREEN_H; row++)
+                memcpy(map + (size_t)(cy + row) * w + cx, view + row * SCREEN_W, SCREEN_W);
+        }
+    memcpy(head, "BPMP", 4);
+    head[4] = (unsigned char)(w & 255); head[5] = (unsigned char)(w >> 8);
+    head[6] = (unsigned char)(h & 255); head[7] = (unsigned char)(h >> 8);
+    fwrite(head, 1, 8, f);
+    fwrite(map, 1, (size_t)w * h, f);
+    fclose(f);
+    free(map);
+    return 1;
+}
+
 static int run_tour(const char *path, const char *record)
 {
     static unsigned char frame_bytes[SCREEN_W * SCREEN_H];
@@ -315,8 +352,8 @@ static void print_bench(const Bench *b)
 
 int main(int argc, char **argv)
 {
-    const char *level = 0, *dump = 0, *tour = 0, *record = 0, *profile = 0, *v;
-    int i, demo = -1, ticks = 0, bench = 0, ok = 1, menu = 0, chosen = 0;
+    const char *level = 0, *dump = 0, *tour = 0, *record = 0, *profile = 0, *map = 0, *v;
+    int i, demo = -1, ticks = 0, bench = 0, ok = 1, menu = 0, chosen = 0, mission = -1;
     unsigned long played = 0;
     Bench results[BENCH_SCENES];
     /* LEVELS/SCENES.TXT (the start, gas burning, the door), the office block, the jumbo, the
@@ -333,6 +370,8 @@ int main(int argc, char **argv)
             ticks = atoi(v);
         else if (arg_is(argv[i], "DUMP", &v))
             dump = v;
+        else if (arg_is(argv[i], "MAP", &v))
+            map = v;
         else if (arg_is(argv[i], "TOUR", &v))
             tour = v;
         else if (arg_is(argv[i], "RECORD", &v))
@@ -356,7 +395,7 @@ int main(int argc, char **argv)
         else if (arg_is(argv[i], "FULL", 0))
             plat_full = 1;                      /* the whole frame to the EGA, every frame */
         else if (arg_is(argv[i], "MISSION", &v))
-            mission_set(atoi(v));
+            mission = atoi(v);
         else if (arg_is(argv[i], "MENU", 0))
             menu = 1;
         else if (arg_is(argv[i], "MENU", &v))
@@ -392,7 +431,13 @@ int main(int argc, char **argv)
     }
     /* The scripted scenes and the timing start in LEVELS/SCENES.TXT (the first level as it was),
      * unless told otherwise; play starts at the register, unless given a level. */
-    if ((level != 0 || demo >= 0 || bench || tour != 0) && !game_init(level != 0 ? level : "LEVELS/SCENES.TXT"))
+    /* A map shows the level as a mission finds it, with its pickups: free play has none. */
+    if (mission < 0 && map != 0 && tour == 0)
+        mission = MISSION_CLEAR;
+    if (mission >= 0)
+        mission_set(mission);
+    if ((level != 0 || demo >= 0 || bench || tour != 0 || map != 0)
+            && !game_init(level != 0 ? level : "LEVELS/SCENES.TXT"))
         return 1;
     if (!plat_init())
         return 1;
@@ -403,9 +448,10 @@ int main(int argc, char **argv)
     sound_load("SOUNDS.DAT");
     /* Played, not scripted: the settings saved, or the machine's, unless the command line
      * gave some. */
-    if (demo < 0 && !bench && tour == 0 && !menu && !chosen && !settings_load(SETTINGS_FILE))
+    if (demo < 0 && !bench && tour == 0 && map == 0 && !menu && !chosen
+            && !settings_load(SETTINGS_FILE))
         settings_for_cpu(plat_cpu());
-    if (demo < 0 && !bench && (tour == 0 || record != 0)) {
+    if (demo < 0 && !bench && map == 0 && (tour == 0 || record != 0)) {
         if (settings.sound == SOUND_OFF || settings.sound == SOUND_SPEAKER
                 || (settings.sound == SOUND_BLASTER && plat_blaster()))
             sound_set_device(settings.sound);
@@ -420,8 +466,12 @@ int main(int argc, char **argv)
         plat_present(gfx_frame, gfx_pan);
         if (dump != 0 && !plat_dump(dump))
             ok = 0;
-    } else if (tour != 0)
+    } else if (tour != 0) {
         ok = run_tour(tour, record);
+        if (ok && map != 0)                     /* the level as the tour left it */
+            ok = run_map(map);
+    } else if (map != 0)
+        ok = run_map(map);
     else if (demo >= 0)
         ok = run_demo(demo, ticks, dump);
     else if (bench)

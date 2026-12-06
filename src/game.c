@@ -305,7 +305,7 @@ static void tb_ruler(int x, int y)
             gfx_rect(x + i * li->ruler, y, li->ruler + 1, 3, C_WHITE);
     }
     gfx_text(x - 1, y + 5, "0", C_LBLUE);
-    int_text(buf, n);
+    int_text(buf, n * MAX(1, li->ruler_units));
     gfx_text(x + n * li->ruler - 1, y + 5, buf, C_LBLUE);
     gfx_text(x + n * li->ruler + 4, y - 1, li->unit, C_LBLUE);
 }
@@ -492,6 +492,28 @@ static void draw_bands(void)
     gfx_text(4, bottom + 6, level_info.title, C_LBLUE);
     gfx_text(SCREEN_W - 4 - gfx_text_width(level_info.scale), bottom + 6, level_info.scale,
              C_LBLUE);
+}
+
+/* The drawing as a frame at (cx, cy) shows it, with nothing over it: no HUD, title block,
+ * notes, crosshair or annotations. For /MAP, which puts the whole level together from frames
+ * like this. */
+void game_render_view(int cx, int cy)
+{
+    gfx_camx = cx;
+    gfx_camy = cy;
+    gfx_pan = cx & 7;
+    gfx_view_top = 0;
+    gfx_view_bottom = SCREEN_H;
+    sheet_draw(cx, cy);
+    props_draw(cx, cy, PROPS_MOVING, 0);
+    world_draw_overlay(cx, cy, 0);
+    props_draw(cx, cy, PROPS_FRONT, 0);
+    boss_draw(cx, cy, 0);
+    machines_draw(cx, cy, 0);
+    controls_draw(cx, cy, 0);
+    gibs_draw(cx, cy, 0);
+    bodies_draw(cx, cy, 0);
+    pickups_draw(cx, cy, 0);
 }
 
 void game_render(void)

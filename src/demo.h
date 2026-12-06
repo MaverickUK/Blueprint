@@ -6,7 +6,7 @@
 
 #include "plat.h"
 
-#define DEMO_COUNT 64
+#define DEMO_COUNT 66
 
 const char *demo_name(int n);
 int  demo_start(int n);             /* sets the scene up; returns how many ticks it runs */
