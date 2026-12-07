@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/img/logo.svg" alt="Blueprint: a physics shooter for DOS" width="100%"></p>
 
-A side-scrolling platform shooter for DOS, about physics. Recoil throws you about, walls blast open, buildings collapse when you cut what holds them up, wood burns and gas explodes. It's all drawn as an annotated blueprint in the EGA's 16 colours.
+A side-scrolling platform shooter for DOS built around physics and particle effects. Recoil throws you about, walls blast open, buildings collapse when you cut what holds them up, wood burns and gas explodes. It's all drawn as an annotated blueprint in beautiful 16 colour EGA.
 
 <p align="center"><a href="https://www.youtube.com/watch?v=3McXPRz7_0E"><img src="https://img.youtube.com/vi/3McXPRz7_0E/hqdefault.jpg" alt="Watch Blueprint in action on YouTube" width="480"></a><br><a href="https://www.youtube.com/watch?v=3McXPRz7_0E">▶ Watch it in action on YouTube</a></p>
 
@@ -11,7 +11,12 @@ A side-scrolling platform shooter for DOS, about physics. Recoil throws you abou
 
 ## Play
 
-Download the latest [release](https://github.com/MaverickUK/Blueprint/releases), unzip it, and run `BLUEPRT` in [DOSBox-X](https://dosbox-x.com) or on a real PC with a 386 or better and an EGA with 256 KB of video memory, or any VGA. Choose a level and a mission, then: A and D to walk, W to jump (again in the air for the jetpack), S to duck and use the mouse to aim and fire ([Full controls](docs/playing.md))
+Download the latest [release](https://github.com/MaverickUK/Blueprint/releases), unzip it, and run `BLUEPRT` in [DOSBox-X](https://dosbox-x.com) or on a real vintage PC. Choose a level and a mission, then: A and D to walk, W to jump (again in the air for the jetpack), S to duck and use the mouse to aim and fire ([Full controls](docs/playing.md))
+
+### Minimum specs
+- 386 processor (486 recommended)
+- EGA graphics card with 256KB of video memory
+- PC Speaker sound (Sound Blaster also available)
 
 ## Build
 
