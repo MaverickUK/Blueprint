@@ -2,6 +2,21 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.23.0-alpha.11] - 2026-12-07
+
+### Added
+- **Map pack 2, level 3: the greenhouse** (1:25, `tools/levelgen/pack2_level3.py`), revision B. Revision A was one flat walk along the ground under an empty sky, with a water butt of solid steel and nothing to work; now the garden goes up, and works against its pests.
+  - A pond dug into the lawn, six tiles deep at this scale, the shield on its bottom.
+  - The greenhouse is climbed: pots to the staging, a tower of pots to a shelf hung under the roof, and through the vent, which the VENTS lever by the door opens (a hatch), onto the roof; snipers on the ridge, standing on glass. A paraffin heater at its far end is alight all the time (a furnace), its can beside it: shoot the can, and the gas finds the flame.
+  - The water butt is real water. Its BUTT TAP opens its side (a gate), and it floods the vegetable patch, sunk beside it, where grunts are dug in. Its lid, from the compost heap, is the step up to the shed's lean-to roof.
+  - The shed's weedkiller is acid, in a carboy of thick glass on a shelf over the workbench, where a brute and a trooper stand: shot, it shatters and pours on them, and eats the shelf and the bench. Paint and petrol are still gas.
+  - The barbecue under a gazebo at the end of the garden: its gas bottle leaks all the time, the gas gathering under the gazebo's roof among the troopers there, and the GRILL lever on the brick wall in front lights the grill (a furnace on a channel).
+  - The oak: a trunk of wood with branches from the shed roof up to the treehouse, snipers on them. Reach is the treehouse now, not the shed roof; Retrieve is still the seed packets; the clock 300 seconds, not 240.
+  - Scenes `gh-heater`, `gh-butt`, `gh-weedkiller` and `gh-grill`. Its tour is still to come.
+
+### Speed
+- At 386 speed in DOSBox-X: the heater going up (`gh-heater`) is 40.1 ms a frame (worst 76.9), the weedkiller (`gh-weedkiller`) 37.2 (worst 85.6), the grill (`gh-grill`) 30.6, the butt emptying (`gh-butt`) 28.5: within what the other levels cost (inside the 486's acid, 42.6).
+
 ## [0.23.0-alpha.10] - 2026-12-06
 
 ### Added

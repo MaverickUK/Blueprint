@@ -191,6 +191,18 @@ static const Demo demos[DEMO_COUNT] = {
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK2/LEVEL2.TXT"},
     {"loft-fire",    36, 29, W_PISTOL,    252, 236,   5,   6, 240,
                     W_FLAMER, 50, 90, 252, 230,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK2/LEVEL2.TXT"},
+    /* Map pack 2, level 3: the greenhouse. The paraffin can shot, its gas into the heater;
+     * the water butt's tap shot from its lid, the vegetable patch flooded; the weedkiller's
+     * carboy shot from the shed's floor, the acid on the bench (the busiest); the barbecue's
+     * GRILL thrown once its gas has spread. */
+    {"gh-heater",    86, 35, W_PISTOL,    756, 284,   5,   6, 120,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK2/LEVEL3.TXT"},
+    {"gh-butt",     111, 25, W_PISTOL,    916, 236,   5,   6, 200,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK2/LEVEL3.TXT"},
+    {"gh-weedkiller", 126, 35, W_MACHINEGUN, 1068, 196, 5, 90, 170,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK2/LEVEL3.TXT"},
+    {"gh-grill",    144, 35, W_PISTOL,   1172, 276, 200, 201, 290,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK2/LEVEL3.TXT"},
 };
 
 const char *demo_name(int n)
