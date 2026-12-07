@@ -17,6 +17,9 @@
  *   @PLATE  x y n A      a pressure plate on the floor tiles x to x+n-1 of row y
  *   @GATE   x y n A      a gate, tile (x, y) and n-1 below it: open while A is on
  *   @HATCH  x y n A      a hatch, tile (x, y) and n-1 to its right: open while A is on
+ *   @BELT   x y n A B    belt tiles (x, y) to x+n-1 (the map's < or >): running while A is
+ *                        on, still while it's off; and, if B is given, the other way round
+ *                        while B is on (a model railway's trains, worked from the signal box)
  * Any may end with a word or two after its channel, "@LEVER 72 31 F GAS": written under it
  * on the drawing, to say what each of several controls side by side is for.
  *
@@ -36,6 +39,7 @@
 void controls_forget(void);         /* a new level: no controls yet */
 /* From world.c: a control or device, and the label written under it, if any ("GAS"). */
 void control_add(int kind, int tx, int ty, int n, int channel, int invert, const char *label);
+void control_reverse(int channel, int invert);  /* the belt just added: reversed by channel */
 void controls_reset(void);          /* the level starting: levers off, gates where they belong */
 void controls_update(void);         /* once a tick */
 void control_hit(int tx, int ty);   /* a shot, a blast or a beam on a lever or a button */

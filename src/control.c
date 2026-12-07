@@ -10,10 +10,13 @@
 #include "control.h"
 
 typedef struct {
-    char kind;              /* 'L' lever, 'B' button, 'P' plate, 'G' gate, 'H' hatch */
-    int tx, ty, n;          /* where; n: a button's seconds, a plate's, gate's or hatch's tiles */
+    char kind;              /* 'L' lever, 'B' button, 'P' plate, 'G' gate, 'H' hatch, 'T' belt */
+    int tx, ty, n;          /* where; n: a button's seconds, a plate's, gate's, hatch's or
+                             * belt's tiles */
     int channel, invert;    /* 1 to 26, A to Z (0: none); a device the other way round */
-    int on;                 /* a lever: thrown; a plate: pressed */
+    int rev, rev_invert;    /* a belt: the channel that reverses it (0: none) */
+    int dir;                /* a belt: its way in the map, -1 left or 1 right */
+    int on;                 /* a lever: thrown; a plate: pressed; a belt: its way now (0 still) */
     int timer;              /* a lever: ticks till it can flip again; a button: ticks still on */
     int open;               /* a gate or hatch: how many of its tiles are open */
     char label[12];         /* written under it on the drawing; empty: none */
@@ -46,6 +49,38 @@ void control_add(int kind, int tx, int ty, int n, int channel, int invert, const
     for (k = 0; k < (int)sizeof c->label - 1 && label[k] >= ' '; k++)
         c->label[k] = label[k];
     c->label[k] = 0;
+}
+
+void control_reverse(int channel, int invert)
+{
+    if (count > 0) {
+        controls[count - 1].rev = channel;
+        controls[count - 1].rev_invert = invert;
+    }
+}
+
+/* Is a device a gate, a hatch or a belt: worked by a channel, rather than working one? */
+static int is_device(int kind)
+{
+    return kind == 'G' || kind == 'H' || kind == 'T';
+}
+
+/* A belt's way, as its channels have it: -1 or 1, or 0 stopped. */
+static int belt_way(const Control *c)
+{
+    if (!control_on(c->channel, c->invert))
+        return 0;
+    return c->rev != 0 && control_on(c->rev, c->rev_invert) ? -c->dir : c->dir;
+}
+
+/* A belt, all its tiles, going way. */
+static void set_belt(Control *c, int way)
+{
+    int k;
+
+    c->on = way;
+    for (k = 0; k < c->n; k++)
+        world_set_belt(c->tx + k, c->ty, way);
 }
 
 int control_on(int channel, int invert)
@@ -130,8 +165,13 @@ void controls_reset(void)
             world_set_tile(c->tx, c->ty, M_LEVER);
         else if (c->kind == 'B')
             world_set_tile(c->tx, c->ty, M_BUTTON);
+        else if (c->kind == 'T')                /* its way as the map has it */
+            c->dir = world[c->ty][c->tx].mat == M_BELT_LEFT ? -1 : 1;
     }
     work_out_channels();
+    for (i = 0; i < count; i++)
+        if (controls[i].kind == 'T')
+            set_belt(&controls[i], belt_way(&controls[i]));
     for (i = 0; i < count; i++) {               /* gates as their channels have them */
         c = &controls[i];
         if (c->kind != 'G' && c->kind != 'H')
@@ -218,9 +258,13 @@ void controls_update(void)
         }
     }
     work_out_channels();
-    for (i = 0; i < count; i++)
-        if (controls[i].kind == 'G' || controls[i].kind == 'H')
-            move_gate(&controls[i]);
+    for (i = 0; i < count; i++) {
+        c = &controls[i];
+        if (c->kind == 'G' || c->kind == 'H')
+            move_gate(c);
+        else if (c->kind == 'T' && belt_way(c) != c->on)
+            set_belt(c, belt_way(c));           /* only when it changes */
+    }
 }
 
 /* ---- Drawing ---- */
@@ -229,8 +273,38 @@ void controls_update(void)
  * a gate's top, a hatch's left end), world pixels. */
 static void terminal(int kind, int tx, int ty, int n, int *x, int *y)
 {
-    *x = tx * TILE + TILE / 2 + (kind == 'P' || kind == 'H' ? (n / 2) * TILE : 0);
+    *x = tx * TILE + TILE / 2 + (kind == 'P' || kind == 'H' || kind == 'T' ? (n / 2) * TILE : 0);
     *y = ty * TILE + (kind == 'P' ? 0 : TILE / 2);
+}
+
+/* One straight run of a wire, (x0, y0) to (x1, y1), screen pixels, across or down: only
+ * the part of it the drawing needs (gfx.h), its dashes where the whole run would have them.
+ * The sheet is drawn again a few lines at a time as water moves (sheet.h), and a wire can
+ * run the width of a level: drawn whole, pixel by pixel off the screen, it was a fifth of a
+ * frame. */
+static void run(int x0, int y0, int x1, int y1)
+{
+    int a0, a1, lo, hi, step, from, to, phase;
+
+    if (y0 == y1) {                             /* across */
+        if (y0 < gfx_need_y0 || y0 >= gfx_need_y1)
+            return;
+        a0 = x0; a1 = x1; lo = gfx_need_x0; hi = gfx_need_x1 - 1;
+    } else {                                    /* down or up */
+        if (x0 < gfx_need_x0 || x0 >= gfx_need_x1)
+            return;
+        a0 = y0; a1 = y1; lo = gfx_need_y0; hi = gfx_need_y1 - 1;
+    }
+    step = a1 >= a0 ? 1 : -1;
+    from = step > 0 ? MAX(a0, lo) : MIN(a0, hi);
+    to = step > 0 ? MIN(a1, hi) : MAX(a1, lo);
+    if ((to - from) * step < 0)
+        return;                                 /* none of it is needed */
+    phase = ((from - a0) * step) % 4;           /* dashes of 2, gaps of 2 */
+    if (y0 == y1)
+        gfx_dashed_line_from(from, y0, to, y0, C_LBLUE, 2, 2, phase);
+    else
+        gfx_dashed_line_from(x0, from, x0, to, C_LBLUE, 2, 2, phase);
 }
 
 /* A wire from a control at (x0, y0) to a device at (x1, y1), world pixels, dashed, as
@@ -245,9 +319,9 @@ static void wire(int x0, int y0, int x1, int y1, int channel, int camx, int camy
     x0 -= camx; y0 -= camy; x1 -= camx; y1 -= camy; bus -= camy;
     if (!GFX_NEEDED(MIN(x0, x1) - 8, MIN(MIN(y0, y1), bus) - 8, MAX(x0, x1) + 8, MAX(MAX(y0, y1), bus) + 8))
         return;
-    gfx_dashed_line(x0, y0, x0, bus, C_LBLUE, 2, 2);
-    gfx_dashed_line(x0, bus, x1, bus, C_LBLUE, 2, 2);
-    gfx_dashed_line(x1, bus, x1, y1, C_LBLUE, 2, 2);
+    run(x0, y0, x0, bus);
+    run(x0, bus, x1, bus);
+    run(x1, bus, x1, y1);
     tag[0] = (char)('A' + channel - 1);
     tag[1] = 0;
     gfx_text(x0 + 2, bus - 6, tag, C_LBLUE);
@@ -274,12 +348,12 @@ void controls_draw_static(int camx, int camy)
             gfx_text(x0 - w / 2 - camx, (c->kind == 'P' ? c->ty * TILE - 30 : c->ty * TILE + TILE + 2) - camy,
                      c->label, C_LCYAN);
         }
-        if (c->channel == 0 || (c->kind != 'L' && c->kind != 'B' && c->kind != 'P'))
+        if (c->channel == 0 || is_device(c->kind))
             continue;
         wire_start(c, &x0, &y0);
-        for (j = 0; j < count; j++) {           /* to each gate and hatch on its channel */
+        for (j = 0; j < count; j++) {           /* to each device on its channel */
             d = &controls[j];
-            if ((d->kind != 'G' && d->kind != 'H') || d->channel != c->channel)
+            if (!is_device(d->kind) || (d->channel != c->channel && d->rev != c->channel))
                 continue;
             terminal(d->kind, d->tx, d->ty, d->n, &x1, &y1);
             wire(x0, y0, x1, y1, c->channel, camx, camy);

@@ -81,6 +81,9 @@ const Material materials[M_COUNT] = {
         {0x7E, 0x42, 0x42, 0x42, 0x5A, 0x7E, 0x42, 0x7E}},
     {"gate",     '\5', C_LBLUE,  C_WHITE,    0,  0,  0, 0, 0, MF_SOLID | MF_GATE,
         {0xFF, 0x81, 0x81, 0xFF, 0x81, 0x81, 0xFF, 0x81}},
+    /* A belt stopped by its control: a conveyor in every way, but still (no chevrons). */
+    {"conveyor", '\6', C_LBLUE,   C_WHITE,   30,  8, 12, 70, 280, MF_SOLID,
+        {0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF}},
 };
 
 /* Cracks over a damaged tile: past a third gone, then past two thirds. */
@@ -989,6 +992,16 @@ void world_set_tile(int tx, int ty, int m)
     world_version++;
 }
 
+void world_set_belt(int tx, int ty, int dir)
+{
+    Cell *c = &world[ty][tx];
+
+    if (c->mat != M_BELT_LEFT && c->mat != M_BELT_RIGHT && c->mat != M_BELT_STOP)
+        return;
+    c->mat = (unsigned char)(dir < 0 ? M_BELT_LEFT : dir > 0 ? M_BELT_RIGHT : M_BELT_STOP);
+    world_version++;                    /* the same look, load and outline: only its chevrons */
+}
+
 void world_shatter(int x, int y, int m, int vx)
 {
     int q, tx = UNFIX(x) >> 3, ty = UNFIX(y) >> 3;
@@ -1126,8 +1139,8 @@ static void read_info(char *line, LevelInfo *li, int with_captions)
         m->channel = read_channel(value, &m->invert);
     } else if ((strcmp(line, "LEVER") == 0 || strcmp(line, "BUTTON") == 0
                 || strcmp(line, "PLATE") == 0 || strcmp(line, "GATE") == 0
-                || strcmp(line, "HATCH") == 0) && with_captions) {
-        int x, y, n, channel, invert;                           /* "30 20 4 A": x, y, n, channel */
+                || strcmp(line, "HATCH") == 0 || strcmp(line, "BELT") == 0) && with_captions) {
+        int x, y, n, channel, invert, rev = 0, rev_invert = 0;  /* "30 20 4 A": x, y, n, channel */
         x = (int)strtol(value, &value, 10);
         y = (int)strtol(value, &value, 10);
         n = (int)strtol(value, &value, 10);
@@ -1136,7 +1149,17 @@ static void read_info(char *line, LevelInfo *li, int with_captions)
         if (*value >= 'A' && *value <= 'Z')
             value++;
         value += strspn(value, " \t");
-        control_add(line[0], x, y, n, channel, invert, value);
+        if (strcmp(line, "BELT") == 0) {            /* a belt: a second channel reverses it */
+            char *v = value + (*value == '!');
+            if (*v >= 'A' && *v <= 'Z' && (v[1] == 0 || v[1] == ' ' || v[1] == '\t')) {
+                rev = read_channel(value, &rev_invert);
+                value = v + 1;
+                value += strspn(value, " \t");
+            }
+        }
+        control_add(strcmp(line, "BELT") == 0 ? 'T' : line[0], x, y, n, channel, invert, value);
+        if (rev)
+            control_reverse(rev, rev_invert);
     } else if (strcmp(line, "CLOCK") == 0) {
         li->clock = atoi(value);
     } else if (strcmp(line, "RULER") == 0) {      /* "12 M": 12 pixels to a metre */
@@ -1334,7 +1357,8 @@ void world_reset(void)
             set_edges(x, y);
             if (BEARS(world[y][x].mat))
                 bearing_count++;
-            if (world[y][x].mat == M_BELT_LEFT || world[y][x].mat == M_BELT_RIGHT) {
+            if (world[y][x].mat == M_BELT_LEFT || world[y][x].mat == M_BELT_RIGHT
+                    || world[y][x].mat == M_BELT_STOP) {
                 if (belt_x1 < belt_x0) {
                     belt_x0 = belt_x1 = x;
                     belt_y0 = belt_y1 = y;

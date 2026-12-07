@@ -1,0 +1,65 @@
+; Map pack 2, level 2, the loft railway: ticks keys aim-x aim-y (see src/tour.h).
+; Up the boxes, and ducking, down under the baseboard
+30 - 80 0
+20 R 80 0
+20 RJ 80 0
+20 R 80 0
+20 RJ 80 0
+10 - 80 0
+60 RD 80 0
+; along the floor under the board: the grunt, then the brute past the paint tins
+10 R 80 0
+20 RJ 80 0
+15 R 80 0
+90 AF 80 0
+60 R 80 0
+40 R 80 0
+5 3 80 0
+120 AF 80 0
+30 R 80 0
+20 RJ 80 0
+30 R 80 0
+120 AF 80 0
+80 R 80 0
+40 R 80 0
+90 AF 80 0
+40 AF -80 0
+100 R 80 0
+40 R 80 0
+60 AF 80 0
+30 R 80 0
+20 RJ 80 0
+20 R 80 0
+20 RJ 80 0
+30 R 80 0
+80 AF 80 0
+60 R 80 0
+10 - 80 0
+; up at the board's end with the jetpack, and onto it
+8 J 0 -80
+60 J 0 -80
+15 LJ 0 -80
+; to the signal box: its grunt, and up its steps into it
+10 - -80 0
+60 AF -80 -10
+5 1 -80 0
+12 LJ -80 0
+8 L -80 0
+12 LJ -80 0
+8 L -80 0
+12 LJ -80 0
+8 L -80 0
+12 LJ -80 0
+10 L -80 0
+60 AF -80 0
+12 LJ -80 0
+8 L -80 0
+12 LJ -80 0
+40 L -80 0
+; TUNNEL, then REVERSE: the tunnel's gates open, the trains turn round
+30 - 56 -12
+6 F 56 -12
+30 - 56 -12
+10 - 40 -14
+6 F 40 -14
+40 - 40 -14

@@ -77,6 +77,9 @@ void gfx_rect(int x, int y, int w, int h, int c);
 void gfx_dither_rect(int x, int y, int w, int h, int c, int phase);  /* every other pixel */
 void gfx_line(int x0, int y0, int x1, int y1, int c);
 void gfx_dashed_line(int x0, int y0, int x1, int y1, int c, int on, int off);
+/* The same, its pattern begun phase pixels in (0 to on + off - 1): to draw part of a
+ * dashed line exactly as the whole would have it. */
+void gfx_dashed_line_from(int x0, int y0, int x1, int y1, int c, int on, int off, int phase);
 void gfx_box(int x, int y, int w, int h, int c);                     /* an outline */
 void gfx_circle(int cx, int cy, int r, int c);                       /* an outline */
 void gfx_dotted_circle(int cx, int cy, int r, int c);  /* one point in three */

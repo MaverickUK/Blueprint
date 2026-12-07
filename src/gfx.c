@@ -271,9 +271,14 @@ void gfx_thick_line(int x0, int y0, int x1, int y1, int thick, int c)
 /* A line drawn on pixels, off pixels, on ... (a dimension line, an aim line). */
 void gfx_dashed_line(int x0, int y0, int x1, int y1, int c, int on, int off)
 {
+    gfx_dashed_line_from(x0, y0, x1, y1, c, on, off, 0);
+}
+
+void gfx_dashed_line_from(int x0, int y0, int x1, int y1, int c, int on, int off, int phase)
+{
     int dx = ABS(x1 - x0), dy = -ABS(y1 - y0);
     int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
-    int err = dx + dy, e2, phase = 0;
+    int err = dx + dy, e2;
     Planes *p, m, ink;
 
     if ((unsigned)x0 < SCREEN_W && (unsigned)x1 < SCREEN_W

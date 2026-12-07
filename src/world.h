@@ -17,6 +17,7 @@ enum {
     M_PANE, M_THICK_GLASS, M_ALUMINIUM, M_FRAME, M_BELT_LEFT, M_BELT_RIGHT, M_CONCRETE,
     M_MIRROR_UP, M_MIRROR_DOWN, M_MIRROR,
     M_LEVER, M_LEVER_ON, M_BUTTON, M_BUTTON_ON, M_GATE,    /* control.h: placed by @ lines */
+    M_BELT_STOP,                    /* a belt a control has stopped (control.h) */
     M_COUNT
 };
 
@@ -277,6 +278,9 @@ void world_stand(int px, int py);
  * (only for materials that bear no load: gates, and controls changing their look). Its
  * outline, the sheet and any water there are kept in step. */
 void world_set_tile(int tx, int ty, int m);
+/* Belt tile (tx, ty) running left (-1), right (1), or stopped (0), its damage kept: for
+ * a control (control.h). Nothing, if it isn't a belt any more (it's been broken). */
+void world_set_belt(int tx, int ty, int dir);
 
 /* A falling block of material m landing at (x, y), fixed point: it shatters. */
 void world_shatter(int x, int y, int m, int vx);

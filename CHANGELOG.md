@@ -2,6 +2,24 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.23.0-alpha.10] - 2026-12-06
+
+### Added
+- **Belts on channels** (`@BELT x y n A B`, control.h): a stretch of belt runs while channel A is on and stands still while it's off, and runs the other way while B is on. A still belt is a conveyor without its chevrons; one shot away stays gone. Wires are drawn to belts as to gates.
+- **Map pack 2, level 2: the loft railway** (1:10, `tools/levelgen/pack2_level2.py`), revision B.
+  - The signal box works the railway: POWER stops and starts both lines, REVERSE turns them round, TUNNEL opens the gates at the tunnel's mouths, with soldiers dug in between. Steps up to its doorway, as signal boxes have.
+  - A level crossing at the end of the up line shuts behind anyone on the track circuit (a pressure plate) just past it, the station's brute ahead.
+  - The header tank on the collar beam is real water; its STOPCOCK opens its side onto the hill and the tunnel's mouths.
+  - Fire in pieces: the roof is slate, the floor the ceiling's plaster, the hill a skin of wood over rock; paint tins beside the soldiers in the cottages.
+  - The roof used: snipers on the collar beam, and on a shelf of boxes hung from the rafters. The baseboard on legs every 16 tiles, not 32, so a stray shot at its end doesn't bring a stretch down.
+  - A tour (`tools/tours/PACK2/LEVEL2.TXT`): under the board, up at its end, into the signal box, TUNNEL and REVERSE. Scenes `loft-signal`, `loft-tank` and `loft-fire`.
+
+### Changed
+- **The wiring is drawn a run at a time, only where the sheet needs it** (`gfx_dashed_line_from`): the same pixels, without drawing a whole wire off the screen each time water redraws a strip it crosses. The control room's vat 20.6 ms a frame to 19.7; the loft's tank 43.1 to 37.1.
+
+### Speed
+- At 386 speed in DOSBox-X the ten benchmark scenes cost what they did. The loft's tank emptying (`loft-tank`) is 37.1 ms a frame (worst 89.4), its cottage fire (`loft-fire`) 35.6, the signal box (`loft-signal`) 20.1.
+
 ## [0.23.0-alpha.9] - 2026-12-06
 
 ### Added

@@ -181,6 +181,16 @@ static const Demo demos[DEMO_COUNT] = {
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK2/LEVEL1.TXT"},
     {"pc-power",     35, 29, W_LASER,     284,  44,   5,  15,  16,
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK2/LEVEL1.TXT"},
+    /* Map pack 2, level 2: the loft railway. In the signal box, TUNNEL thrown, then REVERSE:
+     * the tunnel's gates open, the trains turn round; the header tank's STOPCOCK shot from
+     * the collar beam, its water on the hill; the paint tin in the first cottage shot, and
+     * the flamer into its gas (the busiest: fire in balsa). */
+    {"loft-signal", 122, 25, W_PISTOL,   1028, 180,   5,   6,  60,
+                    W_PISTOL, 30, 33, 1012, 172,  0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK2/LEVEL2.TXT"},
+    {"loft-tank",    74, 12, W_PISTOL,    668,  84,   5,   6, 140,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK2/LEVEL2.TXT"},
+    {"loft-fire",    36, 29, W_PISTOL,    252, 236,   5,   6, 240,
+                    W_FLAMER, 50, 90, 252, 230,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK2/LEVEL2.TXT"},
 };
 
 const char *demo_name(int n)

@@ -19,7 +19,7 @@ Packs are listed by `@ORDER`, lowest first (a folder without a `SET.TXT` is list
 |---|---|---|
 | `TRAIN` | TRAINING | 1 the test range; 2 the optics lab (the laser); 3 the blasting range (TNT); 4 the waterworks; 5 the acid works; 6 the control room |
 | `PACK1` | MAP PACK 1 | 1 the office block; 2 the jumbo jet; 3 the yacht; 4 the oil rig; 5 the walker; 6 the factory; 7 the fortress |
-| `PACK2` | MAP PACK 2 | the levels at other scales, coming over from 0.21.0 one at a time, reworked: 1 inside the 486 (1:5) |
+| `PACK2` | MAP PACK 2 | the levels at other scales, coming over from 0.21.0 one at a time, reworked: 1 inside the 486 (1:5); 2 the loft railway (1:10) |
 
 ## The map
 
