@@ -1,0 +1,99 @@
+; Map pack 2, level 5, the space station: ticks keys aim-x aim-y (see src/tour.h).
+; In the docking module, at a quarter of the gravity: its grunt, with rockets
+30  -    80    0
+5   4    80    0
+70  AF   80    0
+; east, up into the tube to the habitat: a short hop does it here
+90  R    80    0
+8   RJ   80    0
+100 R    80    0
+; into the habitat: a grunt and the brute on its lower deck. Rockets on sight
+5   4    80    0
+70  R    80    0
+100 AF   80    0
+; over a block, east under the gap in the upper deck, past the health, and a jump up the gap
+; at its grunt and trooper
+8   RJ   80    0
+120 R    80    0
+40  RJ   80    0
+100 AF  -80    0
+; the trooper is left: onto the upper deck, a short hop and west, and a rocket
+10  J    80    0
+40  L   -80    0
+40  -   -80    0
+100 AF  -80    0
+; the window, with a rocket: the habitat empties into space and takes the player with it,
+; across the truss to the porch outside the lab
+20  F    80  -10
+120 -    80    0
+; on the porch: a jump, and the shotgun at the grunt on the lab's roof, whose shots at you
+; work AIRLOCK too. Its pellets throw AIRLOCK on the way, and the outer door opens
+5   2    80  -20
+10  J    80  -20
+60  AF   80  -20
+60  -    80    0
+; and a rocket at the inner door: the lab empties into space through the airlock
+5   4    80    0
+20  F    80    0
+; its grunt and trooper are blown out onto the porch: a hop over their fire, and the shotgun
+5   2    80    0
+8   J    80    0
+60  AF   80   30
+; into the lab, shooting the grunt below the door on the way; the shotgun's recoil carries
+; the player over the lab and down through the gap in its floor
+200 RAF  80    0
+80  R    80    0
+; west to the gap in the lower floor, and down the shaft to the reactor's gallery
+30  L   -80    0
+30  R    80    0
+60  -    80    0
+; PURGE, with the pistol: the hatch under the core opens, and the reactor empties through it
+5   1    40  -30
+30  F    40  -30
+120 -    80   40
+; the trooper went with the air; the grunt and the brute are left, below: the shotgun
+5   2    80   40
+15  R    80   40
+100 AF   80   40
+15  R    80   40
+100 AF   80   40
+20  L   -80    0
+30  -    80    0
+; the shotgun's recoil has put the player on the core's top: west to its end, and a rocket
+; along the reactor at its door, out onto space. From this far off the air going out doesn't
+; take the player too
+5   4    80    3
+20  F    80    3
+230 -    80    0
+; east along the core's top, a hop over the open hatch onto the fuel, and on to the health
+; by the door
+20  R    80    0
+15  RJ   80    0
+110 R    80    0
+; and up, out of the door, onto the step outside it
+25  RJ   80    0
+6   L    80    0
+30  -    80    0
+; east off the step, and up with the jetpack, to below the command module's windows
+10  RJ   80    0
+7   LJ   80    0
+53  J   -12  -44
+; a rocket through the windows, from below their line, out of the outrush
+20  F   -12  -44
+40  L   -80    0
+30  L   -80    0
+; and back down onto the step: the windows have taken the whole crew, lost in orbit
+60  -   -80    0
+; up again, braking short of the edge, and in through the window frame
+14  RJ   80    0
+9   LJ   80    0
+70  J   -80    0
+110 L   -80    0
+30  -   -80    0
+; in too low, down the gap by the window to the lower deck: west along it, up through the
+; gap at its far end, and east along the upper deck to the bridge
+160 L   -80    0
+25  J    80    0
+10  -    80    0
+110 R    80    0
+60  -    80    0

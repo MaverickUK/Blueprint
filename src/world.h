@@ -104,7 +104,7 @@ typedef struct {
     char unit[8];                   /* that unit, such as M */
     /* For the missions (mission.h): "@REACH x y THE ROOF" is a place to get to, "@ITEM x y
      * HARD DRIVE" a thing to fetch and bring back to the start, "@CLOCK 240" the seconds
-     * allowed against the clock. x 0 means there's none (the edges are always bedrock). */
+     * allowed against the clock. x 0 means there's none (no level's reach is on its edge). */
     int reach_x, reach_y, item_x, item_y, clock;
     char reach[16], item[16];
     /* "@WEAPONS FIXED": each weapon spot holds the weapon its digit names (2 the shotgun ...
@@ -113,8 +113,26 @@ typedef struct {
     /* "@WEAPONS ONLY TNT": that weapon, by name, and no other, not even the pistol, and it
      * never runs out: for a level that teaches it. The weapon + 1; 0 if there's none. */
     int sole_weapon;
+    /* "@GRAVITY 25": gravity at 25 percent of what it is everywhere else (100 if there's
+     * none): in orbit, recoil is how you get about. */
+    int gravity;
+    /* "@VACUUM": outside the back walls (':') there's no air. Break a hole from inside to
+     * out, or open a gate there, and the air rushes through it for a few seconds, pulling
+     * everything loose with it: a breach (world_suction). */
+    int vacuum;
+    /* "@EDGES OPEN": the map's edges aren't bedrock but open space, and what goes off them
+     * (within EDGE_LOST of the edge) is lost: a body dies, a piece or a shot is gone. For
+     * the space station, where you can fall off into orbit. */
+    int open_edges;
 } LevelInfo;
 extern LevelInfo level_info;
+
+/* On a level with open edges, is world pixel (px, py) off the sheet: within EDGE_LOST of
+ * its edge, where it's lost? Beyond the map counts as solid (world_solid), so what's lost
+ * is taken out before it can stand on that. A level without them asks nothing. */
+#define EDGE_LOST (2 * TILE)
+int world_off_edge(int px, int py);
+#define WORLD_OFF_EDGE(px, py) (level_info.open_edges && world_off_edge(px, py))
 
 /* Words drawn on the level, as on a drawing: "@LABEL x y TEXT" names a room, centred on
  * tile (x, y); "@DATUM x y NAME" is a level marker on the top of floor tile row y, from
@@ -148,6 +166,18 @@ void world_length(char *buf, int px, int plus);
 
 int  world_load(const char *path);
 /* Just the title block of the level in path, for the level register. 0 if there's no file. */
+/* Gravity, out of 256: from @GRAVITY. GRAV(g) is the pull g (fixed px/tick/tick) on this
+ * level: everything that falls uses it, so a grenade's arc is still worked out right. */
+extern int world_gravity;
+#define GRAV(g) (((g) * world_gravity) >> 8)
+
+/* Breaches (@VACUUM levels): the pull on something at pixel (px, py) towards a breach near
+ * it (or, through the hole, on outwards), added to (*vx, *vy) (fixed point); how hard it
+ * pulled, 0 if not at all. world_breaches is how many are open, so it costs nothing to ask
+ * when there are none. */
+extern int world_breaches;
+int  world_suction(int px, int py, int *vx, int *vy);
+
 int  world_peek(const char *path, LevelInfo *li);  /* 0 if it can't; keeps a copy for world_reset */
 void world_reset(void);             /* back to the level as loaded */
 void world_as_built(void);          /* then, the controls placed: the structure as built */

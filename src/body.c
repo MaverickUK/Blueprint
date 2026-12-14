@@ -39,6 +39,7 @@ static int next_serial;         /* every body spawned gets its own number */
  * by the water's drag, walks at half speed, and swims up while jump is held; with its head
  * out, jump takes it out as from the ground. What flows past it pushes it along. */
 #define SWIM_SINK    (GRAVITY / 4)
+#define BREACH_SWEEP 48         /* a breach's pull that takes a body off its feet (world.h) */
 #define SWIM_DRAG    232        /* of its speed, out of 256, kept each tick */
 #define SWIM_UP      40         /* fixed px/tick/tick, jump held */
 #define SWIM_RISE    FIX(2)     /* the fastest it swims up */
@@ -316,6 +317,18 @@ static void kill(Body *b, int ivx, int ivy, int violent)
     annotate_death(b->serial, b == player ? "you" : k->name);
 }
 
+/* Off the sheet (@EDGES OPEN): lost in space, whole. No burst and no exploded view,
+ * as there's nothing left here to draw them from. */
+static void lose(Body *b)
+{
+    b->active = 0;
+    b->hp = 0;
+    if (b->team != TEAM_PLAYER)
+        stats.kills++;
+    else
+        sound_play(SND_DEATH, -1, -1);
+}
+
 void body_hit(Body *b, int dmg, int hx, int hy, int ivx, int ivy, int kind)
 {
     int ly, part = 0, chance, can_lose;
@@ -444,11 +457,11 @@ static int throw_grenade(Body *b, int tx, int ty, int damage)
     t = CLAMP(ABS(tx - sx) / 3, 30, 70);
     for (try_ = 0; try_ < 2; try_++, t = t * 2 / 3) {
         vx = CLAMP(FIX(tx - sx) / t, -FIX(5), FIX(5));
-        vy = MAX((FIX(ty - sy) - GRENADE_GRAVITY * t * t / 2) / t, -FIX(6));
+        vy = MAX((FIX(ty - sy) - GRAV(GRENADE_GRAVITY) * t * t / 2) / t, -FIX(6));
         x = FIX(sx);
         y = FIX(sy);
         for (gvy = vy, i = 0; i < t + 10; i++) {
-            gvy = MIN(gvy + GRENADE_GRAVITY, FIX(6));
+            gvy = MIN(gvy + GRAV(GRENADE_GRAVITY), FIX(6));
             if (world_solid_px(UNFIX(x + vx), UNFIX(y + gvy)))
                 break;
             x += vx;
@@ -655,6 +668,13 @@ static void move(Body *b)
     if (b->crouch)
         max = MIN(max, k->crouch);
 
+    /* A breach: the air going out pulls it along, and if it pulls hard, off its feet: no
+     * grip on the floor, so it can't walk against it, and it's carried. */
+    if (world_breaches > 0
+            && world_suction(UNFIX(b->x), UNFIX(b->y), &b->vx, &b->vy) >= BREACH_SWEEP) {
+        b->on_ground = 0;
+        b->coyote = 0;
+    }
     accel = b->on_ground ? GROUND_ACCEL : AIR_ACCEL;
     /* Turning round at a run: a short skid, slowing by k->skid a tick instead, with dust. */
     if (b->on_ground && k->skid > 0 && b->want_move * b->vx < 0 && ABS(b->vx) > max / 2) {
@@ -703,14 +723,14 @@ static void move(Body *b)
         b->vx = CLAMP(b->vx + flow * FLOW_PUSH, -MAX_SPEED, MAX_SPEED);
     }
     if (b->swimming) {
-        b->vy += SWIM_SINK;
+        b->vy += GRAV(SWIM_SINK);
         if (b->want_jump && !b->jumping)        /* swimming up */
             b->vy = MAX(b->vy - SWIM_UP, -SWIM_RISE);
         b->vx = b->vx * SWIM_DRAG / 256;
         if (!b->jumping)                        /* a jump out isn't dragged back */
             b->vy = b->vy * SWIM_DRAG / 256;
     } else {
-        b->vy += GRAVITY;
+        b->vy += GRAV(GRAVITY);
     }
     if (b->jet) {
         if (b->vy > -k->jet_rise)               /* it doesn't slow a faster rise */
@@ -720,7 +740,7 @@ static void move(Body *b)
         if (b == player && player_fuel > 0)
             player_fuel--;
     } else if (b->jumping && !b->want_jump && b->vy < -FIX(1)) {
-        b->vy += GRAVITY;                       /* let go of jump early: a lower jump */
+        b->vy += GRAV(GRAVITY);                 /* let go of jump early: a lower jump */
     }
     b->vx = CLAMP(b->vx, -MAX_SPEED, MAX_SPEED);
     b->vy = CLAMP(b->vy, -MAX_SPEED, MAX_FALL);
@@ -842,6 +862,10 @@ void bodies_update(void)
         b = &bodies[i];
         if (!b->active)
             continue;
+        if (WORLD_OFF_EDGE(UNFIX(b->x), UNFIX(b->y))) {
+            lose(b);
+            continue;
+        }
         if (b != player)
             think(b);
         move(b);

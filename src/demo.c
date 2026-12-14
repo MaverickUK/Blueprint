@@ -213,6 +213,19 @@ static const Demo demos[DEMO_COUNT] = {
     {"mine-fall",   117,  9, W_TNT,      1020,  60,   5,   6, 300,
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK2/LEVEL4.TXT",
                     1, 40},
+    /* Map pack 2, level 5: the space station, at a quarter of the gravity, in vacuum.
+     * From the porch outside the lab, the habitat's window rocketed across the truss, its
+     * air going out through the hole and its brute with it; from the porch, AIRLOCK shot
+     * open and the inner door rocketed through it, the lab emptying into space past you;
+     * from the reactor's gallery, PURGE shot, the hatch in its floor opening under the
+     * core's guards. */
+    {"station-window", 88, 16, W_ROCKET,  612, 136,   5,   6,  80,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK2/LEVEL5.TXT"},
+    {"station-airlock", 90, 16, W_PISTOL, 738, 100,   5,  30, 135,
+                    W_ROCKET, 60, 75, 780, 124,
+                                     0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK2/LEVEL5.TXT"},
+    {"station-purge", 118, 34, W_PISTOL,  972, 236,   5,  30,  40,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK2/LEVEL5.TXT"},
 };
 
 const char *demo_name(int n)

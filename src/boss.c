@@ -797,7 +797,7 @@ static void shoot(void)
         tx = UNFIX(player->x) + rnd_pm(20);
         t = CLAMP(ABS(tx - pod.x) / 3, 35, 70);
         vx = CLAMP(FIX(tx - pod.x) / t, -FIX(5), FIX(5));
-        vy = (FIX(UNFIX(player->y) - pod.y) - GRENADE_GRAVITY * t * t / 2) / t;
+        vy = (FIX(UNFIX(player->y) - pod.y) - GRAV(GRENADE_GRAVITY) * t * t / 2) / t;
         vy = MAX(vy, -FIX(6));
         proj_spawn(PROJ_GRENADE, TEAM_ENEMY, FIX(pod.x), FIX(pod.y), vx, vy, t + 40,
                    SPEC.mortar_damage, 0);

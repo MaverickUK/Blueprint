@@ -60,7 +60,7 @@ void particles_clear(void)
     int t;
 
     for (t = 0; t < P_TYPES; t++) {
-        particle_gravity[t] = ptypes[t].gravity;
+        particle_gravity[t] = GRAV(ptypes[t].gravity);     /* this level's (@GRAVITY) */
         particle_drag[t] = ptypes[t].drag;
         particle_lights[t] = (unsigned char)(t == P_FIRE);
         particle_stops[t] = (unsigned char)(ptypes[t].bounce < 0);
@@ -140,7 +140,11 @@ static void update_one(Particle *p)
     const PType *t = &ptypes[p->type];
     int nx, ny, px, py;
 
-    p->vy += t->gravity;
+    p->vy += particle_gravity[p->type];
+    if (world_breaches > 0 && world_suction(UNFIX(p->x), UNFIX(p->y), &p->vx, &p->vy)) {
+        p->vx = CLAMP(p->vx, -FIX(7), FIX(7));  /* still slower than a tile a tick */
+        p->vy = CLAMP(p->vy, -FIX(7), FIX(7));
+    }
     p->vx = p->vx * t->drag / 256;
     p->vy = p->vy * t->drag / 256;
 
@@ -183,9 +187,11 @@ void particles_update(void)
 
     while (i < count) {
 #ifdef MOVE_IN_ASSEMBLY
-        i = (int)(move_particles(parts + i, parts + count) - parts);
-        if (i >= count)
-            break;
+        if (world_breaches == 0) {              /* a breach pulls on them: this file's step */
+            i = (int)(move_particles(parts + i, parts + count) - parts);
+            if (i >= count)
+                break;
+        }
 #endif
         p = &parts[i];
         if (--p->life <= 0) {

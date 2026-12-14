@@ -24,7 +24,7 @@ names=(start shotgun rocket rocket-after flamer gas gas-fire door door-after roc
        control-lever control-plate control-lift control-boiler control-vat
        pc-acid pc-power loft-signal loft-tank loft-fire
        gh-heater gh-butt gh-weedkiller gh-grill
-       mine-firedamp mine-pump mine-fall)
+       mine-firedamp mine-pump mine-fall station-window station-airlock station-purge)
 scenes=${1:-$(seq 0 $((${#names[@]} - 1)))}
 
 if [ $dos = 0 ]; then

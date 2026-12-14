@@ -2,6 +2,39 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.23.0-alpha.14] - 2026-12-14
+
+### Added
+- **Map pack 2, level 5: the space station** (1:100, `tools/levelgen/pack2_level5.py`), revision B. Modules in orbit at a quarter of the gravity, joined by a tube and trusses, in vacuum. Reach the bridge; the star chart is in the lab's stores.
+  - **The airlock has a real outer door:** a gate, worked by the AIRLOCK lever on a bracket over the porch where the truss arrives. The airlock has no air in it, and its floor is level with the porch. Shoot the inner door and the lab's air goes out through it: with the outer door shut, what the air takes piles up in the airlock; open, it goes out into space past whoever is on the porch.
+  - **The reactor's PURGE lever,** under its roof by the tube from the lab, opens a hatch in its floor onto space, between the core and its fuel. The air goes, and the guards by the core with it.
+  - **The command module's windows come down to its upper deck.** Shot out, they take the bridge's crew with the air. In revision A they were a row too high, and the crew stayed pinned under the sill. There is a step outside the reactor's door to stand on.
+  - Weapons are fixed (`@WEAPONS FIXED`): the shotgun at the start, for its recoil.
+  - **The edges are open** (`@EDGES OPEN`): fall, or be blown, off the sheet and you're lost in orbit, and so is anyone else. In revision A they were bedrock: the bottom was a floor that the purged guards stood on, and the outrush pinned you against the side.
+  - Scenes `station-window`, `station-airlock` and `station-purge`. A tour (`tools/tours/PACK2/LEVEL5.TXT`) gets to the bridge in 48 seconds without dying, and plays the same in DOS as on the host.
+    - It goes out of the habitat's window with its air, across the truss to the porch, and shotguns the grunt on the lab's roof, whose pellets throw AIRLOCK.
+    - It rockets the inner door, hops over the lab's guards as the air brings them out, goes through the lab and down to the reactor, and pulls PURGE.
+    - It rockets the reactor's door from the core's top, far enough off that the air doesn't take it too, and jets up outside, braking short of the edge.
+    - It shoots out the command module's windows from below their line: the crew goes out with the air and is lost. Then in through the frame, and round by the lower deck to the bridge.
+- **Open edges** (`@EDGES OPEN`): a level's edges are open space instead of bedrock, and what goes off the sheet is lost. Within 2 tiles of the edge a body dies whole, and a piece, a falling block, a shot or a charge is gone. Past the map still counts as solid, so nothing reads outside it, and a level without open edges asks nothing more than its flag.
+- **Gravity per level** (`@GRAVITY percent`), from 0.21.0. Everything that falls is scaled by it (bodies, swimmers sinking, pieces, particles, grenades and TNT), and so is every arc worked out ahead (an enemy's grenade, the walker's mortars, the aim line). A level without it has the earth's, and plays exactly as before.
+- **Vacuum** (`@VACUUM`), from 0.21.0. A tile going, or a gate opening, between air (the back wall) and vacuum is a breach: for 3 seconds the air rushes out through it. It pulls bodies, pieces, grenades and dust towards the hole, and takes the gas near it. What's new since 0.21.0:
+  - **The air goes on through the hole.** Past it, within 96 px and 24 px of the line out, things are blown on outwards. Before, what reached a hole stopped dead in it, and a guard pulled to a door stood in the doorway.
+  - **A strong pull takes your feet from under you** (`BREACH_SWEEP`, 48), so a body goes with the air rather than standing against it.
+  - **Opening a gate makes a breach,** as removing a tile does, so a lever can let the air out.
+
+### Fixed
+- A header line with no value (`@VACUUM`) kept its line end, so it never matched. (Also fixed in 0.21.0.)
+
+### Speed
+- At 386 speed in DOSBox-X, the habitat's window shot out (`station-window`, the busiest of the station's scenes) is 32.9 ms a frame (worst 86.6), within what the other levels cost. `world_suction` is second in its profile, at 5.7% (the sheet's `scan` is first, at 7.2%). While a breach is open the particles are stepped by the C, which asks for the pull, instead of by the assembly; `update_one` is 3.4%. The lab emptying (`station-airlock`) is 32.2 ms (worst 83.1), and the reactor purged (`station-purge`) 22.5 ms (worst 30.3).
+- A breach keeps how far it has weakened, worked out once a tick, instead of each particle, piece and body working it out: a divide saved on each.
+- With no breach open, none of it runs, and gravity costs a multiply and a shift. The ten benchmark scenes cost what they did (within 0.1 ms). Every other tour and scene plays as before, and all 79 scenes match between DOS and the host.
+
+### Found by the tour
+- The grunt on the lab's roof shoots down at whoever is on the porch, and its shots pass the AIRLOCK lever, so they work it too: the outer door can shut again just as you rocket the inner one, and the rocket bursts on it. Deal with the roof first.
+- Holding the pistol on a lever fires more than once, and each hit throws it back.
+
 ## [0.23.0-alpha.13] - 2026-12-14
 
 ### Added

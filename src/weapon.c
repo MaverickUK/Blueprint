@@ -582,7 +582,11 @@ static int update_grenade(Proj *p)
     int nx, ny;
     Body *b;
 
-    p->vy = MIN(p->vy + GRENADE_GRAVITY, FIX(6));
+    p->vy = MIN(p->vy + GRAV(GRENADE_GRAVITY), FIX(6));
+    if (world_breaches > 0 && world_suction(UNFIX(p->x), UNFIX(p->y), &p->vx, &p->vy)) {
+        p->vx = CLAMP(p->vx, -FIX(6), FIX(6));
+        p->vy = CLAMP(p->vy, -FIX(6), FIX(6));
+    }
     nx = p->x + p->vx;
     if (world_solid_px(UNFIX(nx), UNFIX(p->y))) {
         p->vx = -p->vx * GRENADE_BOUNCE / 256;
@@ -688,7 +692,11 @@ static int update_charge(Charge *c)
     if (c->stuck && !world_solid_px(px + c->sx, py + c->sy))
         c->stuck = 0;                           /* what it was on has gone: it falls */
     if (!c->stuck) {
-        c->vy = MIN(c->vy + GRENADE_GRAVITY, FIX(6));
+        c->vy = MIN(c->vy + GRAV(GRENADE_GRAVITY), FIX(6));
+        if (world_breaches > 0 && world_suction(px, py, &c->vx, &c->vy)) {
+            c->vx = CLAMP(c->vx, -FIX(6), FIX(6));
+            c->vy = CLAMP(c->vy, -FIX(6), FIX(6));
+        }
         if (world_any_water && world_water_px(px, py) >= WATER_DOUSE) {    /* in water: it slows, and sinks */
             c->vx = c->vx * 200 / 256;
             c->vy = MIN(c->vy, FIX(1));
@@ -811,15 +819,16 @@ void projs_update(void)
     }
     i = 0;
 
-    while (i < count) {
-        if (update_one(&projs[i]))
+    while (i < count) {                         /* off the sheet (@EDGES OPEN): gone */
+        if (!WORLD_OFF_EDGE(UNFIX(projs[i].x), UNFIX(projs[i].y)) && update_one(&projs[i]))
             i++;
         else
             projs[i] = projs[--count];
     }
     i = 0;
     while (i < charge_count) {
-        if (update_charge(&charges[i]))
+        if (!WORLD_OFF_EDGE(UNFIX(charges[i].x), UNFIX(charges[i].y))
+                && update_charge(&charges[i]))
             i++;
         else
             charges[i] = charges[--charge_count];

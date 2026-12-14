@@ -118,6 +118,9 @@ static int update_one(Gib *g)
             particle_spawn(P_BLOOD, g->x, g->y, rvx, rvy, rlife, 0);
         }
     }
+    if (g->resting && world_breaches > 0
+            && world_suction(UNFIX(g->x), UNFIX(g->y), &g->vx, &g->vy))
+        g->resting = 0;                         /* a breach: pulled loose */
     if (g->resting) {                           /* still: wake if the floor goes */
         if ((g->life & 7) == 0) {
             extents(g, g->angle >> 4, &hw, &hh);
@@ -126,7 +129,11 @@ static int update_one(Gib *g)
         }
         return 1;
     }
-    g->vy += g->block ? 46 : 30;               /* a block falls like a body; pieces float a bit */
+    g->vy += GRAV(g->block ? 46 : 30);         /* a block falls like a body; pieces float a bit */
+    if (world_breaches > 0 && world_suction(UNFIX(g->x), UNFIX(g->y), &g->vx, &g->vy)) {
+        g->vx = CLAMP(g->vx, -FIX(6), FIX(6));
+        g->vy = CLAMP(g->vy, -FIX(6), FIX(6));
+    }
     if (g->vy > FIX(6))
         g->vy = FIX(6);
 
@@ -175,7 +182,8 @@ void gibs_update(void)
     int i = 0;
 
     while (i < count) {
-        if (--gibs[i].life <= 0 || !update_one(&gibs[i])) {
+        if (--gibs[i].life <= 0 || WORLD_OFF_EDGE(UNFIX(gibs[i].x), UNFIX(gibs[i].y))
+                || !update_one(&gibs[i])) {
             gibs[i] = gibs[--count];
             continue;
         }

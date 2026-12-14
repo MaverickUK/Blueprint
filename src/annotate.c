@@ -184,7 +184,7 @@ static void draw_aim(int camx, int camy)
         px = mx;
         py = my;
         for (t = 0; t < w->life; t++) {
-            vy = MIN(vy + GRENADE_GRAVITY, FIX(6));
+            vy = MIN(vy + GRAV(GRENADE_GRAVITY), FIX(6));
             if (world_solid_px(UNFIX(x + vx), UNFIX(y)) || world_solid_px(UNFIX(x + vx), UNFIX(y + vy)))
                 break;
             x += vx;
@@ -204,7 +204,7 @@ static void draw_aim(int camx, int camy)
         int vx = player->aim_x * w->speed / 256, vy = player->aim_y * w->speed / 256;
 
         for (t = 0; t < w->life && !hit; t++) {
-            vy = MIN(vy + GRENADE_GRAVITY, FIX(6));
+            vy = MIN(vy + GRAV(GRENADE_GRAVITY), FIX(6));
             x += vx;
             y += vy;
             px = UNFIX(x);

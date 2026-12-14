@@ -19,11 +19,11 @@ Packs are listed by `@ORDER`, lowest first (a folder without a `SET.TXT` is list
 |---|---|---|
 | `TRAIN` | TRAINING | 1 the test range; 2 the optics lab (the laser); 3 the blasting range (TNT); 4 the waterworks; 5 the acid works; 6 the control room |
 | `PACK1` | MAP PACK 1 | 1 the office block; 2 the jumbo jet; 3 the yacht; 4 the oil rig; 5 the walker; 6 the factory; 7 the fortress |
-| `PACK2` | MAP PACK 2 | the levels at other scales, coming over from 0.21.0 one at a time, reworked: 1 inside the 486 (1:5); 2 the loft railway (1:10); 3 the greenhouse (1:25); 4 the coal mine (1:100) |
+| `PACK2` | MAP PACK 2 | the levels at other scales, coming over from 0.21.0 one at a time, reworked: 1 inside the 486 (1:5); 2 the loft railway (1:10); 3 the greenhouse (1:25); 4 the coal mine (1:100); 5 the space station (1:100) |
 
 ## The map
 
-One character a tile (8×8 pixels), up to 160 tiles wide and 64 tall. The edges are always bedrock.
+One character a tile (8×8 pixels), up to 160 tiles wide and 64 tall. The edges are always bedrock, unless the level says `@EDGES OPEN`.
 
 | | |
 |---|---|
@@ -70,12 +70,15 @@ Lines starting `@` go above the map:
 | `@PRESS x y drop` | a press: its housing on tiles x to x+2 of row y, its ram coming down *drop* tiles, crushing |
 | `@LEAK x y` | a broken pipe at tile (x, y), letting out gas all the time |
 | `@FURNACE x y` | a furnace's mouth, 2 by 2 tiles from (x, y), always on fire |
+| `@GRAVITY percent` | gravity, as a percentage of the earth's (the space station's is 25) |
+| `@EDGES OPEN` | the edges are open space, not bedrock: whatever goes off the sheet (within 2 tiles of its edge) is lost, a body dead, a piece or a shot gone (the space station) |
+| `@VACUUM` | outside the back walls is vacuum: a hole from inside to out, or a gate opened, is a breach, and the air rushes out through it for 3 seconds |
 
 Lines starting `;` are comments. [levels/TRAIN/LEVEL1.TXT](../levels/TRAIN/LEVEL1.TXT) has the whole key at its top.
 
 ## The background layer
 
-After a line `@BACK` comes a second grid the same size. `:` is inside a building (the back wall), `~` is water, and letters are drawings: trees, lights, pictures and clouds, and furniture that's cover you can shoot. The full list is in [design.md](design.md#the-world).
+After a line `@BACK` comes a second grid the same size. `:` is inside a building (the back wall), `~` is water, and letters are drawings: trees, lights, pictures and clouds, and furniture that's cover you can shoot. The full list is in [design.md](design.md#the-world). On a `@VACUUM` level, `:` is also where the air is: a room without it (an airlock) has none.
 
 ## Checking a level
 

@@ -113,6 +113,8 @@ LevelNote level_notes[MAX_LEVEL_NOTES];
 int level_note_count;
 unsigned char backdrop[MAX_MAP_H][MAX_MAP_W];
 unsigned world_version;
+int world_gravity = 256;
+int world_breaches;
 static int any_inside;                                  /* the level has back walls at all */
 static unsigned char inside[MAX_MAP_H][MAX_MAP_W];     /* 1: inside a building (its back wall
                                                          * shows); WATER: in water */
@@ -926,6 +928,146 @@ static void weaken(int tx, int ty)
     }
 }
 
+/* ---- Breaches (@VACUUM) ----
+ *
+ * A level in space: outside the back walls there's no air. When a tile goes (or a gate
+ * opens) that had air inside (back wall) on one side and vacuum (none) on another, it's a
+ * breach: for a few seconds the air rushes out through it, pulling bodies, pieces,
+ * grenades and particles towards it (and out, as they keep going), and taking the gas with
+ * it. Inside, everything's pulled towards the hole; through it, on the vacuum side, it's
+ * blown on outwards, the way the air goes, so what's pulled through the hole doesn't stop
+ * there. Nothing is asked of a level without @VACUUM, nor of one with no breach open. */
+#define MAX_BREACHES   8
+#define BREACH_TICKS   (3 * TICK_HZ)
+#define BREACH_RANGE   224          /* pixels (along and up, added): how far it pulls from */
+#define BREACH_JET     96           /* and how far past the hole it blows things on, */
+#define BREACH_WIDE    24           /* within this of the line out through it */
+#define BREACH_PULL    160          /* fixed px/tick/tick, close by, as it opens */
+typedef struct {
+    int x, y, ticks, out_x, out_y;  /* out: outwards, * 256 */
+    int pull;                       /* its pull close by now, weakening as it closes: worked
+                                     * out as ticks change, not for everything it pulls */
+} Breach;
+static Breach breaches[MAX_BREACHES];
+
+/* Is tile (x, y) air with air in it (1), vacuum (0), or neither (-1: solid, or the edge)? */
+static int air_kind(int x, int y)
+{
+    if (x < 0 || y < 0 || x >= world_w || y >= world_h || world_solid_mat[world[y][x].mat])
+        return -1;
+    return inside[y][x] == 1;
+}
+
+static void check_breach(int tx, int ty)
+{
+    static const int dx[4] = {1, -1, 0, 0}, dy[4] = {0, 0, 1, -1};
+    int i, k, in = air_kind(tx, ty) == 1, out = air_kind(tx, ty) == 0;
+    Breach *b;
+
+    for (i = 0; i < 4; i++) {
+        k = air_kind(tx + dx[i], ty + dy[i]);
+        in |= k == 1;
+        out |= k == 0;
+    }
+    if (!in || !out)
+        return;
+    for (i = 0; i < world_breaches; i++)           /* one that's open beside it: kept open */
+        if (ABS(breaches[i].x - (tx * TILE + 4)) <= 2 * TILE
+                && ABS(breaches[i].y - (ty * TILE + 4)) <= 2 * TILE) {
+            breaches[i].ticks = BREACH_TICKS;
+            breaches[i].pull = BREACH_PULL;
+            return;
+        }
+    b = &breaches[world_breaches < MAX_BREACHES ? world_breaches++ : rnd(MAX_BREACHES)];
+    b->x = tx * TILE + 4;
+    b->y = ty * TILE + 4;
+    b->ticks = BREACH_TICKS;
+    b->pull = BREACH_PULL;
+    b->out_x = b->out_y = 0;                       /* outwards: from the air to the vacuum */
+    for (i = 0; i < 4; i++) {
+        k = air_kind(tx + dx[i], ty + dy[i]);
+        b->out_x += k == 0 ? dx[i] : k == 1 ? -dx[i] : 0;
+        b->out_y += k == 0 ? dy[i] : k == 1 ? -dy[i] : 0;
+    }
+    k = b->out_x != 0 && b->out_y != 0 ? 181 : 256;   /* a unit step: along, or aslant */
+    b->out_x = b->out_x > 0 ? k : b->out_x < 0 ? -k : 0;
+    b->out_y = b->out_y > 0 ? k : b->out_y < 0 ? -k : 0;
+    sound_play(SND_CANISTER, b->x, b->y);           /* the hiss of the air going */
+}
+
+int world_suction(int px, int py, int *vx, int *vy)
+{
+    int i, dx, dy, d, f, pulled = 0;
+    const Breach *b;
+
+    for (i = 0; i < world_breaches; i++) {
+        b = &breaches[i];
+        dx = b->x - px;
+        dy = b->y - py;
+        d = ABS(dx) + ABS(dy);
+        if (d >= BREACH_RANGE)
+            continue;
+        if (-(dx * b->out_x + dy * b->out_y) > 0) {
+            /* Through the hole, on the vacuum side: blown on outwards, in the stream of
+             * air out of it. */
+            if (d >= BREACH_JET || ABS(dx * b->out_y - dy * b->out_x) > BREACH_WIDE * 256)
+                continue;
+            f = b->pull * (BREACH_JET - d) / BREACH_JET;
+            *vx += b->out_x * f / 256;
+            *vy += b->out_y * f / 256;
+            pulled += f;
+            continue;
+        }
+        /* Only what's in the air going out: inside, or at the hole itself. */
+        if (d > 2 * TILE && ((unsigned)(px >> 3) >= (unsigned)world_w
+                || (unsigned)(py >> 3) >= (unsigned)world_h || inside[py >> 3][px >> 3] != 1))
+            continue;
+        f = b->pull * (BREACH_RANGE - d) / BREACH_RANGE;
+        *vx += dx * f / (d + 1);
+        *vy += dy * f / (d + 1);
+        pulled += f;
+    }
+    return pulled;
+}
+
+/* Each tick: the breaches weaken, and close; the air going out shows as dust streaming to
+ * them, and takes the gas near them. */
+static void update_breaches(void)
+{
+    int i, x, y, tx, ty;
+    Breach *b;
+
+    for (i = 0; i < world_breaches; i++) {
+        b = &breaches[i];
+        if (--b->ticks <= 0) {
+            *b = breaches[--world_breaches];
+            i--;
+            continue;
+        }
+        b->pull = BREACH_PULL * b->ticks / BREACH_TICKS;
+        if (rnd(BREACH_TICKS) < b->ticks) {
+            int rx = rnd_pm(BREACH_RANGE / 2), ry = rnd_pm(BREACH_RANGE / 3), life;
+            x = b->x + rx;
+            y = b->y + ry;
+            if (!WORLD_SOLID_PX(x, y) && (unsigned)(x >> 3) < (unsigned)world_w
+                    && (unsigned)(y >> 3) < (unsigned)world_h && inside[y >> 3][x >> 3] == 1) {
+                life = 40 + rnd(30);
+                particle_spawn(P_SMOKE, FIX(x), FIX(y), 0, 0, life, 0);
+            }
+        }
+        for (ty = MAX(1, (b->y >> 3) - 4); ty <= MIN(world_h - 2, (b->y >> 3) + 4); ty++)
+            for (tx = MAX(1, (b->x >> 3) - 6); tx <= MIN(world_w - 2, (b->x >> 3) + 6); tx++)
+                if (world[ty][tx].gas > 0)
+                    world[ty][tx].gas = (unsigned char)(world[ty][tx].gas / 2);
+    }
+}
+
+int world_off_edge(int px, int py)
+{
+    return px < EDGE_LOST || py < EDGE_LOST
+        || px >= world_w * TILE - EDGE_LOST || py >= world_h * TILE - EDGE_LOST;
+}
+
 /* Empties a tile, keeping everything that depends on it up to date. */
 static void remove_tile(int tx, int ty)
 {
@@ -940,6 +1082,8 @@ static void remove_tile(int tx, int ty)
     set_edges_around(tx, ty);
     world_version++;
     water_wake(tx, ty);                         /* water beside it can come in now */
+    if (level_info.vacuum)
+        check_breach(tx, ty);
     if (!bore)
         return;                                 /* glass: the structure doesn't notice */
     bearing_count--;
@@ -998,6 +1142,8 @@ void world_set_tile(int tx, int ty, int m)
     set_edges_around(tx, ty);
     water_wake(tx, ty);
     world_version++;
+    if (level_info.vacuum && !world_solid_mat[m])
+        check_breach(tx, ty);                   /* a gate opening onto space */
 }
 
 void world_set_belt(int tx, int ty, int dir)
@@ -1056,8 +1202,10 @@ static void copy_field(char *dst, const char *src, int n)
  * captions, if with_captions. */
 static void read_info(char *line, LevelInfo *li, int with_captions)
 {
-    char *value = line + strcspn(line, " \t");
+    char *value;
 
+    line[strcspn(line, "\r\n")] = 0;          /* a key alone ("VACUUM") keeps no line end */
+    value = line + strcspn(line, " \t");
     if (*value != 0)
         *value++ = 0;
     value += strspn(value, " \t");
@@ -1181,6 +1329,12 @@ static void read_info(char *line, LevelInfo *li, int with_captions)
             value += strspn(value, " \t");
         }
         copy_field(li->unit, value, sizeof li->unit);
+    } else if (strcmp(line, "GRAVITY") == 0) {
+        li->gravity = atoi(value);
+    } else if (strcmp(line, "VACUUM") == 0) {
+        li->vacuum = 1;
+    } else if (strcmp(line, "EDGES") == 0) {
+        li->open_edges = strcmp(value, "OPEN") == 0;
     }
 }
 
@@ -1313,13 +1467,20 @@ int world_load(const char *path)
                SCREEN_W / TILE, SCREEN_H / TILE);
         return 0;
     }
-    /* Whatever the file says, the edges are bedrock: nothing falls out of the world. */
+    /* Whatever the file says, the edges are bedrock: nothing falls out of the world. Or,
+     * with @EDGES OPEN, open space, which what falls into is lost (world_off_edge). */
+    m = level_info.open_edges ? M_EMPTY : M_BEDROCK;
     for (x = 0; x < world_w; x++) {
-        original[0][x].mat = original[world_h - 1][x].mat = M_BEDROCK;
+        original[0][x].mat = original[world_h - 1][x].mat = (unsigned char)m;
+        if (level_info.open_edges)
+            original[0][x].hp = original[world_h - 1][x].hp = 0;
     }
     for (y = 0; y < world_h; y++) {
-        original[y][0].mat = original[y][world_w - 1].mat = M_BEDROCK;
+        original[y][0].mat = original[y][world_w - 1].mat = (unsigned char)m;
+        if (level_info.open_edges)
+            original[y][0].hp = original[y][world_w - 1].hp = 0;
     }
+    world_gravity = level_info.gravity > 0 ? level_info.gravity * 256 / 100 : 256;
     make_tile_gfx();
     {
         int m, stage, e;
@@ -1384,6 +1545,7 @@ void world_reset(void)
     act_x1 = 0;
     structure_changed = 0;
     falling_count = 0;
+    world_breaches = 0;
     reset_water();
 }
 
@@ -2396,6 +2558,8 @@ void world_update(void)
     Cell *c;
 
     update_collapse();
+    if (world_breaches > 0)
+        update_breaches();
     if ((++phase & 1) == 0)     /* water moves at half the tick rate */
         update_water();
     if (phase & 3)              /* fire and gas at a quarter */
