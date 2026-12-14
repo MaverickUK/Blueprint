@@ -103,12 +103,16 @@ function parseHeader(text) {
         const rest = k => nums.slice(k).join(' ');
         switch (key) {
             case 'TITLE': info.title = value; break;
-            case 'LABEL': case 'DATUM':
-                info.captions.push({ datum: key === 'DATUM', x: num(0), y: num(1), text: rest(2), line: i + 1 });
+            case 'LABEL': case 'DATUM': {
+                const f = numbersThen(value, 2);
+                info.captions.push({ kind: key, datum: key === 'DATUM', x: f.nums[0], y: f.nums[1], text: f.rest, line: i + 1 });
                 break;
-            case 'NOTE':
-                info.notes.push({ x: num(0), y: num(1), ax: num(2), ay: num(3), text: rest(4), line: i + 1 });
+            }
+            case 'NOTE': {
+                const f = numbersThen(value, 4);
+                info.notes.push({ kind: key, x: f.nums[0], y: f.nums[1], ax: f.nums[2], ay: f.nums[3], text: f.rest, line: i + 1 });
                 break;
+            }
             case 'REACH': case 'ITEM':
                 info[key.toLowerCase()] = { x: num(0), y: num(1), text: rest(2), line: i + 1 };
                 break;
@@ -129,8 +133,66 @@ function parseHeader(text) {
     return info;
 }
 
+/* n numbers (strtol's way: a missing one is 0), then the rest of the value as written. */
+function numbersThen(value, n) {
+    const nums = [];
+    let rest = value;
+    for (let k = 0; k < n; k++) {
+        const m = /^\s*(-?\d+)/.exec(rest);
+        nums.push(m ? parseInt(m[1], 10) : 0);
+        if (m)
+            rest = rest.slice(m[0].length);
+    }
+    return { nums, rest: rest.replace(/^\s+/, '') };
+}
+
+/* A label, datum or note as its header line. */
+function annotationLine(a) {
+    if (a.kind === 'NOTE')
+        return '@NOTE ' + a.x + ' ' + a.y + ' ' + a.ax + ' ' + a.ay + ' ' + a.text;
+    return '@' + a.kind + ' ' + a.x + ' ' + a.y + ' ' + a.text;
+}
+
+/* The value of the first @key line (null if there's none), and the header with it set: a
+ * line replaced where it is, or a new one after the title block's other lines (or after the
+ * opening comments); null takes it out. */
+const TITLE_KEYS = ['TITLE', 'NUMBER', 'SHEET', 'SCALE', 'REV', 'DATE', 'RULER', 'CLOCK',
+    'WEAPONS', 'GRAVITY', 'VACUUM', 'EDGES'];
+
+function keyOf(line) {
+    const m = /^@(\S+)/.exec(line);
+    return m ? m[1] : null;
+}
+
+function headerValue(text, key) {
+    for (const line of text.split(/\r?\n/))
+        if (keyOf(line) === key)
+            return line.slice(key.length + 1).trim();
+    return null;
+}
+
+function setHeaderValue(text, key, value) {
+    const lines = text.split(/\r?\n/);
+    const i = lines.findIndex(l => keyOf(l) === key);
+    const line = value === null ? null : '@' + key + (value === '' ? '' : ' ' + value);
+    if (i >= 0) {
+        if (line === null)
+            lines.splice(i, 1);
+        else
+            lines[i] = line;
+    } else if (line !== null) {
+        let at = -1;
+        lines.forEach((l, j) => { if (TITLE_KEYS.indexOf(keyOf(l)) >= 0) at = j; });
+        if (at < 0)
+            while (at + 1 < lines.length && lines[at + 1].startsWith(';'))
+                at++;
+        lines.splice(at + 1, 0, line);
+    }
+    return lines.join('\n');
+}
+
 if (typeof module !== 'undefined')
-    module.exports = { parseLevel, serializeLevel, parseHeader };
+    module.exports = { parseLevel, serializeLevel, parseHeader, annotationLine, headerValue, setHeaderValue };
 
 /* ---- The page ---- */
 
@@ -378,14 +440,16 @@ function startEditor(B) {
                 base = c.y;
         for (const c of header.captions) {
             if (!c.datum) {
-                const w = o.measureText(c.text).width;
+                const w = Math.max(6, o.measureText(c.text).width);
                 const x = c.x * TILE + TILE / 2 - w / 2, y = c.y * TILE + 1;
                 backing(x - 2, y - 1, w + 3, 8);
                 text(o, c.text, x, y, LINE);
+                c.box = { x: x - 2, y: y - 1, w: w + 3, h: 8 };
                 continue;
             }
-            const s = c.text + ' (' + (base - c.y) + ' tiles up)';
+            const s = c.text + ' ' + datumHeight(base - c.y);
             const w = o.measureText(s).width, x = c.x * TILE, y = c.y * TILE;
+            c.box = { x, y: y - 8, w: w + 12, h: 10 };
             o.fillStyle = LINE;
             o.fillRect(x, y, w + 12, 1 / zoom * 2);
             o.beginPath();
@@ -399,12 +463,15 @@ function startEditor(B) {
         }
         for (const n of header.notes) {
             const lines = n.text.split('|');
-            let w = 0;
+            let w = 6;
             for (const l of lines)
                 w = Math.max(w, o.measureText(l).width);
             const x = n.x * TILE, y = n.y * TILE, h = lines.length * 7;
+            n.box = { x: x - 2, y: y - 2, w: w + 3, h: h + 1 };
+            n.dot = null;
             if (n.ax !== 0) {
                 const ex = n.ax * TILE + TILE / 2, ey = n.ay * TILE + TILE / 2;
+                n.dot = { x: ex - 3, y: ey - 3, w: 7, h: 7 };
                 const sx = Math.min(Math.max(ex, x - 2), x + w), sy = Math.min(Math.max(ey, y - 2), y + h - 1);
                 if (sx !== ex || sy !== ey) {
                     o.strokeStyle = LINE;
@@ -459,7 +526,25 @@ function startEditor(B) {
             backing(x + TILE / 2 - tw / 2 - 1, y - 8.5, tw + 2, 7);
             text(o, s, x + TILE / 2, y - 8, RED, 'center');
         }
+        const sel = selectedAnnotation();
+        if (sel) {                              /* the selected label: a yellow outline */
+            o.strokeStyle = YELLOW;
+            o.lineWidth = 1.5 / zoom;
+            o.strokeRect(sel.box.x - 1, sel.box.y - 1, sel.box.w + 2, sel.box.h + 2);
+            if (sel.dot)
+                o.strokeRect(sel.dot.x, sel.dot.y, sel.dot.w, sel.dot.h);
+        }
         o.setLineDash([]);
+    }
+
+    /* A datum's height above the lowest one, in the ruler's units as the game gives it
+     * ("12 M": 12 pixels to a metre; "12 5 CM": 12 pixels to 5 cm), or else in tiles. */
+    function datumHeight(tiles) {
+        const r = /^(\d+)\s+(?:(\d+)\s+)?(\S+)/.exec(headerValue(headerBox.value, 'RULER') || '');
+        if (!r || +r[1] === 0)
+            return '(' + tiles + ' tiles up)';
+        const v = tiles * TILE * (+r[2] || 1) / +r[1];
+        return (Math.round(v * 10) / 10) + ' ' + r[3];
     }
 
     /* The pointer's tile, and a rectangle or line being dragged. */
@@ -548,6 +633,7 @@ function startEditor(B) {
 
     function replaceLevel(newLevel, newHeader, newName, undoable) {
         const before = level ? snapshot() : null;
+        selected = 0;
         level = newLevel;
         headerBox.value = newHeader;
         fileName = newName;
@@ -562,12 +648,29 @@ function startEditor(B) {
         drawAll();
     }
 
+    /* A change to the header (a field, a label moved, the text edited): its text before and
+     * after. Nothing is kept if it didn't change. */
+    function commitHeader(before) {
+        if (before === null || before === headerBox.value)
+            return;
+        undoStack.push({ headerEdit: true, before, after: headerBox.value });
+        redoStack = [];
+        changed();
+    }
+
+    function setHeaderText(t) {
+        headerBox.value = t;
+        headerChanged(false);
+    }
+
     function undo() {
         const s = undoStack.pop();
         if (!s)
             return;
         if (s.snapshot)
             restore(s.before);
+        else if (s.headerEdit)
+            setHeaderText(s.before);
         else
             applyCells(s, 0);
         redoStack.push(s);
@@ -580,6 +683,8 @@ function startEditor(B) {
             return;
         if (s.snapshot)
             restore(s.after);
+        else if (s.headerEdit)
+            setHeaderText(s.after);
         else
             applyCells(s, 1);
         undoStack.push(s);
@@ -647,6 +752,170 @@ function startEditor(B) {
         setBrush(grid(layer)[t.y * level.w + t.x]);
     }
 
+    /* -- Labels, datums and notes, placed on the map: each is its line in the header -- */
+
+    let selected = 0;                           /* the selected one's line in the header, or 0 */
+    let newKind = 'LABEL';                      /* what a click on nothing adds */
+
+    function annotations() {
+        return header.captions.concat(header.notes);
+    }
+
+    function selectedAnnotation() {
+        return selected ? annotations().find(a => a.line === selected) || null : null;
+    }
+
+    function pointAt(ev) {                      /* in the level's pixels */
+        const r = canvases.cursor.getBoundingClientRect();
+        return { x: (ev.clientX - r.left) / zoom, y: (ev.clientY - r.top) / zoom };
+    }
+
+    function inBox(p, b) {
+        return b && p.x >= b.x && p.y >= b.y && p.x < b.x + b.w && p.y < b.y + b.h;
+    }
+
+    /* What's under the point: a note's leader end, then the topmost label or note. */
+    function hitAnnotation(p) {
+        const all = annotations();
+        for (const n of header.notes)
+            if (inBox(p, n.dot))
+                return { item: n, part: 'dot' };
+        for (let i = all.length - 1; i >= 0; i--)
+            if (inBox(p, all[i].box))
+                return { item: all[i], part: 'body' };
+        return null;
+    }
+
+    function headerLines() {
+        return headerBox.value.split(/\r?\n/);
+    }
+
+    function rewriteAnnotation(a) {
+        const lines = headerLines();
+        lines[a.line - 1] = annotationLine(a);
+        setHeaderText(lines.join('\n'));
+    }
+
+    /* A new one goes after the last label, datum or note (or at the end): its line. */
+    function addAnnotation(a) {
+        const lines = headerLines();
+        while (lines.length && lines[lines.length - 1].trim() === '')
+            lines.pop();
+        let at = lines.length;
+        lines.forEach((l, j) => {
+            if (['LABEL', 'DATUM', 'NOTE'].indexOf(keyOf(l)) >= 0)
+                at = j + 1;
+        });
+        lines.splice(at, 0, annotationLine(a));
+        setHeaderText(lines.join('\n'));
+        return at + 1;
+    }
+
+    function deleteAnnotation(a) {
+        const before = headerBox.value;
+        const lines = headerLines();
+        lines.splice(a.line - 1, 1);
+        select(0);
+        setHeaderText(lines.join('\n'));
+        commitHeader(before);
+    }
+
+    function select(line) {
+        selected = line;
+        showSelection();
+        drawOverlay();
+    }
+
+    /* The panel for the selected one: its kind and its text. */
+    function showSelection() {
+        const a = selectedAnnotation();
+        if (selected && !a)
+            selected = 0;
+        $('selection').hidden = !a;
+        if (!a)
+            return;
+        $('sel-where').textContent = 'header line ' + a.line + ', at ' + a.x + ' ' + a.y;
+        $('sel-kind').value = a.kind;
+        $('sel-text').maxLength = a.kind === 'NOTE' ? 159 : 23;
+        if (document.activeElement !== $('sel-text'))
+            $('sel-text').value = a.text;
+        $('sel-hint').textContent = a.kind === 'NOTE'
+            ? 'A | starts a new line. Shift+click on the map puts the end of its leader there; drag the dot to move it, or Shift+click the note itself for none.'
+            : a.kind === 'DATUM'
+                ? 'Its height is measured from the lowest datum, in the ruler\'s units.'
+                : 'Centred on its tile, in light blue on the paper.';
+    }
+
+    function labelDown(ev, t) {
+        const p = pointAt(ev), hit = hitAnnotation(p), sel = selectedAnnotation();
+        const before = headerBox.value;
+        if (ev.button === 2) {                  /* right click: delete */
+            if (hit)
+                deleteAnnotation(hit.item);
+            return;
+        }
+        if (ev.shiftKey && sel && sel.kind === 'NOTE') {    /* its leader: here, or none */
+            const none = hit && hit.item === sel;
+            rewriteAnnotation(Object.assign({}, sel, { ax: none ? 0 : Math.max(1, t.x), ay: none ? 0 : t.y }));
+            commitHeader(before);
+            return;
+        }
+        canvases.cursor.setPointerCapture(ev.pointerId);
+        if (hit) {
+            select(hit.item.line);
+            drag = { tool: 'label', part: hit.part, start: t, orig: Object.assign({}, hit.item), before };
+            return;
+        }
+        const a = { kind: newKind, x: t.x, y: t.y, ax: 0, ay: 0, text: newKind === 'NOTE' ? 'NOTE|MORE' : newKind };
+        select(addAnnotation(a));
+        commitHeader(before);
+        $('sel-text').focus();
+        $('sel-text').select();
+    }
+
+    function labelMove(t) {
+        const o = drag.orig, dx = t.x - drag.start.x, dy = t.y - drag.start.y;
+        const a = Object.assign({}, o);
+        if (drag.part === 'dot') {
+            a.ax = Math.max(1, Math.min(level.w - 1, o.ax + dx));
+            a.ay = Math.max(0, Math.min(level.h - 1, o.ay + dy));
+        } else {
+            a.x = Math.max(0, Math.min(level.w - 1, o.x + dx));
+            a.y = Math.max(0, Math.min(level.h - 1, o.y + dy));
+        }
+        rewriteAnnotation(a);
+    }
+
+    $('sel-kind').addEventListener('change', () => {
+        const a = selectedAnnotation();
+        if (!a)
+            return;
+        const before = headerBox.value;
+        newKind = $('sel-kind').value;
+        rewriteAnnotation(Object.assign({}, a, { kind: newKind, ax: a.ax || 0, ay: a.ay || 0 }));
+        commitHeader(before);
+    });
+    let selBefore = null;
+    $('sel-text').addEventListener('focus', () => { selBefore = headerBox.value; });
+    $('sel-text').addEventListener('input', () => {
+        const a = selectedAnnotation();
+        if (a)
+            rewriteAnnotation(Object.assign({}, a, { text: $('sel-text').value.toUpperCase() }));
+    });
+    $('sel-text').addEventListener('change', () => {
+        commitHeader(selBefore);
+        selBefore = headerBox.value;
+    });
+    $('sel-text').addEventListener('keydown', ev => {
+        if (ev.key === 'Enter' || ev.key === 'Escape')
+            canvases.cursor.focus();
+    });
+    $('sel-delete').addEventListener('click', () => {
+        const a = selectedAnnotation();
+        if (a)
+            deleteAnnotation(a);
+    });
+
     canvases.cursor.addEventListener('contextmenu', ev => ev.preventDefault());
 
     canvases.cursor.addEventListener('pointerdown', ev => {
@@ -654,6 +923,11 @@ function startEditor(B) {
         if (!t || (ev.button !== 0 && ev.button !== 2))
             return;
         canvases.cursor.focus();
+        if (tool === 'label') {
+            labelDown(ev, t);
+            drawCursor();
+            return;
+        }
         if (ev.altKey || tool === 'pick') {
             pick(t);
             return;
@@ -673,10 +947,14 @@ function startEditor(B) {
 
     canvases.cursor.addEventListener('pointermove', ev => {
         const t = tileAt(ev);
+        if (tool === 'label' && !drag)
+            canvases.cursor.style.cursor = hitAnnotation(pointAt(ev)) ? 'move' : 'copy';
         if (t && (!hover || t.x !== hover.x || t.y !== hover.y)) {
             hover = t;
             showStatus();
-            if (drag && drag.tool === 'pencil') {   /* a line from the last tile: no gaps */
+            if (drag && drag.tool === 'label')
+                labelMove(t);
+            else if (drag && drag.tool === 'pencil') {  /* a line from the last tile: no gaps */
                 for (const [x, y] of shapeCells('line', drag.last, t))
                     setCell(drag.stroke, x, y, drag.ch);
                 drag.last = t;
@@ -689,6 +967,12 @@ function startEditor(B) {
     function endDrag() {
         if (!drag)
             return;
+        if (drag.tool === 'label') {
+            commitHeader(drag.before);
+            drag = null;
+            showSelection();
+            return;
+        }
         if (drag.tool === 'rect' || drag.tool === 'line')
             for (const [x, y] of shapeCells(drag.tool, drag.start, drag.end))
                 setCell(drag.stroke, x, y, drag.ch);
@@ -815,10 +1099,24 @@ function startEditor(B) {
         showStatus();
     }
 
+    const TOOL_HINTS = {
+        pick: 'Click to pick up what\'s there',
+        label: 'Click: add a label · Drag: move one · Right click: delete · Arrows: nudge · Shift+click: a note\'s leader',
+    };
+
     function setTool(t) {
         tool = t;
         for (const b of document.querySelectorAll('.tool'))
             b.classList.toggle('active', b.dataset.tool === t);
+        $('tool-hint').textContent = TOOL_HINTS[t]
+            || 'Left: draw · Right: erase · Type a symbol to pick it · Alt+click picks one up';
+        canvases.cursor.style.cursor = t === 'label' ? 'copy' : '';
+        if (t === 'label' && !showOverlays()) {     /* labels are placed where they show */
+            $('show-overlays').checked = true;
+            drawOverlay();
+        }
+        if (t !== 'label' && selected)
+            select(0);
     }
 
     function setZoom(z) {
@@ -860,6 +1158,27 @@ function startEditor(B) {
         } else if (ev.key === 'Tab' && !ev.ctrlKey && !ev.altKey) {
             ev.preventDefault();
             setLayer(layer === 'map' ? 'back' : 'map');
+        } else if (tool === 'label' && selectedAnnotation() && !ev.ctrlKey && !ev.metaKey) {
+            const a = selectedAnnotation(), before = headerBox.value;
+            const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[ev.key];
+            if (ev.key === 'Delete' || ev.key === 'Backspace') {
+                ev.preventDefault();
+                deleteAnnotation(a);
+            } else if (ev.key === 'Escape') {
+                select(0);
+            } else if (ev.key === 'Enter') {
+                $('sel-text').focus();
+                $('sel-text').select();
+                ev.preventDefault();
+            } else if (step) {
+                ev.preventDefault();
+                rewriteAnnotation(Object.assign({}, a, {
+                    x: Math.max(0, Math.min(level.w - 1, a.x + step[0])),
+                    y: Math.max(0, Math.min(level.h - 1, a.y + step[1])),
+                }));
+                commitHeader(before);
+                showSelection();
+            }
         } else if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
             if (describe(ev.key, layer).kind !== 'unknown') {
                 ev.preventDefault();
@@ -870,20 +1189,93 @@ function startEditor(B) {
 
     /* -- The header, the checks and the status line -- */
 
-    let headerTimer = 0;
+    /* The header's text: edits typed into it are undone by the box itself as you type, and
+     * as one change by Undo once you leave it. */
+    let headerTimer = 0, typedBefore = null;
+    headerBox.addEventListener('focus', () => { typedBefore = headerBox.value; });
     headerBox.addEventListener('input', () => {
         clearTimeout(headerTimer);
         headerTimer = setTimeout(() => headerChanged(true), 200);
+    });
+    headerBox.addEventListener('change', () => {
+        clearTimeout(headerTimer);
+        headerChanged(false);
+        commitHeader(typedBefore);
+        typedBefore = headerBox.value;
     });
 
     function headerChanged(edited) {
         header = parseHeader(headerBox.value);
         drawOverlay();
+        showFields();
+        showSelection();
         if (edited)
             changed();
         else
             check();
     }
+
+    /* The title block's fields: each is the value of its @ line, and writes it back. */
+    const fields = [...document.querySelectorAll('[data-key]')];
+    (function fillWeapons() {
+        const s = $('f-weapons');
+        const options = [['', 'Chosen each game'], ['FIXED', 'Fixed: as each spot\'s digit says']]
+            .concat(B.weapons.map(w => ['ONLY ' + w, 'Only the ' + w.toLowerCase()]));
+        for (const [value, name] of options)
+            s.add(new Option(name, value));
+    })();
+
+    function fieldValue(el) {
+        if (el.type === 'checkbox')
+            return el.checked ? (el.dataset.key === 'EDGES' ? 'OPEN' : '') : null;
+        const v = el.value.trim().toUpperCase();
+        return v === '' ? null : v;
+    }
+
+    function showFields() {
+        for (const el of fields) {
+            if (el === document.activeElement && el.type !== 'checkbox')
+                continue;                       /* not under the cursor of someone typing */
+            const v = headerValue(headerBox.value, el.dataset.key);
+            if (el.type === 'checkbox')
+                el.checked = el.dataset.key === 'EDGES' ? v === 'OPEN' : v !== null;
+            else if (el.tagName === 'SELECT') {
+                if (v && ![...el.options].some(o => o.value === v))
+                    el.add(new Option(v, v));   /* a value this editor doesn't offer: kept */
+                el.value = v || '';
+            } else
+                el.value = v || '';
+        }
+    }
+
+    let fieldBefore = null;
+    for (const el of fields) {
+        el.addEventListener('focus', () => { fieldBefore = headerBox.value; });
+        el.addEventListener('input', () => {
+            if (el.type === 'checkbox' || el.tagName === 'SELECT')
+                fieldBefore = headerBox.value;
+            setHeaderText(setHeaderValue(headerBox.value, el.dataset.key, fieldValue(el)));
+            if (el.type === 'checkbox' || el.tagName === 'SELECT')
+                commitHeader(fieldBefore);
+        });
+        el.addEventListener('change', () => {   /* a text field: one change when you leave it */
+            if (el.type === 'checkbox' || el.tagName === 'SELECT')
+                return;
+            commitHeader(fieldBefore);
+            fieldBefore = headerBox.value;
+        });
+    }
+
+    function today() {                          /* as the levels date themselves: 14.12.26 */
+        const d = new Date(), two = n => String(n).padStart(2, '0');
+        return two(d.getDate()) + '.' + two(d.getMonth() + 1) + '.' + two(d.getFullYear() % 100);
+    }
+
+    $('btn-today').addEventListener('click', () => {
+        const before = headerBox.value;
+        setHeaderText(setHeaderValue(headerBox.value, 'DATE', today()));
+        commitHeader(before);
+    });
 
     function changed() {
         dirty = true;
@@ -931,8 +1323,10 @@ function startEditor(B) {
         limit(header.notes.length, LIMITS.notes, 'notes');
         limit(header.machines.length, LIMITS.machines, 'machines');
         limit(header.controls.length, LIMITS.controls, 'controls');
-        if (!header.title)
-            say('warn', 'No @TITLE');
+        const missing = ['TITLE', 'NUMBER', 'SHEET', 'SCALE', 'REV', 'DATE']
+            .filter(k => !headerValue(headerBox.value, k));
+        if (missing.length)
+            say('warn', 'The title block has no ' + missing.join(', ').toLowerCase());
         for (const u of header.unknown)
             say('warn', 'Header line ' + u.line + ': the game doesn\'t know @' + u.key);
         for (const n of header.loose)
@@ -1018,12 +1412,13 @@ function startEditor(B) {
     const NEW_HEADER = [
         '; A level for Blueprint: see docs/levels.md for what each character and @ line does.',
         '@TITLE UNTITLED',
-        '@NUMBER 1',
+        '@NUMBER BP-000',
         '@SHEET 1 OF 1',
-        '@SCALE 1:50',
+        '@SCALE 1:100',
         '@REV A',
-        '@DATE ' + new Date().toISOString().slice(0, 10),
+        '@DATE ' + today(),
         '@RULER 12 M',
+        '@CLOCK 300',
     ].join('\n');
 
     function confirmDiscard() {
@@ -1163,6 +1558,7 @@ function startEditor(B) {
     /* Start with the level the link names (?level=PACK2/LEVEL5.TXT), or what was being
      * edited last time, or the game's first level. */
     buildPalette();
+    setTool('pencil');
     let kept = null;
     try {
         kept = JSON.parse(localStorage.getItem(STORE) || 'null');

@@ -86,7 +86,9 @@ The [level editor](https://maverickuk.github.io/Blueprint/) draws a level as the
 
 - **The map and the background** are two layers: Tab switches between them. The palette has what each layer can hold, named as the game names it.
 - **Drawing:** the left button draws and the right one erases. Draw with the pencil, a rectangle, a line or a flood fill. Type a character to pick it, or Alt+click on the map to pick up what's there. Ctrl+Z and Ctrl+Y undo and redo, and Ctrl+wheel zooms.
-- **The header** (comments and `@` lines) is edited as text, beside the map. What the `@` lines place is drawn over the map as you type: labels, datums, notes and their leaders, the mission's places, controls and machines.
+- **The title block** is a form: title, number, sheet, scale, revision, date, ruler, clock, weapons and gravity, and vacuum and open edges. Each field is its `@` line: filling one in writes the line, and emptying it takes the line out.
+- **Labels, datums and notes** are placed on the map with the Labels tool. Click on nothing to add one, or drag one to move it, and give its kind and text beside the map. The arrow keys nudge it a tile, Delete or a right click takes it away, and Shift+click puts a note's leader where you click.
+- **The rest of the header** (comments, and the other `@` lines) is edited as text. What the `@` lines place is drawn over the map as you type: the mission's places, controls and machines too.
 - **The checks** list what the game would trip on: no player start, or more than one; too many spawns, labels or notes; a size outside 40×25 to 160×64; characters it doesn't know; `@` lines it doesn't know, or that point off the map.
 - **Save** downloads the file and **Copy text** copies it. A level you open and save unchanged comes out the same, byte for byte. The browser keeps a copy of what you're editing until you open something else.
 

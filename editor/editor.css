@@ -206,3 +206,27 @@ textarea {
 #status-under { color: var(--white); }
 #status-brush { color: var(--yellow); }
 #status-version { color: var(--line); }
+
+/* The title block and the selected label: a label and a field a row. */
+.form {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 8px;
+  align-items: center;
+}
+.form > label { color: var(--cyan); }
+.form input:not([type=checkbox]), .form select {
+  font: inherit;
+  width: 100%;
+  min-width: 0;
+  color: var(--white);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 2px 6px;
+}
+.form input:focus, .form select:focus, textarea:focus { outline: 1px solid var(--cyan); }
+.form input::placeholder { color: var(--line); }
+.form .pair { display: flex; align-items: center; gap: 6px; color: var(--cyan); }
+.form .pair input:not([type=checkbox]) { flex: 1; }
+.caps { text-transform: uppercase; }
+.side .hint { margin: 6px 0 0; }

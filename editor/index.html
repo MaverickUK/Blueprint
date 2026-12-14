@@ -33,6 +33,7 @@
     <button class="tool" data-tool="line" title="A straight line: drag from end to end">Line</button>
     <button class="tool" data-tool="fill" title="Flood fill what's joined to the tile you click">Fill</button>
     <button class="tool" data-tool="pick" title="Pick up the character under the cursor (or Alt+click)">Picker</button>
+    <button class="tool" data-tool="label" title="Labels, datums and notes: click to add one, drag one to move it (L)">Labels</button>
   </div>
   <div class="group">
     <button id="btn-undo" title="Undo (Ctrl+Z)">Undo</button>
@@ -49,7 +50,7 @@
     <label class="check"><input type="checkbox" id="show-overlays" checked> @ lines</label>
   </div>
   <span class="spacer"></span>
-  <span class="hint">Left: draw · Right: erase · Type a symbol to pick it</span>
+  <span class="hint" id="tool-hint"></span>
 </div>
 
 <main>
@@ -71,6 +72,55 @@
         <label>H <input type="number" id="size-h" min="25" max="64"></label>
         <button id="btn-resize" title="Crop or pad from the top left, padding with air">Resize</button>
       </div>
+    </section>
+    <section>
+      <h2>Title block <small>the box of facts shown as the level starts</small></h2>
+      <div class="form">
+        <label for="f-title">Title</label>
+        <input id="f-title" data-key="TITLE" maxlength="19" class="caps" placeholder="TEST RANGE">
+        <label for="f-number">Number</label>
+        <input id="f-number" data-key="NUMBER" maxlength="15" class="caps" placeholder="BP-001">
+        <label for="f-sheet">Sheet</label>
+        <input id="f-sheet" data-key="SHEET" maxlength="15" class="caps" placeholder="1 OF 1">
+        <label for="f-scale">Scale</label>
+        <input id="f-scale" data-key="SCALE" maxlength="15" class="caps" placeholder="1:100">
+        <label for="f-rev">Revision</label>
+        <input id="f-rev" data-key="REV" maxlength="7" class="caps" placeholder="A">
+        <label for="f-date">Date</label>
+        <span class="pair">
+          <input id="f-date" data-key="DATE" maxlength="15" placeholder="DD.MM.YY">
+          <button id="btn-today" type="button" title="Today's date">Today</button>
+        </span>
+        <label for="f-ruler" title="The scale bar: pixels to a unit, then the unit (12 M: 12 pixels to a metre; 12 5 CM: 12 pixels to 5 cm). The player is 22 pixels tall.">Ruler</label>
+        <input id="f-ruler" data-key="RULER" class="caps" placeholder="12 M">
+        <label for="f-clock" title="Seconds allowed for a timed mission">Clock</label>
+        <span class="pair"><input id="f-clock" data-key="CLOCK" type="number" min="0" placeholder="300"> s</span>
+        <label for="f-weapons" title="Empty: what each weapon spot holds is chosen each game. FIXED: each holds the weapon its digit names. ONLY …: that weapon alone.">Weapons</label>
+        <select id="f-weapons" data-key="WEAPONS"></select>
+        <label for="f-gravity" title="Percent of the earth's gravity">Gravity</label>
+        <span class="pair"><input id="f-gravity" data-key="GRAVITY" type="number" min="1" max="400" placeholder="100"> %</span>
+        <span></span>
+        <span class="pair">
+          <label class="check"><input type="checkbox" data-key="VACUUM"> Vacuum</label>
+          <label class="check"><input type="checkbox" data-key="EDGES" value="OPEN"> Open edges</label>
+        </span>
+      </div>
+    </section>
+    <section id="selection" hidden>
+      <h2>Selected <small id="sel-where"></small></h2>
+      <div class="form">
+        <label for="sel-kind">Kind</label>
+        <select id="sel-kind">
+          <option value="LABEL">Label: a name, centred on its tile</option>
+          <option value="DATUM">Datum: a level marker, with its height</option>
+          <option value="NOTE">Note: a few lines, with a leader</option>
+        </select>
+        <label for="sel-text">Text</label>
+        <input id="sel-text" class="caps" spellcheck="false">
+        <span></span>
+        <span class="pair"><button id="sel-delete" type="button" title="Delete (Del)">Delete</button></span>
+      </div>
+      <p class="hint" id="sel-hint"></p>
     </section>
     <section class="header-edit">
       <h2>Header <small>the @ lines and comments, as in the file</small></h2>

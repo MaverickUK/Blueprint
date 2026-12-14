@@ -5,6 +5,7 @@ editor's palette can't drift from the game:
 
   - the materials, their symbols, colours and hatching, from materials[] in src/world.c
   - the background drawings and furniture, from prop_kinds[] in src/prop.c
+  - the weapons' names (for @WEAPONS ONLY), from weapons[] in src/weapon.c
   - the map packs, from levels/*/SET.TXT, and each level's title
 
     python3 tools/editor.py                 the site in build/editor
@@ -139,6 +140,16 @@ def packs():
     return out
 
 
+def weapons():
+    src = read('src/weapon.c')
+    table = src[src.index('const Weapon weapons[WEAPON_COUNT]'):]
+    table = table[:table.index('\n};')]
+    names = re.findall(r'^\s*\{"([^"]+)"', table, flags=re.M)
+    if len(names) < 5:
+        sys.exit('editor.py: weapons[] in src/weapon.c no longer reads as expected')
+    return [n.upper() for n in names]
+
+
 def version():
     m = re.search(r'BLUEPRINT_VERSION "([^"]+)"', read('src/version.h'))
     return m.group(1) if m else ''
@@ -151,6 +162,7 @@ def build(out):
     shutil.copytree(os.path.join(ROOT, 'levels'), os.path.join(out, 'levels'))
     data = {'version': version(), 'colours': dict(zip(COLOURS, RGB)),
             'materials': materials(), 'props': props(), 'packs': packs(),
+            'weapons': weapons(),
             'spawns': [{'symbol': s, 'name': n, 'colour': RGB[COLOURS.index(c)]}
                        for s, n, c in SPAWNS],
             'liquids': [{'symbol': s, 'name': n, 'colour': RGB[COLOURS.index(c)]}
