@@ -2,6 +2,27 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.23.0-alpha.12] - 2026-12-14
+
+### Added
+- **Map pack 2, level 4: the coal mine** (1:100, `tools/levelgen/pack2_level4.py`), revision B. In revision A the rock between the galleries stood on timber props alone, a prop every 8 tiles the length of every gallery, and each gallery's props stood on the roof of the one below. Lit firedamp burnt a gallery's props, its roof fell, the props above lost their footing, and so on up the mine.
+  - **Pillars:** the rock between the galleries stands on pillars of hard rock (bedrock), two tiles wide, every 12 tiles. Stone reaches 6 tiles from its support, so the rock stands on the pillars alone.
+  - **Props only where they matter:** five *live bays*, a pillar left out of each, the middle held by a pair of props. Burn or blast one prop and part of the bay comes down; both, and its middle falls, 10 tiles by 3 (the whole bay, 22, if someone stands on it). It never goes past the pillars either side. The pillars of each layer are offset by half a bay from the layers above and below, and no live bay lies over or under another gallery's props, so one fall never starts the next.
+  - **Firedamp** leaks gather under the live bays, where their guards stand: light the gas and the props go, and the roof with them. The flamer is by the start.
+  - **The sump is flooded**, real water to its roof, with the safety lamp (Retrieve) at the bottom. Dive for it, or throw the PUMP lever at the pit bottom: three drains empty it in about ten seconds.
+  - **The belts run against you.** No 4 seam's BELT lever stops its belt; the main haulage's REVERSE lever turns its belt your way.
+  - **A fall of ground** blocks the top road short of the cage (Reach). Blast it: TNT is at the far end of No 2 seam, rockets in the main haulage. Weapons are fixed (`@WEAPONS FIXED`).
+  - **The old workings** are sealed off the top road by a brick stopping, with health and fuel inside among the notes.
+  - The clock is 360 seconds, not 300.
+  - Scenes `mine-firedamp`, `mine-pump` and `mine-fall`. Its tour is still to come.
+- **Timber props** (`I`), from 0.21.0: a frame of wood. They bear load and you pass through them like a frame; a blast breaks them, and fire burns them (the flamer, or gas burning round them). Drawn white, with a wedge across, and in flames while it burns.
+- **`tools/collapse.sh`**: how much of a level can come down at once. It lights or blasts every prop (or those in a box), runs the level, and counts the tiles that fall each second, with the particles and gibs.
+
+### Speed
+- The worst case, every prop in the mine lit at once (`tools/collapse.sh`): revision A lost 2,022 of its 4,434 tiles (45%), with the particles at their limit (800) for 13.7 seconds. Revision B loses 251 of 4,044 (6%), at the limit for 3.8 seconds; with every prop blasted, 275.
+- At 386 speed in DOSBox-X: the pit bottom's firedamp lit and the bay's roof down (`mine-firedamp`, the busiest) is 39.3 ms a frame (worst 66.7), within what the other levels cost (the 486's acid, 42.6). Particles top its profile, as in every busy scene; nothing of the props shows. The sump draining (`mine-pump`) is 39.8 ms (worst 71.0), and TNT on the fall of ground (`mine-fall`) 32.8 ms, worst 115.3 (the blast frame; TNT's are usually 90-100).
+- The ten benchmark scenes cost what they did (within 0.2 ms).
+
 ## [0.23.0-alpha.11] - 2026-12-07
 
 ### Added

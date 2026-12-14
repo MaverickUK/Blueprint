@@ -203,6 +203,16 @@ static const Demo demos[DEMO_COUNT] = {
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK2/LEVEL3.TXT"},
     {"gh-grill",    144, 35, W_PISTOL,   1172, 276, 200, 201, 290,
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK2/LEVEL3.TXT"},
+    /* Map pack 2, level 4: the coal mine. The pit bottom's firedamp lit under its live bay,
+     * the props alight and the bay's roof down on its guards (the busiest); the PUMP lever
+     * shot, the sump draining; the fall of ground on the top road rocketed. */
+    {"mine-firedamp", 112, 37, W_FLAMER,  840, 284,  30,  70, 500,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK2/LEVEL4.TXT"},
+    {"mine-pump",    81, 37, W_PISTOL,    628, 292,   5,   6, 900,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK2/LEVEL4.TXT"},
+    {"mine-fall",   117,  9, W_TNT,      1020,  60,   5,   6, 300,
+                    0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK2/LEVEL4.TXT",
+                    1, 40},
 };
 
 const char *demo_name(int n)

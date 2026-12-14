@@ -18,6 +18,7 @@ enum {
     M_MIRROR_UP, M_MIRROR_DOWN, M_MIRROR,
     M_LEVER, M_LEVER_ON, M_BUTTON, M_BUTTON_ON, M_GATE,    /* control.h: placed by @ lines */
     M_BELT_STOP,                    /* a belt a control has stopped (control.h) */
+    M_PROP,                         /* a timber prop: a frame of wood, in a mine */
     M_COUNT
 };
 

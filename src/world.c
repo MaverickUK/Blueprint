@@ -84,7 +84,15 @@ const Material materials[M_COUNT] = {
     /* A belt stopped by its control: a conveyor in every way, but still (no chevrons). */
     {"conveyor", '\6', C_LBLUE,   C_WHITE,   30,  8, 12, 70, 280, MF_SOLID,
         {0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF}},
+    /* A timber prop, in a mine: a frame (it holds the roof up, and you pass through it) of
+     * wood, so fire takes it, as a blast does; bullets pass it. Drawn as a pillar, in the
+     * wood's white, with its wedges. */
+    {"timber prop", 'I', C_BLUE,  C_WHITE,   24,  1,  3, 10, 56, MF_FRAME | MF_NOEDGE | MF_BURNS,
+        {0x24, 0x24, 0x3C, 0x24, 0x24, 0x24, 0x3C, 0x24}},
 };
+
+/* Drawn as a pillar, with what's behind it showing: a frame, or a timber prop. */
+#define IS_FRAME(m) ((m) == M_FRAME || (m) == M_PROP)
 
 /* Cracks over a damaged tile: past a third gone, then past two thirds. */
 static const unsigned char cracks[2][8] = {
@@ -1612,8 +1620,10 @@ int world_damage(int tx, int ty, int dmg, int kind, int ivx, int ivy)
     }
     if (!(m->flags & (MF_SOLID | MF_FRAME)) || m->armour == 0)
         return 0;
-    if ((m->flags & MF_FRAME) && kind != DMG_BLAST)
-        return 0;                               /* bullets go through a frame */
+    if ((m->flags & MF_FRAME) && kind != DMG_BLAST
+            && !(kind == DMG_FIRE && (m->flags & MF_BURNS)))
+        return 0;                               /* bullets go through a frame; fire burns a
+                                                 * wooden one */
     if (kind == DMG_FIRE)
         eff = (m->flags & MF_BURNS) ? dmg : 0;  /* fire ignores armour, but only burns wood */
     else if ((unsigned)dmg < 256)
@@ -1733,7 +1743,7 @@ void world_ignite(int tx, int ty)
     if (tx <= 0 || ty <= 0 || tx >= world_w - 1 || ty >= world_h - 1 || doused(tx, ty))
         return;
     c = &world[ty][tx];
-    if (materials[c->mat].flags & MF_SOLID) {
+    if (materials[c->mat].flags & (MF_SOLID | MF_BURNS)) {     /* a timber prop burns too */
         if ((materials[c->mat].flags & MF_BURNS) && c->fire == 0) {
             c->fire = 1;
             activate(tx, ty);
@@ -1873,7 +1883,7 @@ static int burn_air(int tx, int ty, Cell *c, int blasts_left)
         if (nx <= 0 || ny <= 0 || nx >= world_w - 1 || ny >= world_h - 1)
             continue;
         n = &world[ny][nx];
-        if (!(materials[n->mat].flags & MF_SOLID)) {
+        if (!(materials[n->mat].flags & (MF_SOLID | MF_BURNS))) {
             if (n->gas >= GAS_IGNITE)
                 world_ignite(nx, ny);
         } else if ((materials[n->mat].flags & MF_BURNS) && rnd(10) == 0) {
@@ -2393,8 +2403,9 @@ void world_update(void)
             c = &world[y][x];
             if (c->fire == 0 && c->gas == 0)
                 continue;
-            if (materials[c->mat].flags & MF_SOLID) {
-                c->gas = 0;
+            if ((materials[c->mat].flags & MF_SOLID)
+                    || (c->fire && (materials[c->mat].flags & MF_BURNS))) {
+                c->gas = 0;                     /* (a timber prop burning: the gas goes too) */
                 if (c->fire)
                     burn_solid(x, y, c);
             } else if (c->fire) {
@@ -2564,7 +2575,7 @@ void world_draw_paper(int camx, int camy)
     for (ty = ty_a; ty <= ty_b; ty++) {
         sy = oy + (ty - ty0) * TILE;
         for (tx = tx_a; tx <= tx_b; tx++) {
-            if (!inside[ty][tx] || (world[ty][tx].mat != M_EMPTY && world[ty][tx].mat != M_FRAME))
+            if (!inside[ty][tx] || (world[ty][tx].mat != M_EMPTY && !IS_FRAME(world[ty][tx].mat)))
                 continue;
             sx = ox + (tx - tx0) * TILE;
             if (inside[ty][tx] == WATER) {          /* a little wave, every other one along */
@@ -2594,15 +2605,18 @@ static void draw_belt(int sx, int sy, int dir, int frame)
 }
 
 /* A frame: a pillar, two lines down its tile; light red and shaking if it's creaking.
- * Only its own pixels: what's behind shows between them. */
-static void draw_frame(int sx, int sy, int creaking)
+ * Only its own pixels: what's behind shows between them. A timber prop is white, and
+ * wedged: a bar across. */
+static void draw_frame(int sx, int sy, int creaking, int prop)
 {
-    int c = creaking ? C_LRED : C_LBLUE;
+    int c = creaking ? C_LRED : prop ? C_WHITE : C_LBLUE;
 
     if (creaking)
         sx += vrnd_pm(1);
     gfx_rect(sx + 2, sy, 1, TILE, c);
     gfx_rect(sx + 5, sy, 1, TILE, c);
+    if (prop)
+        gfx_rect(sx + 2, sy + 3, 4, 1, c);
 }
 
 /* A solid tile's damage stage: 0 whole, 1 cracked, 2 badly. Cracks are part of its look. */
@@ -2624,7 +2638,7 @@ int world_tile_opaque(int tx, int ty)
     if (tx < 0 || ty < 0 || tx >= world_w || ty >= world_h)
         return 0;
     m = world[ty][tx].mat;
-    return m != M_EMPTY && m != M_FRAME;
+    return m != M_EMPTY && !IS_FRAME(m);
 }
 
 /* Water in a tile, as a section shows it: a line where its surface is, and short dashes,
@@ -2682,8 +2696,8 @@ void world_draw_tiles(int camx, int camy)
             c = &world[ty][tx];
             if (water_look[ty][tx])                 /* water: under a frame, in air */
                 draw_water(tx, sx, sy, water_look[ty][tx]);
-            if (c->mat == M_FRAME)                  /* a pillar, over what's behind */
-                draw_frame(sx, sy, 0);
+            if (IS_FRAME(c->mat))                   /* a pillar, over what's behind */
+                draw_frame(sx, sy, 0, c->mat == M_PROP);
             else if (c->mat != M_EMPTY)
                 gfx_tile_packed(sx, sy, tile_planes[c->mat][stage_of(c)][c->edges]);
         }
@@ -2731,9 +2745,11 @@ void world_draw_overlay(int camx, int camy, int frame)
         for (tx = MAX(MAX(tx0, 0), x0); tx <= MIN(tx0 + SCREEN_W / TILE, x1) && tx < world_w; tx++) {
             sx = ox + (tx - tx0) * TILE;
             c = &world[ty][tx];
-            if (c->mat == M_FRAME) {
+            if (IS_FRAME(c->mat)) {
                 if (c->creaking)
-                    draw_frame(sx, sy, 1);
+                    draw_frame(sx, sy, 1, c->mat == M_PROP);
+                if (c->fire)                        /* a timber prop alight */
+                    draw_flames(sx, sy);
                 continue;
             }
             if (c->mat != M_EMPTY) {

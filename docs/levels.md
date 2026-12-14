@@ -19,7 +19,7 @@ Packs are listed by `@ORDER`, lowest first (a folder without a `SET.TXT` is list
 |---|---|---|
 | `TRAIN` | TRAINING | 1 the test range; 2 the optics lab (the laser); 3 the blasting range (TNT); 4 the waterworks; 5 the acid works; 6 the control room |
 | `PACK1` | MAP PACK 1 | 1 the office block; 2 the jumbo jet; 3 the yacht; 4 the oil rig; 5 the walker; 6 the factory; 7 the fortress |
-| `PACK2` | MAP PACK 2 | the levels at other scales, coming over from 0.21.0 one at a time, reworked: 1 inside the 486 (1:5); 2 the loft railway (1:10); 3 the greenhouse (1:25) |
+| `PACK2` | MAP PACK 2 | the levels at other scales, coming over from 0.21.0 one at a time, reworked: 1 inside the 486 (1:5); 2 the loft railway (1:10); 3 the greenhouse (1:25); 4 the coal mine (1:100) |
 
 ## The map
 
@@ -38,6 +38,7 @@ One character a tile (8×8 pixels), up to 160 tiles wide and 64 tall. The edges 
 | `D` | door: shoot it until it bursts (touching door tiles share the damage) |
 | `C` | gas canister: shoot it to let the gas out, then light it |
 | `F` | frame: holds things up, but you walk and shoot straight through it |
+| `I` | timber prop: a frame of wood, so fire takes it too (the coal mine) |
 | `<` `>` | a conveyor belt, carrying whoever stands on it that way |
 | `P` | where the player starts |
 | `g` `b` `t` | a grunt (pistol), a brute (shotgun), a trooper (machine gun, shield, grenades) |
