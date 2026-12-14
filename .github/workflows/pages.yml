@@ -1,0 +1,72 @@
+# Publishes the level editor (editor/) on GitHub Pages, with every level of the game to open
+# in it. tools/editor.py builds the site: the page, the levels, and data.js, the palette,
+# made from the game's own tables in src/, so the editor always matches the main branch.
+
+name: Editor
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - editor/**
+      - levels/**
+      - src/world.c
+      - src/prop.c
+      - src/version.h
+      - tools/editor.py
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write           # to publish the site
+  id-token: write        # which Pages checks it's this workflow publishing
+
+concurrency:             # one publish at a time; a newer push wins
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/configure-pages@v5
+
+      - name: Build the site
+        run: python3 tools/editor.py --out site
+
+      - name: Check every level reads back as it was
+        run: |
+          node -e '
+            const fs = require("fs"), path = require("path");
+            const { parseLevel, serializeLevel } = require("./editor/editor.js");
+            let bad = 0;
+            for (const pack of fs.readdirSync("levels")) {
+              const dir = path.join("levels", pack);
+              if (!fs.statSync(dir).isDirectory()) continue;
+              for (const f of fs.readdirSync(dir).filter(f => /^LEVEL\d+\.TXT$/.test(f))) {
+                const text = fs.readFileSync(path.join(dir, f), "latin1");
+                const level = parseLevel(text);
+                if (serializeLevel(level, level.header) !== text) {
+                  console.log("::error::" + pack + "/" + f + " does not read back as it was");
+                  bad++;
+                }
+              }
+            }
+            process.exit(bad ? 1 : 0);'
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

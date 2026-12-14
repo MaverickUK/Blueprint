@@ -43,6 +43,7 @@ The tag has to match `src/version.h`. The release gets the zip, and its notes fr
 | `tools/video.sh [PACK/LEVELn]` | a video of each level (or that one, `TRAIN/LEVEL3`) being played, from its scripted tour in `tools/tours/PACK/`, in `build/video/` (needs ffmpeg) |
 | `make sounds` | makes the sound effects again (`tools/soundgen.py`, into `data/SOUNDS.DAT`) after a change to their recipes |
 | `tools/check_levels.py` | checks level files for spawns and furniture with nothing under them |
+| `tools/editor.py --serve` | builds the level editor (`editor/`, with the palette from the sources) into `build/editor` and serves it on http://localhost:8000 ([levels.md](levels.md#the-editor)) |
 | `tools/levelgen/` | the scripts that made levels 2 to 5 (they overwrite them: edit the levels by hand after) |
 
 How the game works inside is in [design.md](design.md).

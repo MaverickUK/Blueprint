@@ -80,6 +80,18 @@ Lines starting `;` are comments. [levels/TRAIN/LEVEL1.TXT](../levels/TRAIN/LEVEL
 
 After a line `@BACK` comes a second grid the same size. `:` is inside a building (the back wall), `~` is water, and letters are drawings: trees, lights, pictures and clouds, and furniture that's cover you can shoot. The full list is in [design.md](design.md#the-world). On a `@VACUUM` level, `:` is also where the air is: a room without it (an airlock) has none.
 
+## The editor
+
+The [level editor](https://maverickuk.github.io/Blueprint/) draws a level as the game does and lets you paint it. It runs in the browser, with nothing to install. Choose one of the game's levels from the list, open a file of your own (or drop it on the page), or start a new one.
+
+- **The map and the background** are two layers: Tab switches between them. The palette has what each layer can hold, named as the game names it.
+- **Drawing:** the left button draws and the right one erases. Draw with the pencil, a rectangle, a line or a flood fill. Type a character to pick it, or Alt+click on the map to pick up what's there. Ctrl+Z and Ctrl+Y undo and redo, and Ctrl+wheel zooms.
+- **The header** (comments and `@` lines) is edited as text, beside the map. What the `@` lines place is drawn over the map as you type: labels, datums, notes and their leaders, the mission's places, controls and machines.
+- **The checks** list what the game would trip on: no player start, or more than one; too many spawns, labels or notes; a size outside 40×25 to 160×64; characters it doesn't know; `@` lines it doesn't know, or that point off the map.
+- **Save** downloads the file and **Copy text** copies it. A level you open and save unchanged comes out the same, byte for byte. The browser keeps a copy of what you're editing until you open something else.
+
+The page is in `editor/`. `python3 tools/editor.py --serve` builds it into `build/editor` and serves it on http://localhost:8000. The palette is read from the game's sources (`materials[]` in `src/world.c` and `prop_kinds[]` in `src/prop.c`), so it can't fall behind the game. A push to `main` publishes it with GitHub Pages (`.github/workflows/pages.yml`).
+
 ## Checking a level
 
 `BLUEPRT /LEVEL=LEVELS\PACK2\LEVEL1.TXT /MAP=M.BIN`, then `tools/dump2png.py M.BIN M.PNG`, draws a level whole. `tools/check_levels.py levels/*/LEVEL*.TXT` finds spawns and furniture with nothing under them. `tools/levelgen/` has the scripts that made most of the levels (each says which file it writes). A tour (`tools/tours/PACK/LEVELn.TXT`, beside the level it plays, format in `src/tour.h`) plays a level from end to end; `BLUEPRT /LEVEL=LEVELS\TRAIN\LEVEL1.TXT /MISSION=3 /TOUR=...` plays it as a mission, which is how the first level is checked to be finishable on what it hands out.

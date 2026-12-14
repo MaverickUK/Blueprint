@@ -2,6 +2,15 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [Unreleased]
+
+### Added
+- **A level editor in the browser** (`editor/`), published with GitHub Pages at https://maverickuk.github.io/Blueprint/ from `main`. It opens any of the game's levels, a file of your own, or a new one. It draws the map as the game draws its tiles, with the background layer and what the `@` lines place over it.
+  - Draw with a pencil, a rectangle, a line or a flood fill, and erase with the right button. The palette and the names come from the game's own tables.
+  - The header is edited as text, and checks list what the game would trip on.
+  - Saves a file the game reads; a level saved unchanged is the same byte for byte.
+  - `tools/editor.py` builds the site, with the palette read from `src/world.c` and `src/prop.c`, and serves it locally (`--serve`). The workflow (`.github/workflows/pages.yml`) builds it, checks that every level reads back as it was, and publishes it.
+
 ## [0.23.0-alpha.14] - 2026-12-14
 
 ### Added
