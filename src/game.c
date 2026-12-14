@@ -114,6 +114,7 @@ void game_restart(void)
     next_wanted = 0;
     world_reset();
     controls_reset();                           /* levers and gates: before the sheet */
+    world_as_built();                           /* and the structure, with them in */
     spawn_everyone();
     sheet_build();                              /* after the props: they're drawn into it */
     centre_camera();

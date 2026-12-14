@@ -1,0 +1,157 @@
+; Map pack 2, level 4, the coal mine: ticks keys aim-x aim-y (see src/tour.h).
+; At the cage's foot on the pit bottom: the grunt along it; then the brute and the grunt
+; from the bay further on, come out to meet us: rockets, from a distance
+30  -   -80    0
+5   3   -80    0
+40  L   -80    0
+90  AF  -80    0
+5   4   -80    0
+200 AF  -80    0
+; west, past the health, to the live bay: firedamp gathers under its roof, held up by two
+; timber props. The flamer lights it, and the props burn
+5   5   -80    0
+170 L   -80    0
+10  -   -60   -5
+40  F   -60   -5
+50  R   -80    0
+350 S   -80    0
+; through the burnt bay, under the hole its roof left, to PUMP: the sump drains
+5   1   -80    0
+198 L   -80    0
+10  -   -80    0
+5   1   -16  -13
+6   F   -16  -13
+; while it drains, a rocket along the gallery into the next live bay: a prop goes, and
+; the bay's roof comes down on the trooper in it
+20  L   -80    0
+5   4   -80    7
+12  F   -80    7
+100 S   -80    0
+; the grunt from beyond it
+5   3   -80    0
+160 AF  -80    0
+; down the shaft into the drained sump: its health, and its shield
+25  L   -80    0
+60  -    80    0
+90  R    80    0
+; back up the shaft on the jetpack, and on west
+80  L   -80    0
+40  -   -80    0
+8   J   -80    0
+6   -   -80    0
+40  J   -80    0
+20  LJ  -80    0
+20  L   -80    0
+; to the shaft up: No 4 seam's belt runs west, and has carried its trooper and its brute to
+; the belt's end, by the top of the shaft. Up, and off to the side of it, west
+195 L   -80    0
+8   J   -80    0
+6   -   -80    0
+36  J   -80    0
+12  LJ  -80    0
+10  L   -80    0
+5   4    80    0
+80  AF   80    0
+; the health at the seam's end; then the trooper, behind its shield: grenades, over it
+15  L   -80    0
+48  R    80    0
+5   6    80    0
+60  AF   80    0
+; BELT: the belt stops. Over the shaft on the jetpack (no room to jump it), and east
+5   1    80  -11
+6   F    80  -11
+20  -    80    0
+10  R    80    0
+4   RJ   80    0
+3   R    80    0
+30  RJ   80    0
+100 R    80    0
+5   3    80    0
+100 AF   80    0
+; along the stopped belt to where the pit bottom's bay came down: it took the floor
+; here with it. Over the hole on the jetpack, and on to the shaft up
+250 R    80    0
+4   RJ   80    0
+3   R    80    0
+42  RJ   80    0
+80  R    80    0
+; up into the main haulage. Its belt runs east, and has carried its two troopers, half
+; choked by its firedamp, to the belt's end. Up with the shield to them, out to the east
+; side, and grenades
+5   6   -80    0
+8   JS  -80    0
+6   S   -80    0
+40  JS  -80    0
+12  RJS -80    0
+10  RS  -80    0
+40  AF  -80    0
+; the grenade's blast threw REVERSE, hung from the roof beside them: the belt has turned,
+; to carry us west. Back over the shaft on the jetpack, and onto it
+25  L   -80    0
+4   LJ  -80    0
+3   L   -80    0
+42  LJ  -80    0
+30  L   -80    0
+; the firedamp under the live bay ahead is thick enough by now to choke us dead: a rocket
+; into the roof over it lights it, from well back; shield up while the bay comes down
+5   4   -80   -7
+12  F   -80   -7
+350 S   -80    0
+; on west, the belt carrying us, through the burnt-out bay
+230 L   -80    0
+; to the shaft up to No 2 seam, rockets ready for its brute
+5   4   -80    0
+66  L   -80    0
+20  -   -80    0
+8   J   -80    0
+6   -   -80    0
+40  J   -80    0
+60  AF  -80    0
+12  RJ   80    0
+10  R    80    0
+; east along No 2 seam. Its trooper comes at us: a rocket, before it has its shield up
+68  R    80    0
+5   4    80    0
+60  AF   80    0
+; east, over the hole the haulage's bay left in No 2's floor, on the jetpack; then to the
+; health at the seam's end
+10  R    80    0
+4   RJ   80    0
+3   R    80    0
+50  RJ   80    0
+; No 2's firedamp, gathered at its leak ahead, chokes: a rocket into the roof lights it, and
+; we're past before the leak has filled the roof again
+5   4    80   -8
+12  F    80   -8
+40  S    80    0
+200 R    80    0
+30  R    80    0
+; back under the shaft to the top road, and up it on the jetpack
+20  L    80    0
+8   J    80    0
+6   -    80    0
+45  J    80    0
+35  RJ   80    0
+10  R    80    0
+; the fall of ground blocks the top road: TNT against it, and shield up for the blast
+20  -    80    0
+5   8    80   -5
+6   F    80   -5
+300 S    80    0
+; it's cracked, not down: rockets finish it, a step forward after each against the recoil,
+; or it puts us back down the shaft behind
+5   4    80   -3
+12  F    80   -3
+6   R    80   -3
+150 -    80   -3
+12  F    80   -3
+6   R    80   -3
+40  -    80   -3
+; it's through, and here come its guards: a trooper, a brute and a grunt. Rockets, on sight
+150 AF   80    0
+; east, through the fall of ground, to the cage. The blasts left a crater in the road where
+; it stood, under a stub of it still hanging from the roof, too low to jump the crater
+; under: into it, and out again
+55  R    80    0
+12  RJ   80    0
+250 R    80    0

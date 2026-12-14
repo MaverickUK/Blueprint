@@ -150,6 +150,7 @@ int  world_load(const char *path);
 /* Just the title block of the level in path, for the level register. 0 if there's no file. */
 int  world_peek(const char *path, LevelInfo *li);  /* 0 if it can't; keeps a copy for world_reset */
 void world_reset(void);             /* back to the level as loaded */
+void world_as_built(void);          /* then, the controls placed: the structure as built */
 
 /* Which tiles are solid, a byte each, 1 for solid: kept in step with world[] (world_reset
  * makes it, remove_tile clears a tile: the only two places a tile's material changes), so

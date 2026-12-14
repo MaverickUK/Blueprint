@@ -2,6 +2,21 @@
 
 All notable changes to Blueprint (called Chaos up to 0.3.0). The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are [SemVer](https://semver.org).
 
+## [0.23.0-alpha.13] - 2026-12-14
+
+### Added
+- **Tours of the greenhouse and the coal mine** (`tools/tours/PACK2/LEVEL3.TXT` and `LEVEL4.TXT`), played end to end through the new mechanics. Both play the same in DOS as on the host.
+  - **The greenhouse, 69.5 seconds, every enemy dead.** VENTS opened, the paraffin can shot by the heater, BUTT TAP thrown from the butt's lid and the patch flooded, the weedkiller shot onto the shed's guards. Then up the oak to the treehouse, the barbecue's gas lit from the shed roof, and back in through the vent onto the snipers.
+  - **The coal mine, 82 seconds, to the cage.** The pit bottom's firedamp lit and its bay brought down, PUMP thrown and the sump drained, BELT stopped. Then a grenade in the main haulage, whose blast throws REVERSE, and the belt rides west. No 2's firedamp is lit before walking through it, the fall of ground is TNTed and rocketed open, and the guards behind it are rocketed as they come through.
+
+### Fixed
+- **The coal mine's levers closed their galleries.** A lever is solid, and nothing breaks it. At a body's height in a gallery four tiles tall it left no room to jump over it, so PUMP walled off the pit bottom and BELT No 4 seam. All three now hang from the gallery roofs (PUMP at row 34, BELT at 27, REVERSE at 20), where you walk under them. The scene `mine-pump` aims at PUMP's new place.
+- **The structure was worked out before the controls were placed.** Where a level puts a gate or a lever in a wall on its map (the greenhouse's BUTT TAP, in the butt's steel side), the as-built search counted the wall, which was no longer there, as bearing load. So the butt's side counted as standing on the ground through its tap. The repair after a break kept those stale reaches, and the greenhouse tour's `/CHECKREACH` counted 13 tiles where the repair and the whole search differed. The count of bearing tiles also took in the missing wall, so after every break the scan for tiles out of reach went over the whole level instead of the weak zone. Now `world_as_built` works the structure out once the controls are in (`game_restart`). Every tour and scene counts 0 again, and every tour, scene and benchmark plays out as before.
+
+### Found by the tours
+- In the greenhouse, lighting the barbecue's gas burns down the whole oak, the treehouse (Reach) with it. The gazebo's troopers choke on the leaking gas on their own, by about 11 seconds.
+- In the coal mine, the main haulage's troopers and No 2 seam's grunts choke on the firedamp on their own. The blasts that open the fall of ground leave a crater in the top road, under a stub of rock still hanging from the roof. The stub is too low to jump the crater under, so you drop in and climb out.
+
 ## [0.23.0-alpha.12] - 2026-12-14
 
 ### Added

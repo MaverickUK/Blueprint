@@ -208,7 +208,7 @@ static const Demo demos[DEMO_COUNT] = {
      * shot, the sump draining; the fall of ground on the top road rocketed. */
     {"mine-firedamp", 112, 37, W_FLAMER,  840, 284,  30,  70, 500,
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK2/LEVEL4.TXT"},
-    {"mine-pump",    81, 37, W_PISTOL,    628, 292,   5,   6, 900,
+    {"mine-pump",    81, 37, W_PISTOL,    628, 276,   5,   6, 900,
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK2/LEVEL4.TXT"},
     {"mine-fall",   117,  9, W_TNT,      1020,  60,   5,   6, 300,
                     0, 0, 0, 0, 0,   0,  0,  0,   0,  0,   0,   0, "LEVELS/PACK2/LEVEL4.TXT",

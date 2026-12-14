@@ -121,8 +121,10 @@ S.line('LEAK 98 34 0')
 S.back(98, PB, 'i')
 S.put(101, PB, 'b')
 S.put(104, PB, 'g')
-# the pump, for the sump, by the shaft down to it
-S.line('LEVER 78 36 W PUMP')
+# the pump, for the sump, by the shaft down to it. Every lever here hangs from the roof: a
+# lever is solid, and at a body's height in a gallery four tiles tall it would close it (no
+# room to jump it); under the roof, you walk beneath it
+S.line('LEVER 78 34 W PUMP')
 for x in (58, 84, 108):                                # three drains, on its channel
     S.line('DRAIN %d 44 0 W' % x)
 # the second: a trooper under it, by the shaft up
@@ -140,7 +142,7 @@ S.put(96, top + 3, '=')
 F3 = floor(3)
 S.fill(40, 100, F3, F3, '<')
 S.line('BELT 40 %d 61 !B' % F3)
-S.line('LEVER 32 29 B BELT')
+S.line('LEVER 32 27 B BELT')
 S.back(60, F3 - 1, 'V')
 S.back(76, F3 - 1, 'V')
 S.put(16, F3 - 1, '+')
@@ -154,7 +156,7 @@ S.put(124, F3 - 1, '6')
 F2 = floor(2)
 S.fill(50, 110, F2, F2, '>')
 S.line('BELT 50 %d 61 !Z R' % F2)
-S.line('LEVER 117 22 R REVERSE')
+S.line('LEVER 117 20 R REVERSE')
 S.back(56, F2 - 1, 'V')
 S.back(96, F2 - 1, 'V')
 S.line('LEAK 62 20 0')

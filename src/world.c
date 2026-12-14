@@ -1357,14 +1357,11 @@ void world_reset(void)
     for (y = 0; y < world_h; y++)
         for (x = 0; x < world_w; x++)
             world_solid_at[y][x] = world_solid_mat[world[y][x].mat];
-    bearing_count = 0;
     belt_x0 = belt_y0 = 1;
     belt_x1 = belt_y1 = 0;
     for (y = 0; y < world_h; y++)
         for (x = 0; x < world_w; x++) {
             set_edges(x, y);
-            if (BEARS(world[y][x].mat))
-                bearing_count++;
             if (world[y][x].mat == M_BELT_LEFT || world[y][x].mat == M_BELT_RIGHT
                     || world[y][x].mat == M_BELT_STOP) {
                 if (belt_x1 < belt_x0) {
@@ -1377,7 +1374,6 @@ void world_reset(void)
                 belt_y1 = MAX(belt_y1, y);
             }
         }
-    as_built();
     world_version++;
     memset(damaged, 0, sizeof damaged);
     memset(weak, 0, sizeof weak);
@@ -1389,6 +1385,20 @@ void world_reset(void)
     structure_changed = 0;
     falling_count = 0;
     reset_water();
+}
+
+/* The structure as built, once the controls are in (controls_reset): a lever or a gate
+ * stands where the map may have a wall, and bears nothing, so it's counted as it is. */
+void world_as_built(void)
+{
+    int x, y;
+
+    bearing_count = 0;
+    for (y = 0; y < world_h; y++)
+        for (x = 0; x < world_w; x++)
+            if (BEARS(world[y][x].mat))
+                bearing_count++;
+    as_built();
 }
 
 /* ---- Collision ---- */

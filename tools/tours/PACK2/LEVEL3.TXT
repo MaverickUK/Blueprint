@@ -1,0 +1,182 @@
+; Map pack 2, level 3, the greenhouse: ticks keys aim-x aim-y (see src/tour.h).
+; Into the pond, down past the shield on its bottom, and up out of its far side
+30  -    80    0
+50  R    80    0
+60  -    80    0
+40  R    80    0
+40  RJ   80    0
+; the grunts by the greenhouse door
+120 AF   80    0
+; the door, with the shotgun
+25  R    80    0
+5   2    80    0
+160 RF   80    0
+; the grunt coming down the greenhouse; in, and VENTS: the hatch in the roof opens
+120 AF   80    0
+25  R    80    0
+5   1     8  -40
+6   F     8  -40
+60  -     8  -40
+; the grunt on the staging is out of sight from the floor under it: it waits for the end
+90  AF   80  -20
+; along the floor, over the pots to the health between them
+130 R    80    0
+8   RJ   80    0
+14  -    80    0
+16  RJ   80    0
+20  R    80    0
+30  -    80    0
+; over the other pot
+8   RJ   80    0
+14  -    80    0
+16  RJ   80    0
+10  R    80    0
+; the flamer up into the far staging's boards, under the trooper; back from it, and the
+; trooper, fallen with them
+5   5    40  -60
+60  F    40  -60
+40  L    40  -60
+300 S   80    0
+5   3    80    0
+120 AF   80    0
+; on under the burnt staging: the grunt by the heater; then its can of paraffin, under
+; the brute on the staging's last boards, and the heater lights it; back, shield up
+60  R    80    0
+50  AF   80    0
+5   1    80    8
+10  F    80    8
+30  L    80    8
+200 S    80    0
+; the brute, alight, fallen with the staging
+5   3    80    0
+40  R    80    0
+70  AF   80    0
+; to the end wall, its panes gone in the blast; over the heater with the jetpack, out,
+; and up onto the water butt's lid
+76  R    80    0
+8   RJ   80    0
+6   R    80    0
+34  RJ   80    0
+20  R    80    0
+19  R    80    0
+10  -    80    0
+; BUTT TAP: the butt empties into the vegetable patch, on its grunts
+5   1    29   43
+6   F    29   43
+150 S    80  -10
+; down into the flooded patch, among its grunts, and out by the shed door
+5   3    80    0
+30  R    80    0
+60  AF   80    0
+; the shed door: cut through with the laser, no kick to put us back in the patch
+5   7    40   -6
+45  F    40   -6
+45  F    40    2
+45  F    40   10
+; in, and the health; the weedkiller's carboy over the bench, with the machine gun, through
+; the trooper on the bench: the acid eats the bench from under the brute
+20  R    58  -77
+5   3    58  -77
+125 F    58  -77
+; the brute, down off the bench: back, and a rocket
+25  L    80    0
+5   4    80    0
+80  AF   80    0
+; a rocket up through the shed's roof, under the trooper on it
+37  R     0  -80
+40  F     0  -80
+40  S     0  -80
+; up through the hole, along the roof, and down beside the gazebo
+8   J     0  -80
+6   -     0  -80
+60  J     0  -80
+20  RJ   80    0
+52  R    80    0
+; the grunts on the gazebo's roof and up the oak, from the shed's roof
+5   3    80    0
+180 AF   80    0
+; over to the oak, onto its lowest branch, and up it to the treehouse and its health
+8   RJ   80    0
+6   R    80    0
+30  RJ   80    0
+15  R    80    0
+25  -    80    0
+5   J    80    0
+5   RJ   80    0
+30  R    80    0
+20  -    80    0
+; the floor's end, shot through from the shed, gives way: up through the hole
+10  J    80    0
+15  RJ   80    0
+20  -    80    0
+; in the treehouse, with its health. Down the branches again, and back onto the shed's roof
+30  L   -80    0
+25  L   -80    0
+10  LJ  -80    0
+20  L   -80    0
+30  -   -80    0
+; the barbecue's gas has spread under the gazebo (its troopers choked on it long ago), and
+; the jetpack's flame would light it round us: a rocket into the gazebo's roof from the
+; shed's lights it instead. The grunt on the gazebo burns, and so does the oak
+15  R    80    0
+15  -    66   63
+5   4    66   63
+4   F    66   63
+400 S    80    0
+; back west over the garden on the jetpack, to the snipers on the greenhouse's ridge
+8   LJ  -80    0
+6   L   -80    0
+14  LJ  -80    0
+10  L   -80    0
+14  LJ  -80    0
+10  L   -80    0
+14  LJ  -80    0
+10  L   -80    0
+14  LJ  -80    0
+10  L   -80    0
+14  LJ  -80    0
+10  L   -80    0
+14  LJ  -80    0
+10  L   -80    0
+14  LJ  -80    0
+10  L   -80    0
+14  LJ  -80    0
+10  L   -80    0
+14  LJ  -80    0
+10  L   -80    0
+14  LJ  -80    0
+10  L   -80    0
+14  LJ  -80    0
+10  L   -80    0
+; over the ridge, the jet in pulses, and the snipers
+5   3   -80   40
+12  JAF -80   40
+12  LAF -80   40
+12  JAF -80   40
+12  LAF -80   40
+12  JAF -80   40
+12  LAF -80   40
+; west along the ridge, and down in through the vents, open since VENTS, onto the shelf
+14  LJ  -80    0
+10  L   -80    0
+14  LJ  -80    0
+10  L   -80    0
+14  LJ  -80    0
+10  L   -80    0
+14  LJ  -80    0
+10  L   -80    0
+14  LJ  -80    0
+10  L   -80    0
+14  LJ  -80    0
+10  L   -80    0
+20  -   -80    0
+12  L   -80    0
+30  -   -80   40
+; the roof's glass over the shelf's end, with the shotgun; off it onto the staging, and the
+; last grunt
+5   2   -40  -24
+4   F   -40  -24
+40  -   -40  -24
+15  L   -80    0
+60  AF  -80    0
+60  -   -80    0
